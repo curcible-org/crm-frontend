@@ -38,7 +38,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
   spaces.s1.runs = [{ run_id: 'r1', status: 'completed', errors: ['Instagram was left out, because the search reached its limit.'], steps: [], created_at: '2026-12-13T14:56:00Z', finished_at: '2026-12-13T15:00:00Z', search: ask, cost_usd: 0.31, new_leads: 6 }]; spaces.s1.spent = 0.31;
   const sessions: Record<string, string> = {}; let n = 1; const id = (p: string) => `${p}${++n}x`;
   const api = { spaces, users, sessions, now, down: '' as '' | 'before' | 'after', slow: 0, paused: '', invited: false, requests: [] as { method: string; path: string; body: any }[], lastInvite: '' };
-  const refuse = (status: number, detail: string, code?: string): never => { throw { status, detail, code }; };
+  const refuse = (status: number, detail: string, code?: string, more?: Any): never => { throw { status, detail, code, more }; };
 
   const view = (s: Space, me: Any) => { const { receipts: _, failNextSave: _f, ...state } = swap(s.state, me.id, 'you') as Any; return { state, version: s.version, now: api.now, team: s.team.map(({ user: _u, ...m }) => ({ ...m, id: m.id === me.id ? 'you' : m.id })) }; };
   function command(s: Space, me: Any, c: AnyCommand & Any, seen: number) {
@@ -106,7 +106,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     // Removed from the open studio: everything is refused until the page asks again who it is.
     if (user.at && path !== '/me' && !mine().some((x) => x.w.id === user.at)) return refuse(403, 'You can no longer open this studio.');
     if (path === '/me' && !mine().some((x) => x.w.id === user.at)) user.at = mine()[0]?.w.id ?? user.at;
-    const s = mine().find((x) => x.w.id === user.at) ?? mine()[0]; if (!s) return refuse(403, 'You are not in a studio.');
+    const s = mine().find((x) => x.w.id === user.at) ?? mine()[0]; if (!s) { const x = Object.values(spaces).find((y) => y.w.deleted_on && y.team.some((m) => m.user === user.id)); return x ? refuse(403, `${x.w.name} was deleted.`, 'studio_deleted', { name: x.w.name, deleted_on: x.w.deleted_on, owners: x.team.filter((m) => m.role === 'owner' && m.user).map((m) => m.name) }) : refuse(403, 'You are not in a studio.', 'no_studio'); }
     const named = q?.headers['x-workspace'];
     if (path !== '/me' && path !== '/workspace/switch' && path !== '/invites/accept' && q && (named ? named !== s.w.id : method !== 'GET')) return refuse(409, 'Another studio is open now.', 'other_studio');
     if (s.w.deleted_on && path !== '/me' && path !== '/workspace/switch') return refuse(403, 'This studio is being deleted.', 'closing');
@@ -117,7 +117,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     switch (`${method} /${a}${b ? '/:id' : ''}`) {
       case 'GET /me': case 'POST /invites/:id': return who();
       case 'POST /workspace/:id': if (!mine().some((x) => x.w.id === body.id)) refuse(404, 'This studio is not yours.'); user.at = body.id; return route('GET', '/me', query, {}, user, cookie);
-      case 'PUT /workspace': owner(); Object.assign(s.w, body); s.version++; return who().workspace;
+      case 'PUT /workspace': owner(); if (['services', 'service_areas', 'portfolio_url'].some((k) => k in body && JSON.stringify(body[k] ?? null) !== JSON.stringify(s.w[k] ?? null))) s.w.search_changed_at = new Date().toISOString(); Object.assign(s.w, body); s.version++; return who().workspace;
       case 'GET /team': return { members: view(s, me).team, invites: s.invites.map(({ token: _, shoots: _s, name: _n, ...i }) => i) };
       case 'POST /team': owner(); s.team.push(member(id('m'), null, body.name, 'member', body.role_title)); s.version++; return {};
       case 'PATCH /team/:id': owner(); Object.assign(s.team.find((m) => m.id === real(b))!, body); s.version++; return {};
@@ -163,7 +163,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     if (api.down === 'before') { q.socket.destroy(); return; }
     if (method !== 'GET' && q.headers['x-crm'] !== '1') return send(403, { detail: 'This request did not come from the app.' });
     try { const x = await route(method, path, url.searchParams, body, user, (v) => r.setHeader('Set-Cookie', `crm=${v}; Path=/; HttpOnly; SameSite=Lax${v ? '' : '; Max-Age=0'}`), q); if (api.down === 'after') { q.socket.destroy(); return; } if (x === null) { r.writeHead(204).end(); return; } send(200, x); }
-    catch (e: any) { if (e.status) send(e.status, { detail: e.detail, code: e.code }); else { console.error(e); send(500, { detail: 'Internal Server Error' }); } }
+    catch (e: any) { if (e.status) send(e.status, { detail: e.detail, code: e.code, ...e.more }); else { console.error(e); send(500, { detail: 'Internal Server Error' }); } }
   });
   return { ...api, api, server, add: addDays };
 }

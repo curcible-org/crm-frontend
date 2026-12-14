@@ -1,8 +1,8 @@
 // The one way to the backend. The session is a cookie that this code cannot read, so no key is ever kept here.
 export const OFFLINE = 'The server is not answering. Check your connection, then try again.';
 export class ApiError extends Error {
-  status: number; code: string;
-  constructor(message: string, status: number, code = '') { super(message); this.status = status; this.code = code; }
+  status: number; code: string; /** what else the server said with it */ more: Record<string, unknown>;
+  constructor(message: string, status: number, code = '', more: Record<string, unknown> = {}) { super(message); this.status = status; this.code = code; this.more = more; }
 }
 let base = '/api', signedOut = () => {}, refused = () => {}, studio = '';
 /** The studio this page shows. The server refuses a request that names another one than the open one. */
@@ -29,12 +29,12 @@ async function ask(path: string, method: string, body?: unknown): Promise<Respon
     r = await fetch(base + path, { method, headers: { ...(studio && !FREE.test(path) && { 'X-Workspace': studio }), ...(method !== 'GET' && { 'X-CRM': '1' }), ...(body !== undefined && { 'Content-Type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) });
   } catch { throw new ApiError(OFFLINE, 0); }
   if (r.ok) return r;
-  const { detail, code } = await r.json().then((x) => x ?? {}, () => ({})) as { detail?: unknown; code?: string };
+  const { detail, code, ...more } = await r.json().then((x) => x ?? {}, () => ({})) as { detail?: unknown; code?: string };
   if (r.status === 401 && !path.startsWith('/auth/') && path !== '/invites/look') signedOut();
   if ((r.status === 403 && !FREE.test(path)) || code === 'other_studio') refused();
   // Something nobody expected. The number finds it in the server's log.
   const number = r.headers.get('x-request-id'); if (r.status === 500 && number) throw new ApiError(`Something went wrong on the server. Try again. If it happens again, pass on this number: ${number.slice(0, 8)}`, 500, code);
-  throw new ApiError(typeof detail === 'string' ? detail : r.status === 422 ? unfilled(detail) : r.status === 429 ? 'Too many tries. Wait a few minutes, then try again.' : r.status >= 500 ? OFFLINE : 'This did not work. Try again.', r.status >= 502 && r.status <= 504 && typeof detail !== 'string' ? 0 : r.status, code);
+  throw new ApiError(typeof detail === 'string' ? detail : r.status === 422 ? unfilled(detail) : r.status === 429 ? 'Too many tries. Wait a few minutes, then try again.' : r.status >= 500 ? OFFLINE : 'This did not work. Try again.', r.status >= 502 && r.status <= 504 && typeof detail !== 'string' ? 0 : r.status, code, more);
 }
 const json = async <T>(path: string, method: string, body?: unknown): Promise<T> => {
   const r = await ask(path, method, body);

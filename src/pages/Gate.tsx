@@ -42,6 +42,7 @@ export function Gate({ page, letter }: { page: string; letter: { token: string; 
 }
 /** Signed in, but no studio has this person any more. */
 function NoStudio() {
+  const { deleted } = useSession();
   const [problem, setProblem] = useState('');
   const [making, setMaking] = useState(false), [name, setName] = useState(''), [zone, setZone] = useState(hereZone), lost = useRef(false);
   const make = async () => {
@@ -52,7 +53,7 @@ function NoStudio() {
   const out = () => { signOut().catch((e) => setProblem(said(e))); };
   if (making) return <Card title="Make your own studio"><Form button="Make the studio" check={() => ({ name: name.trim().length < 2 && 'Enter the name customers know.' })} send={make}>
     {(e) => <><Text label="Studio name" auto="organization" value={name} set={setName} error={e?.name} hint="It is used in the messages you write to customers." /><Field label="Time zone" hint="Decides what today is.">{(a) => <select {...a} value={zone} onChange={(x) => setZone(x.target.value)}>{[...new Set([zone, ...ZONES])].map((z) => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}</select>}</Field></>}</Form><p className="other"><button className="link" onClick={() => setMaking(false)}>Back</button></p></Card>;
-  return <Card title="You are not in a studio">{problem && <p className="note care" role="alert">{problem}</p>}<p>The studio may have removed you. Ask an owner for a new invitation and open its link, or make a studio of your own.</p><p className="acts"><button className="btn main" onClick={() => setMaking(true)}>Make your own studio</button><button className="btn" onClick={out}>Sign out</button></p><p className="other"><button className="link" onClick={() => void loadMe()}>Look again</button></p><DeleteAccount /></Card>;
+  return <Card title={deleted ? `${deleted.name} was deleted` : 'You are not in a studio'}>{problem && <p className="note care" role="alert">{problem}</p>}{deleted ? <p>An owner deleted this studio. {new Intl.ListFormat('en', { type: 'disjunction' }).format(deleted.owners?.length ? deleted.owners : ['An owner'])} can bring it back until <strong>{whenAt(deleted.deleted_on)}</strong>. After that, everything in it is removed for good. You can also make a studio of your own.</p> : <p>The studio may have removed you. Ask an owner for a new invitation and open its link, or make a studio of your own.</p>}<p className="acts"><button className="btn main" onClick={() => setMaking(true)}>Make your own studio</button><button className="btn" onClick={out}>Sign out</button></p><p className="other"><button className="link" onClick={() => void loadMe()}>Look again</button></p><DeleteAccount /></Card>;
 }
 /** A studio that an owner deleted. For 7 days they can change their mind; nothing else of it opens. */
 export function Closing() {

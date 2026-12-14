@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { LoaderCircle, Search as Glass, TriangleAlert } from 'lucide-react';
 import { del, patch, post, said } from '../app/api.ts';
-import { loadSearches, missing, over, startSearch, useFound, type FoundLead, type Run, type Saved, type Search } from '../app/found.ts';
+import { loadSearches, missing, nextSearch, over, startSearch, suggest, useFound, type FoundLead, type Run, type Saved, type Search } from '../app/found.ts';
 import { service, words, serviceCode, SERVICES, SOURCES } from '../app/leadchat.ts';
 import { Progress } from '../app/ChatPanel.tsx';
 import { Opportunities, Order, useOrder } from '../app/Opportunities.tsx';
@@ -24,13 +24,13 @@ function Again({ search }: { search: Search }) {
 }
 
 export function Finder() {
-  const { href } = useStore(), { leads, searches, offline } = useFound(), me = useMe(), w = me.workspace, area = w.service_areas?.[0], usual: Search | null = w.services?.length || area ? { type: 'individual', city: area?.city ?? '', radius_miles: area?.radius_miles ?? 25, services: w.services ?? [], portfolio_url: w.portfolio_url } : null, all = leads ?? [], runs = searches?.runs ?? [], running = runs.find((r) => !over(r));
+  const { href } = useStore(), { leads, searches, offline } = useFound(), me = useMe(), w = me.workspace, all = leads ?? [], runs = searches?.runs ?? [], running = runs.find((r) => !over(r));
   const [tab, setTab] = useKept<'leads' | 'runs'>('d:tab', 'leads'), [show, setShow] = useKept('d:show', 'To check'), [source, setSource] = useKept('d:in', ''), order = useOrder('d:opps');
   const list = all.filter((l) => (!show || stateOf(l) === show) && (!source || sourceOf(l) === source)), n = (x: string) => all.filter((l) => stateOf(l) === x).length, left = n('To check'), sources = [...new Set(all.map(sourceOf))].sort();
   return <div className="page finder">
     <Head title="Lead Finder" sub={leads ? `${left} ${left === 1 ? 'lead' : 'leads'} to check` : ' '} />
-    {searches ? <Ask last={runs.find((r) => r.search)?.search ?? usual} busy={!!running} /> : !offline && <div className="reading" role="status"><span className="sr">Reading your searches</span><i /></div>}
     {searches?.paused && <p className="note care" role="status">{searches.paused}{searches.saved?.some((s) => s.every !== 'off') && ' Saved searches wait until then too.'}</p>}
+    {searches ? <Ask last={nextSearch(w, runs)} busy={!!running} paused={!!searches.paused} /> : !offline && <div className="reading" role="status"><span className="sr">Reading your searches</span><i /></div>}
     {searches && <p className="meter"><strong>{usd(searches.spent_usd)} of {usd(searches.allowance_usd)}</strong> used this month.{searches.unknown_cost_runs > 0 && ` ${searches.unknown_cost_runs} ${searches.unknown_cost_runs === 1 ? 'search' : 'searches'} did not report a cost, so the real amount may be higher.`}{searches.allowance_usd < me.workspace.allowance_usd && ` Your setting is ${usd(me.workspace.allowance_usd)}, but the owner’s studios together have less left this month.`}{me.workspace.role === 'owner' && <> <a className="link" href={href('settings')} aria-label="Change the allowance">Change</a></>}</p>}
     {/* One line in one place, so nothing below it moves when a search starts, works or ends. */}
     {(runs[0] || !!searches?.saved?.length) && <div className={`lastrun ${running ? 'running' : runs[0] && bad(runs[0]) ? 'note care' : 'note'}`}>{runs[0] && <p role="status">{running ? <><LoaderCircle aria-hidden className="i spin" />Looking{running.search && ` in ${running.search.city}`}. Leads appear below.</> : <>{bad(runs[0]) && <TriangleAlert aria-hidden className="i" />}Last search{runs[0].search && `, ${runs[0].search.city}`}: {result(runs[0])}. {gaps(runs[0])[0] && `${gaps(runs[0])[0]} `}<button className="link" onClick={() => setTab('runs')}>See searches</button></>}</p>}{!running && runs[0]?.search && bad(runs[0]) && <p className="acts"><Again search={runs[0].search} /></p>}
@@ -61,10 +61,12 @@ function SavedSearches({ saved, owner, last }: { saved: Saved[]; owner: boolean;
   </details>;
 }
 /** What to look for. It starts from the last search of this studio, or from what Settings says it does. */
-function Ask({ last, busy }: { last: Search | null; busy: boolean }) {
+function Ask({ last, busy, paused }: { last: Search | null; busy: boolean; paused: boolean }) {
+  const { kept } = useStore(), first = { 'find:city': last?.city ?? '', 'find:miles': String(last?.radius_miles ?? 25), 'find:kinds': last?.services ?? [], 'find:type': last?.type ?? 'individual', 'find:who': last?.target_clients?.join(', ') ?? '', 'find:level': last?.experience_level ?? '', 'find:site': last?.portfolio_url ?? '', 'find:details': last?.details ?? '' };
+  suggest(kept, first);
   const [errors, setErrors] = useKept<Record<string, string> | undefined>('find:errors', undefined), [sending, setSending] = useKept('find:sending', false), ref = useErrorFocus(errors);
-  const [city, setCity] = useKept('find:city', last?.city ?? ''), [miles, setMiles] = useKept('find:miles', String(last?.radius_miles ?? 25)), [kinds, setKinds] = useKept<string[]>('find:kinds', last?.services ?? []), [other, setOther] = useKept('find:other', '');
-  const [type, setType] = useKept<Search['type']>('find:type', last?.type ?? 'individual'), [who, setWho] = useKept('find:who', last?.target_clients?.join(', ') ?? ''), [level, setLevel] = useKept('find:level', last?.experience_level ?? ''), [site, setSite] = useKept('find:site', last?.portfolio_url ?? ''), [details, setDetails] = useKept('find:details', last?.details ?? '');
+  const [city, setCity] = useKept('find:city', ''), [miles, setMiles] = useKept('find:miles', '25'), [kinds, setKinds] = useKept<string[]>('find:kinds', []), [other, setOther] = useKept('find:other', '');
+  const [type, setType] = useKept<Search['type']>('find:type', 'individual'), [who, setWho] = useKept('find:who', ''), [level, setLevel] = useKept('find:level', ''), [site, setSite] = useKept('find:site', ''), [details, setDetails] = useKept('find:details', '');
   const list = (x: string) => x.split(',').map((y) => y.trim()).filter(Boolean), services = [...new Set([...kinds, ...list(other).map(serviceCode)])], choices = [...new Set([...Object.keys(SERVICES), ...(last?.services ?? [])])];
   useEffect(() => { if (errors) setErrors(undefined); setSending(false); }, []);
   const send = async () => {
@@ -77,10 +79,10 @@ function Ask({ last, busy }: { last: Search | null; busy: boolean }) {
     setSending(true);
     const s: Search = { type, city: city.trim(), radius_miles: r, services, details: details.trim(), target_clients: list(who), experience_level: level || null, portfolio_url: site.trim() || null }, a = await startSearch(s);
     setSending(false);
-    if ('problem' in a) setErrors({ form: a.problem }); else setErrors(undefined); // the line below the form says that it looks
+    if ('problem' in a) setErrors({ form: a.problem }); else { for (const k of [...Object.keys(first), 'find:other']) kept.delete(k); setErrors(undefined); } // the next one starts from this one. The line below the form says that it looks
   };
   const [wide, setWide] = useKept('find:wide', !last?.city || !last.services.length), plain = !wide && !errors;
-  return <form ref={ref} className={plain ? 'ask plain' : 'ask'} data-form="search" noValidate onSubmit={(e) => { e.preventDefault(); if (!busy && !sending) void send(); }}>
+  return <form ref={ref} className={plain ? 'ask plain' : 'ask'} data-form="search" noValidate onSubmit={(e) => { e.preventDefault(); if (!busy && !sending && !paused) void send(); }}>
     <FormError text={errors?.form} />
     {plain && <p className="brief"><strong>{services.map(service).join(' and ')} in {city}</strong>, within {miles} miles. <button type="button" className="link" onClick={() => setWide(true)}>Change</button></p>}
     {!plain && <><Field label="City" error={errors?.city}>{(a) => <input {...a} value={city} placeholder="One city at a time" autoComplete="off" onChange={(e) => setCity(e.target.value)} />}</Field>
@@ -93,7 +95,7 @@ function Ask({ last, busy }: { last: Search | null; busy: boolean }) {
       <Field label="Your portfolio" error={errors?.site}>{(a) => <input {...a} type="url" placeholder="https://" value={site} onChange={(e) => setSite(e.target.value)} />}</Field></div>
       <Field label="Details to look for" hint="For example a date, a style, or the least this one should pay">{(a) => <textarea {...a} rows={2} maxLength={500} value={details} onChange={(e) => setDetails(e.target.value)} />}</Field>
       <div className="workas"><span>You work as</span><Seg label="You work as" value={type} set={setType} options={[['individual', 'Individual'], ['business', 'Company']]} /></div></details></>}
-    <button className="btn main" type="submit" disabled={busy || sending}><Glass aria-hidden className="i" />{busy ? 'Looking…' : sending ? 'Starting…' : 'Find leads'}</button>
+    <button className="btn main" type="submit" disabled={busy || sending || paused}><Glass aria-hidden className="i" />{busy ? 'Looking…' : sending ? 'Starting…' : 'Find leads'}</button>
     <p className="hint">A search uses some of this month’s allowance. Nobody is contacted.</p>
   </form>;
 }
