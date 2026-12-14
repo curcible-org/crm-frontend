@@ -13,7 +13,7 @@ export interface Row {
   owed: { big: string; small: string };
 }
 /** Where a day begins: the first one that somebody may contact. The others stay in the list, marked. */
-export const startWith = (queue: Row[]) => queue.find((r) => !r.blocked);
+export const startWith = (queue: Row[], from = 0) => queue.find((r, i) => i >= from && !r.blocked);
 export interface Today { groups: { id: GroupId; label: string; rows: Row[] }[]; queue: Row[]; waiting: Row[]; upcoming: Row[]; partials: Source[] }
 
 export const GROUP_LABEL: Record<GroupId, string> = { answer: 'Answer first', overdue: 'Overdue', today: 'Due today', verify: 'Check the post' };

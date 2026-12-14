@@ -136,4 +136,5 @@ test('the day starts with somebody who may be contacted, and the others stay in 
   const s = makeStudio(), first = buildToday(s).queue[0], t = buildToday(yes(s, { type: 'restrict', eventId: first.id, reason: 'Asked by phone' }));
   assert.equal(startWith(buildToday(s).queue)!.id, first.id); assert.ok(t.queue.find((r) => r.id === first.id)!.blocked);
   assert.equal(startWith(t.queue)!.id, t.queue.find((r) => !r.blocked)!.id); assert.equal(startWith(t.queue.filter((r) => r.blocked)), undefined);
+  const at = t.queue.findIndex((r) => r.blocked); assert.equal(startWith(t.queue, at)!.id, t.queue[at + 1].id); assert.equal(startWith(t.queue, t.queue.length), undefined);
 });
