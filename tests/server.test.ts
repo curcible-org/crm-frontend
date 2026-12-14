@@ -73,3 +73,6 @@ test('an answer that arrives after leaving a studio is dropped', async (t) => {
   const { api, sync } = await start(t), n = sync.state!.events.length; api.slow = 40; const p = sync.run(add('k1')); sync.close(); assert.equal((await p).ok, false); assert.equal(sync.state!.events.length, n);
 });
 test('nothing new means nothing is sent again', async (t) => { const { sync } = await start(t), was = sync.state; await sync.refresh(); assert.equal(sync.state, was); });
+test('reading again keeps the page on screen, so a link that is shown once is not lost', async (t) => {
+  const { sync } = await start(t), seen: string[] = []; sync.subscribe(() => seen.push(sync.load)); await sync.again(); assert.deepEqual([...new Set(seen)], ['ready']);
+});

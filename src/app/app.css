@@ -240,8 +240,10 @@ fieldset.when { display: grid; gap: 7px; } fieldset.when label:has(> input) { di
 .gate { min-height: 100vh; display: grid; place-content: center; padding: 32px 18px; } .gate section { width: min(440px, calc(100vw - 36px)); background: var(--white); border: 1px solid var(--line); border-radius: 10px; padding: 28px; display: grid; gap: 16px; } .gate h1 { font-size: 25px; overflow-wrap: anywhere; } .gate form { display: grid; gap: 15px; } .gate .other { display: flex; flex-wrap: wrap; gap: 6px 22px; }
 .account { display: grid; gap: 8px; justify-items: start; } .side .account { margin-top: auto; padding-top: 18px; justify-items: stretch; font-size: 14px; } .account strong { display: block; } .account small { color: inherit;  overflow-wrap: anywhere; } .account label { display: grid; gap: 4px; } .account select { width: 100%; color: var(--ink); }
 .starts { display: grid; gap: 8px; margin-top: 10px; list-style: disc; padding-left: 20px; }
-.opens { display: flex; flex-wrap: wrap; gap: 6px; } .opens span { font-weight: 400; }
+.opens { display: flex; flex-wrap: wrap; gap: 6px; } .opens .btn small { display: inline; font-size: inherit; font-weight: 400; }
 .ask .kinds { flex-basis: 100%; } .ask .kinds legend { font-weight: 600; } .ask .kinds .err { flex-basis: 100%; } .ask > details { flex-basis: 100%; } .ask > details .field { max-width: none; } .ask > details > * + * { margin-top: 12px; }
 .team li .wide { grid-column: 1 / -1; } .rowacts { display: flex; gap: 8px; } .sets h3 { margin-top: 8px; } .note input[readonly] { width: 100%; } .plaindl { display: grid; gap: 8px; }
 button:disabled { cursor: default; }
 @container stage (min-width: 720.02px) and (max-width: 1080px) { .side .account > :is(p, label) { display: none; } } /* Settings has them too */
+@container stage (max-width: 720px) { .leads .head:has(.acts > :nth-child(3)) { flex-wrap: wrap; } .leads .head:has(.acts > :nth-child(3)) .acts { width: 100%; } .leads .head:not(:has(.acts > :nth-child(3))) { position: static; } .leads .head:not(:has(.acts > :nth-child(3))) > div:first-child { padding-right: 0; } .leads .head:not(:has(.acts > :nth-child(3))) .acts > .agentopen { position: static; } .leads .head .acts { flex-wrap: nowrap; } }
+.diary > section + section { margin-top: 18px; }

@@ -42,7 +42,7 @@ function Draft({ text }: { text: string }) {
 function Opens({ ids }: { ids: string[] }) {
   const { state, href } = useStore(), { leads } = useFound();
   const list = [...new Set(ids)].flatMap((id) => { const e = state.events.find((x) => x.id === id), name = e ? nameOf(state, e) : state.archive.find((a) => a.id === id)?.name ?? leads?.find((l) => l.id === id)?.name.split(' | ')[0]; return name ? [{ id, name, what: e?.title }] : []; });
-  return list.length ? <ul className="opens" aria-label="Open a record">{list.map((x) => <li key={x.id}><a className="btn small" href={href('record', x.id)}>{x.name}{x.what && <span>, {x.what.toLowerCase()}</span>}</a></li>)}</ul> : null;
+  return list.length ? <ul className="opens" aria-label="Open a record">{list.map((x) => <li key={x.id}><a className="btn small" href={href('record', x.id)}><span>{x.name}{x.what && <small>, {x.what.toLowerCase()}</small>}</span></a></li>)}</ul> : null;
 }
 function Offer({ id, search, busy }: { id: number; search: Wanted; busy?: boolean }) {
   return <section className="chatcard" aria-label="Proposed search"><h2>Start this search?</h2><p>{words(search)}</p>

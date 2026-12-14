@@ -47,7 +47,8 @@ export class Sync {
       this.tell();
     }
   }
-  again() { this.load = 'loading'; this.tell(); return this.refresh(true); }
+  /** Reads everything again. A page that is already showing stays, so nothing on it is lost. */
+  again() { if (!this.state) { this.load = 'loading'; this.tell(); } return this.refresh(true); }
 
   /** Saves one action. Pressing twice while it is being saved sends it once. */
   run(command: AnyCommand, sent = ''): Promise<Saved> {
