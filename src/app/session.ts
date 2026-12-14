@@ -41,6 +41,8 @@ export async function signOut() {
   if (was) set({ status: 'out', me: null, ended: false, left: '' });
   tell();
 }
+/** The studio was closed, or opened again. Every tab asks what is open now. */
+export const studioChanged = async () => { await loadMe(); tell(); };
 /** The account is gone. Nothing of this person stays in the page. */
 export function accountGone() { typed.clear(); openFound(''); openChat(''); set({ status: 'out', me: null, ended: false, left: 'Your account was deleted.' }); tell(); }
 export async function switchTo(id: string) { const me = await post<Me>('/workspace/switch', { id }); typed.clear(); location.hash = '#/today'; enter(me); tell(); }

@@ -57,3 +57,8 @@ dialog.finding { width: min(620px, calc(100vw - 24px)); max-width: none; margin:
 #set-website > *, #set-calendar > * { margin-bottom: 14px; }
 @media (max-width: 560px) { .copyrow { flex-wrap: wrap; } .copyrow > :first-child { flex-basis: 100%; } }
 .talks .tabs { flex-wrap: wrap; }
+
+/* Import, export and deleting */
+.importing > section, .importing form { display: grid; gap: 16px; justify-items: stretch; max-width: 860px; } .importing .count { margin-bottom: 22px; flex-wrap: wrap; } .cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 16px; } .asread { display: grid; gap: 8px; } .people.rows li { grid-template-columns: minmax(130px, 1fr) minmax(0, 2fr) auto; align-items: start; } .people.rows small, .asread small { display: block; font-size: 14px; color: var(--slate); font-weight: 400; } .people.rows small .i { width: 15px; height: 15px; margin-right: 5px; vertical-align: -2px; } .people.rows span, .asread span { overflow-wrap: anywhere; } .people.rows select { width: auto; max-width: 100%; }
+input.sr:focus-visible + label.btn { outline: 3px solid var(--marigold); outline-offset: 2px; } .people.files li { grid-template-columns: minmax(110px, 1fr) minmax(0, 2fr) auto; } #set-files > * { margin-bottom: 14px; } .undone ul, .erase ul { padding-left: 20px; list-style: disc; display: grid; gap: 4px; } .erase { display: grid; gap: 16px; } .erase h3 { font-size: 16px; margin-bottom: 4px; } .erase .note { margin: 0; }
+@media (max-width: 560px) { .people:is(.rows, .files) li { grid-template-columns: minmax(0, 1fr); } .people.files .btn { justify-self: start; } .people.rows select { width: 100%; } .importing .tabs { flex-wrap: wrap; } }

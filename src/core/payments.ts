@@ -42,6 +42,10 @@ export function fromDeleted(s: Studio, period: Period) {
   const from = period === 'all' ? '' : TODAY.slice(0, period === 'month' ? 7 : 4), out = new Map<string, number>(); for (const p of s.deletedPayments ?? []) if (p.on.startsWith(from)) out.set(p.currency, (out.get(p.currency) ?? 0) + (p.kind === 'refund' ? -p.cents : p.cents));
   return [...out].map(([currency, cents]) => ({ currency, cents })).sort((a, b) => a.currency.localeCompare(b.currency));
 }
+export function withDeleted(rows: { currency: string; received: number; owed: number; late: number }[], gone: { currency: string; cents: number }[]) {
+  const out = rows.map((r) => ({ ...r, received: r.received + (gone.find((g) => g.currency === r.currency)?.cents ?? 0) })); for (const g of gone) if (!out.some((r) => r.currency === g.currency)) out.push({ currency: g.currency, received: g.cents, owed: 0, late: 0 });
+  return out.sort((a, b) => a.currency.localeCompare(b.currency));
+}
 export type Period = 'month' | 'year' | 'all';
 /** What came in during this time, less refunds, by the day it was paid. Owed and late are as of now. */
 export function received(s: Studio, ids: string[], period: Period) {

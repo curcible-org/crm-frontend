@@ -9,7 +9,7 @@ import { Account } from './app/Account.tsx';
 import { loadMe, spaceOf, useMe, useSession } from './app/session.ts';
 import { StoreProvider, focusOn, useStore, type Route } from './app/store.tsx';
 import { inbox } from './core/crm.ts';
-import { GATES, Gate, Invite } from './pages/Gate.tsx';
+import { Closing, GATES, Gate, Invite } from './pages/Gate.tsx';
 import './app/app.css';
 import './app/stage2.css';
 
@@ -23,18 +23,18 @@ const NAV: [string, string, LucideIcon][][] = [
 const FILES = {
   today: () => import('./pages/Today.tsx').then((m) => m.Today), inbox: () => import('./pages/Inbox.tsx').then((m) => m.Inbox), followups: () => import('./pages/FollowUps.tsx').then((m) => m.FollowUps), leads: () => import('./pages/Leads.tsx').then((m) => m.Leads),
   customers: () => import('./pages/Customers.tsx').then((m) => m.Customers), record: () => import('./pages/Record.tsx').then((m) => m.Record), pipeline: () => import('./pages/Pipeline.tsx').then((m) => m.Pipeline), calendar: () => import('./pages/Calendar.tsx').then((m) => m.Calendar), bookings: () => import('./pages/Bookings.tsx').then((m) => m.Bookings),
-  finder: () => import('./pages/Finder.tsx').then((m) => m.Finder), reports: () => import('./pages/Reports.tsx').then((m) => m.Reports), settings: () => import('./pages/Settings.tsx').then((m) => m.Settings),
+  finder: () => import('./pages/Finder.tsx').then((m) => m.Finder), reports: () => import('./pages/Reports.tsx').then((m) => m.Reports), settings: () => import('./pages/Settings.tsx').then((m) => m.Settings), import: () => import('./pages/Import.tsx').then((m) => m.Import),
 };
 const PAGES: Record<string, ComponentType> = Object.fromEntries(Object.entries(FILES).map(([id, load]) => [id, lazy(() => load().then((page) => ({ default: page })))]));
 /** The page’s own heading and grey lines stay in place while it loads. */
 const Opening = ({ title }: { title: string }) => <div className="page"><Head title={title} /><div className="reading" role="status"><span className="sr">Opening {title}</span><i /><i /><i /><i /></div></div>;
-const TITLES: Record<string, string> = { record: 'Customer record', ...Object.fromEntries(NAV.flat().map(([id, label]) => [id, label])) };
+const TITLES: Record<string, string> = { record: 'Customer record', import: 'Import customers', ...Object.fromEntries(NAV.flat().map(([id, label]) => [id, label])) };
 
 function App() {
   const { route, href, state, open, load, kept } = useStore(), [menu, setMenu] = useState(false), [finding, setFinding] = useState(false), main = useRef<HTMLElement>(null), Page = PAGES[route.page], me = useMe();
   // A record belongs to the page it was opened from, in the menu and in its way back.
   if (route.page !== 'record') { kept.set('from', route.page); kept.set('fromId', route.page === 'customers' ? route.id : undefined); }
-  const here = route.page === 'record' ? (kept.get('from') as string) ?? 'today' : route.page;
+  const here = route.page === 'record' ? (kept.get('from') as string) ?? 'today' : route.page === 'import' ? 'settings' : route.page;
   const counts: Record<string, number> = load === 'ready' ? { today: todayCount(state), inbox: inbox(state).filter((t) => t.needs).length + state.strays.length } : {};
   const find = () => { setMenu(false); setFinding(true); };
   useEffect(() => {
@@ -96,12 +96,13 @@ function Root() {
     return () => { removeEventListener('hashchange', f); document.removeEventListener('scroll', scrolled, true); document.removeEventListener('click', clicked, true); };
   }, []);
   // A new page puts the cursor on its heading, except while someone is typing in a search box.
-  useEffect(() => { if (!me || route.page === 'invite' || route.page === 'new-password') return; document.title = `${TITLES[route.page] ?? 'Not found'}${me ? `, ${me.workspace.name}` : ''}`; if (first.current) first.current = false; else if ((document.activeElement as HTMLInputElement)?.type !== 'search') focusOn(route.page === 'inbox' && route.id ? '.thread h2' : 'h1'); }, [route.page, route.id, me?.workspace.name]);
+  useEffect(() => { if (!me || me.workspace.deleted_on || route.page === 'invite' || route.page === 'new-password') return; document.title = `${TITLES[route.page] ?? 'Not found'}${me ? `, ${me.workspace.name}` : ''}`; if (first.current) first.current = false; else if ((document.activeElement as HTMLInputElement)?.type !== 'search') focusOn(route.page === 'inbox' && route.id ? '.thread h2' : 'h1'); }, [route.page, route.id, me?.workspace.name, me?.workspace.deleted_on]);
   useEffect(() => { const f = () => show(true); addEventListener('agent-open', f); return () => removeEventListener('agent-open', f); }, []);
   useEffect(() => { void loadMe(); }, []);
   useEffect(() => { if (status === 'in') { const t = setTimeout(() => Object.values(FILES).forEach((load) => void load().catch(() => undefined)), 1500); return () => clearTimeout(t); } }, [status]);
   if (status === 'in' && me && route.page === 'invite' && letter.invite) return <Invite key={letter.invite} token={letter.invite} done={() => { letter.invite = ''; }} />;
   if (status !== 'in' || !me || (route.page === 'new-password' && letter.token)) return <Gate page={route.page} letter={letter} />;
+  if (me.workspace.deleted_on) return <Closing />;
   return <StoreProvider key={spaceOf(me)} route={GATES.includes(route.page) ? { page: 'today' } : route}><div className="shell">
     <div className="withchat"><App />{chat && <ChatPanel shut={() => show(false)} />}</div><Forms />
   </div></StoreProvider>;

@@ -1,6 +1,6 @@
 // Customers: everybody on file, and one page for each person with all their events, messages and amounts.
 import { useEffect, useRef } from 'react';
-import { ArrowLeft, Ban, ChevronDown, Mail, PencilLine, Phone, Plus, Search, Users, X } from 'lucide-react';
+import { ArrowLeft, Ban, ChevronDown, Mail, PencilLine, Phone, Plus, Search, Trash2, Users, X } from 'lucide-react';
 import { TODAY, dayNum, eventDate, month, shortDate } from '../core/model.ts';
 import { sums } from '../core/payments.ts';
 import { LISTS, agreed, blockedWay, customers, mergesOf, plain, talkOf, type Customer, type List, type Part } from '../core/customers.ts';
@@ -9,6 +9,7 @@ import { digits } from '../core/rules.ts';
 import { STAGE, clock, speaker } from '../core/studio.ts';
 import { AgentOpen, Empty, Head, Menu, Pager, Ready, Tile } from '../app/parts.tsx';
 import { Perhaps } from '../app/people.tsx';
+import { useMe } from '../app/session.ts';
 import { BY, focusOn, useKept, useStore } from '../app/store.tsx';
 
 const PER_PAGE = 50, short = (d: string) => `${month(d)} ${dayNum(d)}${d.slice(0, 4) === TODAY.slice(0, 4) ? '' : `, ${d.slice(0, 4)}`}`;
@@ -26,15 +27,15 @@ function Everyone() {
       <Pager page={at} pages={pages} set={(n) => { setPage(n); top.current?.scrollIntoView(); }} label="Pages of customers" /></>}</Ready></div>;
 }
 function Person({ id }: { id: string }) {
-  const { state, href, open, load, run, newKey, route } = useStore(), c = customers(state).get(id), into = state.merges?.find((m) => m.other_id === id)?.keep_id;
+  const owner = useMe().workspace.role === 'owner', { state, href, open, load, run, newKey, route } = useStore(), c = customers(state).get(id), into = state.merges?.find((m) => m.other_id === id)?.keep_id;
   // Somebody who was joined with another record: an old link still finds them.
   useEffect(() => { if (load === 'ready' && !c && into) location.replace(href('customers', into)); }, [load, !c, into]);
   const back = <nav className="queue" aria-label="Back"><a className="link" href={href('customers')}><ArrowLeft aria-hidden className="i" />Customers</a><AgentOpen /></nav>;
-  if (!c) return <div className="page record">{back}<Ready what="this customer"><h1 tabIndex={-1}>{into ? 'Opening' : 'This customer is no longer here'}</h1>{!into && <Empty title="They may have been joined with another record, or belong to another studio." action={<a className="btn" href={href('customers')}>Go to Customers</a>} />}</Ready></div>;
+  if (!c) return <div className="page record">{back}<Ready what="this customer"><h1 tabIndex={-1}>{into ? 'Opening' : 'This customer is no longer here'}</h1>{!into && <Empty title="They may have been deleted, joined with another record, or belong to another studio." action={<a className="btn" href={href('customers')}>Go to Customers</a>} />}</Ready></div>;
   const money = agreed(state, c), owing = sums(state, c.parts.map((p) => p.event.id)), merges = mergesOf(state, id), talk = talkOf(state, c), live = c.parts.filter((p) => !p.closed), closed = c.parts.filter((p) => p.closed);
   const undo = async (m: string) => { if ((await run({ type: 'unmerge', key: newKey(), mergeId: m })).ok) focusOn('h1'); };
   return <div className="page record person">{back}
-    <header className="who"><div><h1 tabIndex={-1}>{c.name}</h1>{c.from && <p>{c.from}</p>}</div><div className="whoacts"><button className="btn main" onClick={() => open('add', undefined, undefined, route.id)}><Plus aria-hidden className="i" />New enquiry</button><button className="btn" onClick={() => open('customer', undefined, undefined, id)}><PencilLine aria-hidden className="i" />Change</button><Menu label={<>More<ChevronDown aria-hidden className="i" /></>}><button onClick={() => open('merge', undefined, undefined, id)}><Users aria-hidden className="i" />Join with another record</button></Menu></div></header>
+    <header className="who"><div><h1 tabIndex={-1}>{c.name}</h1>{c.from && <p>{c.from}</p>}</div><div className="whoacts"><button className="btn main" onClick={() => open('add', undefined, undefined, route.id)}><Plus aria-hidden className="i" />New enquiry</button><button className="btn" onClick={() => open('customer', undefined, undefined, id)}><PencilLine aria-hidden className="i" />Change</button><Menu label={<>More<ChevronDown aria-hidden className="i" /></>}><button onClick={() => open('merge', undefined, undefined, id)}><Users aria-hidden className="i" />Join with another record</button>{owner && <button onClick={() => open('erase', undefined, undefined, id)}><Trash2 aria-hidden className="i" />Delete this customer</button>}</Menu></div></header>
     {merges.map((m) => <p className="note" key={m.id}><span>{m.by} joined this with the record of {m.name} on {shortDate(m.at)}. <button className="link" onClick={() => void undo(m.id)}>Undo this</button></span></p>)}
     <Perhaps id={id} />
     <div className="split wide"><div className="diary"><section><h2>Day by day</h2>{talk.length ? <ol className="spine">{talk.map(({ m, event }, n) => <li key={n} className={m.from}><time>{month(m.at)} {dayNum(m.at)}<small>{clock(m.at)}</small></time><div><p className="by">{m.from === 'customer' ? c.name : speaker(m)}, by {BY[m.channel].toLowerCase()}, about <a className="link" href={href('record', event.id)}>{event.title.toLowerCase()}</a></p><p>{m.text}</p></div></li>)}</ol> : <p className="hint">No messages are kept yet.</p>}</section></div>

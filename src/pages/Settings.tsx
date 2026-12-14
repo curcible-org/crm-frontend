@@ -9,7 +9,7 @@ import { del, get, patch, post, put, said } from '../app/api.ts';
 import { loadSearches } from '../app/found.ts';
 import { service, serviceCode } from '../app/leadchat.ts';
 import { Account } from '../app/Account.tsx';
-import { DeleteAccount } from './Gate.tsx';
+import { DeleteAccount, DeleteStudio } from './Gate.tsx';
 import { Empty, Head, Places, Ready } from '../app/parts.tsx';
 import { ZONES, changeWorkspace, loadMe, useMe, whenAt, type Role, type Workspace } from '../app/session.ts';
 import { Field, FormError, Tick, useErrorFocus } from '../app/forms.tsx';
@@ -18,18 +18,19 @@ import { Prices } from './Prices.tsx';
 import { Checklist } from '../app/after.tsx';
 import { Templates } from '../app/templates.tsx';
 import { useSave } from '../app/save.ts';
+import { Files } from '../app/files.tsx';
 import { Website } from '../app/website.tsx';
 import { CalendarLink } from '../app/calendarlink.tsx';
 import { focusOn, useForm, useKept, useStore } from '../app/store.tsx';
 
-const PARTS = [['you', 'Your account'], ['studio', 'Studio'], ['team', 'Team'], ['booking', 'Shoots on one day'], ['days', 'Days that are different'], ['partners', 'Partners'], ['prices', 'Price list'], ['after', 'After a shoot'], ['messages', 'Messages'], ['website', 'Website form'], ['calendar', 'Calendar link'], ['activity', 'Activity'], ['blocked', 'Do not contact'], ['connected', 'Connections']] as const;
+const PARTS = [['you', 'Your account'], ['studio', 'Studio'], ['team', 'Team'], ['booking', 'Shoots on one day'], ['days', 'Days that are different'], ['partners', 'Partners'], ['prices', 'Price list'], ['after', 'After a shoot'], ['messages', 'Messages'], ['website', 'Website form'], ['calendar', 'Calendar link'], ['activity', 'Activity'], ['blocked', 'Do not contact'], ['files', 'Import and export'], ['connected', 'Connections'], ['delete', 'Delete the studio']] as const;
 
 export function Settings() {
   const { state, kept } = useStore(), owner = useMe().workspace.role === 'owner';
   const went = (id: string) => { document.getElementById(`set-${id}`)?.scrollIntoView(); focusOn(`#set-${id} h2`); };
   useEffect(() => { const to = kept.get('s:goto') as string | undefined; if (to) { kept.delete('s:goto'); setTimeout(() => went(to), 60); } }, []);
   return <div className="page settings"><Head title="Settings" sub={owner ? 'Changes are saved for everybody in the studio' : 'Only an owner changes the studio, the team and the numbers'} />
-    <Ready what="settings"><div className="setgrid"><nav aria-label="Settings sections">{PARTS.filter(([id]) => owner || (id !== 'activity' && id !== 'website')).map(([id, label]) => <button key={id} onClick={() => went(id)}>{label}</button>)}</nav><div className="sets">
+    <Ready what="settings"><div className="setgrid"><nav aria-label="Settings sections">{PARTS.filter(([id]) => owner || !['activity', 'website', 'files', 'delete'].includes(id)).map(([id, label]) => <button key={id} onClick={() => went(id)}>{label}</button>)}</nav><div className="sets">
       <section id="set-you"><h2 tabIndex={-1}>Your account</h2><Account button="btn" /><DeleteAccount /></section>
       <section id="set-studio"><h2 tabIndex={-1}>Studio</h2><StudioForm owner={owner} /></section>
       <section id="set-team"><h2 tabIndex={-1}>Team</h2><Team owner={owner} /></section>
@@ -43,7 +44,9 @@ export function Settings() {
       <section id="set-calendar"><h2 tabIndex={-1}>Calendar link</h2><p>See your booked shoots in the calendar on your phone or computer.</p><CalendarLink /></section>
       {owner && <section id="set-activity"><h2 tabIndex={-1}>Activity</h2><p>Who did what, newest first.</p><Activity /></section>}
       <section id="set-blocked"><h2 tabIndex={-1}>Do not contact</h2><Blocked owner={owner} /></section>
+      {owner && <section id="set-files"><h2 tabIndex={-1}>Import and export</h2><Files /></section>}
       <section id="set-connected"><h2 tabIndex={-1}>Connections</h2><Connections /></section>
+      {owner && <section id="set-delete"><h2 tabIndex={-1}>Delete the studio</h2><DeleteStudio also=", the website form and calendar links too" /></section>}
     </div></div></Ready>
   </div>;
 }

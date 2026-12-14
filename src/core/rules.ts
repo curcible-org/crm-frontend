@@ -112,13 +112,20 @@ export function draftFor(s: State, e: EventRec): string {
 /** A price as people write it: "$900", "2500 CAD", "2000 dollars", "1.8k", "From 1,800 for a full day". A year, a count of guests or a number of hours is not one. */
 const COUNT = String.raw`(?![\d,]|\s*(?:guests?|people|persons|photos?|pictures|images|hours?|minutes?|weddings?|events?|shoots?|miles|km|square|sq|st\b|rd\b|th\b))`;
 const PRICE = [/(?:[$€£]|\b(?:CAD|USD))\s?\d/i, /\d\s?(?:[$€£]|k\b|(?:CAD|USD|dollars?|bucks|euros?)\b)/i, /\b(?:dollars?|bucks)\b/i, new RegExp(String.raw`(?<![\d,])\d{1,3}(?:,\d{3})+${COUNT}`, 'i'), new RegExp(String.raw`\b(?:from|at|for|is|only|about|around|under|pric\w+|costs?|charges?|rates?|fees?|budget)\W{1,3}(?!(?:19|20)\d\d\b)\d{3,}${COUNT}`, 'i')];
+/** A street with its number, or a postal code. */
+const ADDRESS = [/\b\d{1,5}\s+(?:[\p{L}.'’]+\s+){1,2}(?:street|st|avenue|ave|road|rd|boulevard|blvd|crescent|highway|hwy)\b/iu, /\b\d{1,5}\s+(?:\p{Lu}[\p{L}.'’]+\s+){1,3}(?:Drive|Dr|Lane|Ln|Cres|Court|Ct|Way|Place|Pl)\b/u, /\b[A-Z]\d[A-Z]\s?\d[A-Z]\d\b/i, /\b[A-Z]{2}\s+\d{5}(?:-\d{4})?\b/];
+const MONTHS = /^(?:january|february|march|april|may|june|july|august|september|october|november|december)$/i;
+/** One part of a name counts only with its capital, as a whole word, and not when it is also a month or in the studio's own name. */
+const BUSINESS = /\b(?:the|and|hall|studios?|club|events?|company|co|inc|ltd|llc|church|school|hotel|venue|weddings?|planning|photo\w*|park|cent(?:re|er)|realty)\b|&/i;
+const named = (text: string, name: string) => !BUSINESS.test(name) && name.split(/\s+/).some((n) => n.length > 2 && !MONTHS.test(n) && !STUDIO.split(/\s+/).includes(n) && new RegExp(`(?<![\\p{L}])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}])`, 'u').test(text));
 /** A public reply must not carry private details. Returns the reasons it cannot be copied yet. */
 export function publicTextProblems(s: State, text: string): string[] {
   const out: string[] = [];
   if (/[\w.+-]+@[\w-]+\.\w+/.test(text)) out.push('an email address');
   if (/(?:\d[\s().-]*){7,}/.test(text)) out.push('a phone number');
   if (PRICE.some((p) => p.test(text))) out.push('a price');
-  if (s.contacts.some((c) => text.toLowerCase().includes(c.name.toLowerCase()))) out.push('a customer’s name');
+  if (ADDRESS.some((p) => p.test(text))) out.push('an address');
+  if (s.contacts.some((c) => text.toLowerCase().includes(c.name.toLowerCase()) || named(text, c.name))) out.push('a customer’s name');
   return out;
 }
 
