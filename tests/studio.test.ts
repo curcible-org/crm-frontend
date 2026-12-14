@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { act, dayUse, leadsFor, milestones, GAP, openingFor, pick, promises, rowFor, t12, weekendOf, willSay, type BookCommand } from '../src/core/studio.ts';
 import { makeStudio } from './sample.ts';
 import { buildToday, consequences, labelOf, openTasks } from '../src/core/rules.ts';
-import { weekday } from '../src/core/model.ts';
+import { addDays, month, weekday } from '../src/core/model.ts';
 
 test('the fuller day keeps the same order and adds no new rule', () => {
   const t = buildToday(makeStudio());
@@ -72,4 +72,8 @@ test('an enquiry without a name shows the post’s title, and no message ever us
   const s = makeStudio(), e = s.events.find((x) => x.id === 'e8')!, name = rowFor(s, 'e8')!.who; e.headline = title; assert.equal(labelOf(s, e), name);
   const n = s.events.find((x) => x.id === 'e11')!; n.headline = title; n.missing = []; const text = openingFor(s, rowFor(s, 'e11')!); assert.match(text, /^Hi \w+, .*I saw your post about/); assert.ok(!/Thank you for writing|  /.test(text));
   e.contactId = null; e.headline = null; assert.equal(labelOf(s, e), 'Name not known');
+});
+test('dates read the same as before formatters were kept', () => {
+  const old = (d: string, o: Intl.DateTimeFormatOptions) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-CA', { timeZone: 'UTC', ...o }).replace('.', '');
+  for (let i = 0, d = '2026-01-01'; i < 800; i++, d = addDays(d, 1)) assert.deepEqual([weekday(d), weekday(d, true), month(d), month(d, true)], [old(d, { weekday: 'short' }), old(d, { weekday: 'long' }), old(d, { month: 'short' }), old(d, { month: 'long' })]);
 });

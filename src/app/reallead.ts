@@ -49,7 +49,9 @@ export const paidBy = (l: FoundLead) => (pays(l) ? (l.opportunity!.basis === 'st
 /** The reasons that add something. The label beside them already says whether this person asked. */
 const SAME = /^(they asked for this|nothing says they[’']re looking)\.?$/i;
 export const reasonsOf = (l: FoundLead) => (l.opportunity?.reasons ?? []).filter((r) => !SAME.test(r.trim()));
-export const whyOf = (l: FoundLead) => reasonsOf(l)[0] ?? (l.proof || `${needOf(l)}.`);
+/** What speaks against this lead, the heaviest first, then what people did with ones like it. Those tell leads apart in a list. */
+const TELLS = [/^it(['’]s (in .*outside|outside|unpaid)| goes against| isn['’]t work)|^they want .*don['’]t offer/i, /less than your lowest|well below your usual/i, /^there is no way/i, /^the post is from/i, /^you (dismissed|booked|took|sent)/i];
+export const whyOf = (l: FoundLead) => TELLS.flatMap((t) => reasonsOf(l).find((r) => t.test(r)) ?? [])[0] ?? reasonsOf(l)[0] ?? (l.proof || `${needOf(l)}.`);
 export const wantedOn = (l: FoundLead) => (l.wanted_on ? (/^\d{4}-\d\d-\d\d$/.test(l.wanted_on) ? shortDate(l.wanted_on) : l.wanted_on) : '');
 /** A post is as fresh as the day it was written. A business did not ask for anything: it was only found. */
 export const seen = (l: FoundLead, now = Date.now()) => { const t = age(l, now); return l.intent === 'asked' || l.posted_at || t === 'Not known' ? t : `Found ${t.toLowerCase()}`; };

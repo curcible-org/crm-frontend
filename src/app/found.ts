@@ -49,3 +49,11 @@ async function begin(s: Search): Promise<{ id: string } | { problem: string }> {
   try { const { run_id } = await still(post<{ run_id: string }>('/searches', { details: '', target_clients: [], experience_level: null, portfolio_url: null, ...s })); await loadSearches(); return { id: run_id }; }
   catch (e) { if (here === where) void loadSearches(); return { problem: said(e) }; }
 }
+/** What a finished search is missing: the sources that did not answer, then anything else that went wrong. */
+export function missing(r: Run, name: (source: string) => string): string[] {
+  if (r.status !== 'completed') return [];
+  const out = [...new Set((r.steps ?? []).flatMap((s) => (s.status === 'failed' && s.source ? [name(s.source)] : [])))];
+  const rest = r.errors.filter((e) => !out.some((n) => e.includes(n))).map((e) => `${e.replace(/\.$/, '')}.`);
+  const all = out.length > 1 ? `${out.slice(0, -1).join(', ')} and ${out.at(-1)}` : out[0];
+  return [...(all ? [`${all} didn’t answer, so leads from there are missing.`] : []), ...rest];
+}

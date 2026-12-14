@@ -2,8 +2,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { LoaderCircle, Search as Glass, TriangleAlert } from 'lucide-react';
 import { del, patch, post, said } from '../app/api.ts';
-import { loadSearches, over, startSearch, useFound, type FoundLead, type Run, type Saved, type Search } from '../app/found.ts';
-import { service, words, serviceCode, SERVICES } from '../app/leadchat.ts';
+import { loadSearches, missing, over, startSearch, useFound, type FoundLead, type Run, type Saved, type Search } from '../app/found.ts';
+import { service, words, serviceCode, SERVICES, SOURCES } from '../app/leadchat.ts';
 import { Progress } from '../app/ChatPanel.tsx';
 import { Opportunities, Order, useOrder } from '../app/Opportunities.tsx';
 import { Empty, Head, Ready, Seg } from '../app/parts.tsx';
@@ -16,6 +16,12 @@ const STATES: [string, (l: FoundLead) => boolean][] = [['To check', (l) => toChe
 const stateOf = (l: FoundLead) => STATES.find(([, f]) => f(l))?.[0] ?? '';
 const usd = (n: number) => `US$${n.toFixed(2)}`;
 const result = (r: Run) => (!over(r) ? 'Looking now' : r.status === 'failed' ? `Failed. ${(r.errors[0] ?? 'Leads may have been missed').replace(/\.$/, '')}` : r.new_leads === undefined ? 'Finished' : r.new_leads === 0 ? 'Finished, nothing new found' : `Finished, ${r.new_leads} new`);
+const gaps = (r: Run) => missing(r, (x) => SOURCES[x] ?? x), bad = (r: Run) => r.status === 'failed' || (r.status === 'completed' && r.steps.some((s) => s.status === 'failed' && s.source));
+/** The same search once more, for what the last one could not read. */
+function Again({ search }: { search: Search }) {
+  const { say } = useStore(), [busy, setBusy] = useState(false);
+  return <button className="btn small" disabled={busy} onClick={async () => { setBusy(true); const a = await startSearch(search); setBusy(false); if ('problem' in a) say(a.problem, true); }}>Search again</button>;
+}
 
 export function Finder() {
   const { href } = useStore(), { leads, searches, offline } = useFound(), me = useMe(), w = me.workspace, area = w.service_areas?.[0], usual: Search | null = w.services?.length || area ? { type: 'individual', city: area?.city ?? '', radius_miles: area?.radius_miles ?? 25, services: w.services ?? [], portfolio_url: w.portfolio_url } : null, all = leads ?? [], runs = searches?.runs ?? [], running = runs.find((r) => !over(r));
@@ -26,7 +32,7 @@ export function Finder() {
     {searches ? <Ask last={runs.find((r) => r.search)?.search ?? usual} busy={!!running} /> : !offline && <div className="reading" role="status"><span className="sr">Reading your searches</span><i /></div>}
     {searches && <p className="meter"><strong>{usd(searches.spent_usd)} of {usd(searches.allowance_usd)}</strong> used this month.{searches.unknown_cost_runs > 0 && ` ${searches.unknown_cost_runs} ${searches.unknown_cost_runs === 1 ? 'search' : 'searches'} did not report a cost, so the real amount may be higher.`}{me.workspace.role === 'owner' && <> <a className="link" href={href('settings')} aria-label="Change the allowance">Change</a></>}</p>}
     {/* One line in one place, so nothing below it moves when a search starts, works or ends. */}
-    {(runs[0] || !!searches?.saved?.length) && <div className={`lastrun ${running ? 'running' : runs[0]?.status === 'failed' ? 'note care' : 'note'}`}>{runs[0] && <p role="status">{running ? <><LoaderCircle aria-hidden className="i spin" />Looking{running.search && ` in ${running.search.city}`}. Leads appear below.</> : <>{runs[0].status === 'failed' && <TriangleAlert aria-hidden className="i" />}Last search{runs[0].search && `, ${runs[0].search.city}`}: {result(runs[0])}. <button className="link" onClick={() => setTab('runs')}>See searches</button></>}</p>}
+    {(runs[0] || !!searches?.saved?.length) && <div className={`lastrun ${running ? 'running' : runs[0] && bad(runs[0]) ? 'note care' : 'note'}`}>{runs[0] && <p role="status">{running ? <><LoaderCircle aria-hidden className="i spin" />Looking{running.search && ` in ${running.search.city}`}. Leads appear below.</> : <>{bad(runs[0]) && <TriangleAlert aria-hidden className="i" />}Last search{runs[0].search && `, ${runs[0].search.city}`}: {result(runs[0])}. {gaps(runs[0])[0] && `${gaps(runs[0])[0]} `}<button className="link" onClick={() => setTab('runs')}>See searches</button></>}</p>}{!running && runs[0]?.search && bad(runs[0]) && <p className="acts"><Again search={runs[0].search} /></p>}
       {running?.search && <details className="plainopen"><summary>See each step</summary><Progress search={running.search} run={running} /></details>}
       {searches?.saved && <SavedSearches saved={searches.saved} owner={me.workspace.role === 'owner'} last={runs.find((r) => r.search)?.search ?? null} />}</div>}
     <nav className="tabs" aria-label="Show"><button aria-pressed={tab === 'leads'} onClick={() => setTab('leads')}>Leads<span className="n">{all.length}</span></button><button aria-pressed={tab === 'runs'} onClick={() => setTab('runs')}>Searches<span className="n">{runs.length}</span></button></nav>
@@ -35,7 +41,7 @@ export function Finder() {
       {!list.length ? <Empty title={!all.length ? 'No leads found yet' : show === 'To check' && !source ? 'Every lead has been checked' : 'No leads here'} action={all.length && (show || source) ? <button className="btn" onClick={() => { setShow(''); setSource(''); }}>Show every lead</button> : undefined}>{!all.length ? 'Say what you photograph and where, then press Find leads. The best paying ones come first.' : show === 'To check' && !source ? 'New ones appear here after a search.' : ''}</Empty>
         : <Opportunities key={`${show}|${source}`} order={order[0]} leads={list} kept="d:opps" label="leads" />}
     </> : !runs.length ? <Empty title="No searches yet">Each search is listed here with what it found and what it cost.</Empty> : <table className="grid runs"><caption className="sr">Searches, newest first</caption><thead><tr><th scope="col">Where</th><th scope="col">Looking for</th><th scope="col">Started</th><th scope="col">Result</th><th scope="col" className="num">Cost</th></tr></thead>
-      <tbody>{runs.map((r) => <tr key={r.run_id} className="still"><th scope="row">{r.search?.city ?? 'Not recorded'}{r.search && <small>within {r.search.radius_miles} miles</small>}</th><td className="ev">{r.search ? r.search.services.map(service).join(', ') : 'Not recorded'}</td><td className="dt">{whenAt(r.created_at)}</td><td className={`nx ${r.status}`}>{r.status === 'failed' && <TriangleAlert aria-hidden className="i" />}{result(r)}{r.status === 'completed' && r.errors.map((x) => <small key={x}>{x}</small>)}</td><td className="num">{r.cost_usd == null ? (over(r) ? 'Not reported' : '') : usd(r.cost_usd)}</td></tr>)}</tbody></table>}
+      <tbody>{runs.map((r) => <tr key={r.run_id} className="still"><th scope="row">{r.search?.city ?? 'Not recorded'}{r.search && <small>within {r.search.radius_miles} miles</small>}</th><td className="ev">{r.search ? r.search.services.map(service).join(', ') : 'Not recorded'}</td><td className="dt">{whenAt(r.created_at)}</td><td className={`nx ${r.status}`}>{r.status === 'failed' && <TriangleAlert aria-hidden className="i" />}{result(r)}{gaps(r).map((x) => <small key={x}>{x}</small>)}</td><td className="num">{r.cost_usd == null ? (over(r) ? 'Not reported' : '') : usd(r.cost_usd)}</td></tr>)}</tbody></table>}
     </Ready>
   </div>;
 }

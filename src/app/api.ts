@@ -32,6 +32,8 @@ async function ask(path: string, method: string, body?: unknown): Promise<Respon
   const { detail, code } = await r.json().then((x) => x ?? {}, () => ({})) as { detail?: unknown; code?: string };
   if (r.status === 401 && !path.startsWith('/auth/') && path !== '/invites/look') signedOut();
   if ((r.status === 403 && !FREE.test(path)) || code === 'other_studio') refused();
+  // Something nobody expected. The number finds it in the server's log.
+  const number = r.headers.get('x-request-id'); if (r.status === 500 && number) throw new ApiError(`Something went wrong on the server. Try again. If it happens again, pass on this number: ${number.slice(0, 8)}`, 500, code);
   throw new ApiError(typeof detail === 'string' ? detail : r.status === 422 ? unfilled(detail) : r.status === 429 ? 'Too many tries. Wait a few minutes, then try again.' : r.status >= 500 ? OFFLINE : 'This did not work. Try again.', r.status >= 502 && r.status <= 504 && typeof detail !== 'string' ? 0 : r.status, code);
 }
 const json = async <T>(path: string, method: string, body?: unknown): Promise<T> => {
