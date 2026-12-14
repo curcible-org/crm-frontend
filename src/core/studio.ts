@@ -51,6 +51,9 @@ export interface Member { id: string; name: string; role: 'owner' | 'member'; ro
 export let TEAM: Member[] = [];
 export const setTeam = (team: Member[]) => { TEAM = team; };
 /** Records can name somebody who has left since. */
+/** The row above a record. There is always one, because the way back and Agent are in it.
+ *  `list`: one of several on today's list. `finished`: just done with. `back`: everybody else, also the only one on the list. */
+export const topRow = (at: number, waiting: number, justDone: boolean): 'list' | 'finished' | 'back' => (at >= 0 && waiting > 1 ? 'list' : at < 0 && justDone ? 'finished' : 'back');
 /** Who in the studio said it: the server keeps the name, which also stays when somebody leaves. An old line without one is not read as "you" when more than one person signs in, and neither is a name that two people have. */
 export const speaker = (m: Pick<Msg, 'by'>) => {
   if (!m.by) return TEAM.filter((x) => x.signs_in).length > 1 ? 'The studio' : 'You';

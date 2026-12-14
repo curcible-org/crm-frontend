@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { PASSWORD, makeApi } from '../dev/fake-api.ts';
 import { ApiError, get, post, setBase, setWorkspace } from '../src/app/api.ts';
 import { changed, foundNow, loadLeads, loadSearches, nextSearch, openFound, suggest, type Run, type Search } from '../src/app/found.ts';
+import { buildToday, topRow } from '../src/core/studio.ts';
 import { CONFLICT, Sync } from '../src/app/sync.ts';
 
 // The browser keeps the cookie. Here this does.
@@ -139,6 +140,13 @@ test('14.14: a new search starts from Settings when those are newer, and what is
   assert.equal(nextSearch(w, [])!.city, 'Ottawa'); assert.equal(nextSearch({}, []), null); assert.equal(nextSearch({ search_changed_at: '2027-01-01T00:00:00Z' }, runs), old);
   const kept = new Map<string, unknown>(); suggest(kept, { city: 'Toronto', kinds: ['wedding'] }); kept.set('city', 'Hamilton'); suggest(kept, { city: 'Ottawa', kinds: ['newborn'] });
   assert.equal(kept.get('city'), 'Hamilton'); assert.deepEqual(kept.get('kinds'), ['newborn']);
+});
+test('a record always has its top row, also when one person is waiting', async (t) => {
+  const { api, sync } = await start(t), s = (api.spaces.s1 as any).state; Object.assign(s, { contacts: [], events: [], tasks: [], threads: {}, bookings: {}, history: [], strays: [], archive: [], quotes: {}, payments: {}, plans: {}, steps: {} }); await sync.refresh(true);
+  const queue = () => buildToday(sync.state!).queue, row = (id: string, done = false) => { const q = queue(); return topRow(q.findIndex((r) => r.id === id), q.length, done); };
+  const id = (await sync.run(add('one'))).subjectId!; assert.deepEqual(queue().map((r) => r.id), [id]); assert.equal(row(id), 'back');
+  const two = (await sync.run(add('two', { name: 'Ana Cruz', address: '416 555 0198' }))).subjectId!; assert.equal(queue().length, 2); assert.equal(row(id), 'list'); assert.equal(row(two), 'list');
+  assert.equal(topRow(-1, 0, true), 'finished'); assert.equal(topRow(-1, 3, false), 'back'); assert.equal(topRow(-1, 0, false), 'back');
 });
 test('what a colleague searches and takes arrives on a page that stayed open', async (t) => {
   const { api } = await start(t), s = api.spaces.s1 as any, wait = async () => { await loadLeads(); await loadSearches(); }; openFound('test-1'); t.after(() => openFound('')); await wait();
