@@ -10,7 +10,7 @@ export type Role = 'owner' | 'member';
 export interface Lowest { currency: 'CAD' | 'USD'; per: 'job' | 'hour' | 'day'; cents: number }
 export interface Workspace { id: string; name: string; role: Role; timezone: string; country: 'CA' | 'US'; currency: 'CAD' | 'USD'; allowance_usd: number; services?: string[]; service_areas?: { city: string; radius_miles: number }[]; portfolio_url?: string | null; lowest?: Lowest[]; /** it is being deleted: until this moment an owner can keep it */ deleted_on?: string | null; /** when the place, the kinds of work or the website last changed */ search_changed_at?: string | null }
 /** The studio of somebody who is in no other, while an owner can still bring it back. */
-export interface Deleted { name: string; deleted_on: string; owners: string[] }
+export interface Deleted { said: string; name?: string; deleted_on?: string; owners?: string[] }
 export interface Me { user: { id: string; name: string; email: string }; workspace: Workspace; workspaces: { id: string; name: string; role: Role }[] }
 interface Session { status: 'loading' | 'out' | 'in' | 'offline' | 'none'; me: Me | null; ended: boolean; left: string; deleted?: Deleted | null } // ended: it stopped while somebody was working. none: signed in, but in no studio. left: why another studio is open now
 
@@ -32,7 +32,7 @@ const tell = () => tabs?.postMessage('changed');
 export const enter = (me: Me) => { setWorkspace(me.workspace.id); setStudio(me.workspace.name); openFound(spaceOf(me)); openChat(spaceOf(me)); set({ status: 'in', me, ended: false }); };
 export async function loadMe() {
   try { enter(await get<Me>('/me')); }
-  catch (e) { if (e instanceof ApiError && e.status === 401) set({ status: 'out', me: null }); else if (e instanceof ApiError && e.status === 403) { openFound(''); openChat(''); set({ status: 'none', me: null, deleted: e.code === 'studio_deleted' ? e.more as unknown as Deleted : null }); } else if (session.status !== 'in') set({ status: 'offline' }); }
+  catch (e) { if (e instanceof ApiError && e.status === 401) set({ status: 'out', me: null }); else if (e instanceof ApiError && e.status === 403) { openFound(''); openChat(''); set({ status: 'none', me: null, deleted: e.code === 'studio_deleted' ? { ...e.more, said: e.message } : null }); } else if (session.status !== 'in') set({ status: 'offline' }); }
 }
 /** After signing in, or joining a studio. */
 export const signedIn = async () => { set({ left: '' }); await loadMe(); tell(); };
