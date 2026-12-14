@@ -9,17 +9,18 @@ import { GAP, memberName, type Studio } from './studio.ts';
 export const USES = ['First answer', 'Follow-up', 'Quote', 'Payment', 'After the shoot', 'Other'] as const;
 export interface Template { id: string; name: string; for: 'any' | 'email' | 'text'; use: string; subject: string; text: string }
 export interface TemplateExtra { templates?: Template[] }
-export const WORDS = ['first name', 'event', 'date', 'place', 'studio', 'my name', 'quote', 'quote ends', 'package', 'owed', 'due', 'photographer'] as const;
+export const WORDS = ['first name', 'event', 'date', 'place', 'studio', 'my name', 'quote', 'quote ends', 'package', 'owed', 'due', 'due amount', 'photographer'] as const;
 type Word = (typeof WORDS)[number];
 
 const day = (d?: string | null) => (d ? `${longDate(d)}${d.slice(0, 4) === TODAY.slice(0, 4) ? '' : `, ${d.slice(0, 4)}`}` : '');
 /** What is known for one customer. Nothing is invented: what is not known is left out here and becomes a gap. */
 export function known(s: Studio, row: Row, studio: string, me: string): Partial<Record<Word, string>> {
   const e = row.event!, m = s.money?.[e.id], q = e.quote ? quotesOf(s, e)[0] : undefined, b = s.bookings[e.id], open = e.channel === 'public';
-  const next = m && m.owed > 0 ? filled(planOf(s, e.id), m.paid).find((p) => p.missing) : undefined, by = b && memberName(b.by);
+  const parts = m && m.owed > 0 ? filled(planOf(s, e.id), m.paid).filter((p) => p.missing) : [], next = parts[0], by = b && memberName(b.by);
   return { event: e.title.toLowerCase(), date: day(e.day), place: e.place, studio, 'my name': me, 'quote ends': day(q?.expires), due: day(next?.due), photographer: by === 'You' ? me : by,
+    // `owed` is everything that is open. Next to `due` belongs only what is open for that day.
     // Anybody can read a public reply, so it never gets a name or a price.
-    ...(!open && { 'first name': e.contactId ? row.who.split(' ')[0] : '', quote: q && cash(q.cents, q.currency), package: q?.package ?? '', /* Not when a deposit came in without its amount: the sum would be too high. */ owed: m && m.owed > 0 && !unsure(s, e.id) ? cash(m.owed, m.currency) : '' }) };
+    ...(!open && { 'first name': e.contactId ? row.who.split(' ')[0] : '', quote: q && cash(q.cents, q.currency), package: q?.package ?? '', /* Not when a deposit came in without its amount: the sum would be too high. */ owed: '', ...(m && m.owed > 0 && !unsure(s, e.id) && { owed: cash(m.owed, m.currency), 'due amount': next && cash(Math.min(m.owed, parts.filter((p) => p.due === next.due).reduce((n, p) => n + p.missing, 0)), m.currency) }) }) };
 }
 /** One pass over the template, so braces inside a customer's own name stay as they are. */
 export const fill = (text: string, has: Partial<Record<string, string>>) => text.replace(/\{([^{}]*)\}/g, (_, w: string) => has[w.trim().toLowerCase()] || `[${w.trim()}]`);

@@ -61,9 +61,16 @@ test('20.1: a template is filled from the record, and using it records nothing',
 test('20.2: what is not known is a gap, and nothing owed is never asked for', async (t) => {
   const { s } = await at(t, '2026-12-14'), free = s().events.find((e) => !e.day && e.contactId && e.channel !== 'public')!, has = known(s(), rowFor(s(), free.id)!, 'Studio North', 'Asha'); assert.equal(fill('On {date}, {owed}', has), 'On [date], [owed]'); assert.ok(hasGap(fill('{date}', has)));
 });
+test('the amount next to a day is the one for that day, and owed stays the total', async (t) => {
+  const { s, run } = await at(t, '2026-12-14'), say = () => fill('{due amount} by {due}, {owed} in all', known(s(), rowFor(s(), 'e16')!, 'Studio North', 'Asha')), plan = (...parts: [string, string][]) => run({ type: 'plan', eventId: 'e16', parts: parts.map(([amount, due]) => ({ what: 'Part', amount, due })) });
+  await plan(['250', '2026-12-14'], ['400', '2027-02-12']); assert.match(say(), /^CAD 250 by .*Dec\w* 14, CAD 650 in all$/);
+  await plan(['100', '2026-12-14'], ['150', '2026-12-14'], ['400', '2027-02-12']); assert.match(say(), /^CAD 250 by .*Dec\w* 14, CAD 650 in all$/, 'two parts of one day belong together');
+  await run({ type: 'pay', eventId: 'e16', kind: 'payment', amount: '50', on: '2026-12-14', how: 'Cash', note: '', confirmed: true }); assert.match(say(), /^CAD 200 by .*Dec\w* 14, CAD 600 in all$/, 'only the unpaid rest');
+  await plan(); assert.equal(say(), '[due amount] by [due], CAD 600 in all');
+});
 test('20.3: a wrong word in braces is refused and named', async (t) => { const { s, run } = await at(t, '2026-12-14'); assert.match((await run(tpl({ text: 'Hi {frist name}' }))).errors!.text, /\{frist name\}/); assert.equal(s().templates?.length ?? 0, 0); });
 test('20.5: a public reply never gets a name or a price', async (t) => {
-  const { s } = await at(t, '2026-12-14'), row = rowFor(s(), 'e16')!, open = { ...row, event: { ...row.event!, channel: 'public' as const } }; assert.equal(fill('{first name} {quote} {owed} {package}', known(s(), open, 'Studio North', 'Asha')), '[first name] [quote] [owed] [package]');
+  const { s } = await at(t, '2026-12-14'), row = rowFor(s(), 'e16')!, open = { ...row, event: { ...row.event!, channel: 'public' as const } }; assert.equal(fill('{first name} {quote} {owed} {package}', known(s(), open, 'Studio North', 'Asha')), '[first name] [quote] [owed] [package]'); assert.equal(known(s(), open, 'Studio North', 'Asha')['due amount'], undefined);
 });
 test('filling happens once: braces in a name stay as they are', () => { assert.equal(fill('Hi {first name}, {nothing}', { 'first name': '{owed}', owed: 'CAD 5' }), 'Hi {owed}, [nothing]'); });
 test('anybody can change and remove a template, and one for texts is not offered for emails', async (t) => {
