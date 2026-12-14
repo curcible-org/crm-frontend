@@ -45,5 +45,5 @@ function Person({ id }: { id: string }) {
 }
 function Events({ parts }: { parts: Part[] }) {
   const { href } = useStore();
-  return <ul className="theirs">{parts.map(({ event: e, closed }) => <li key={e.id}><a href={href('record', e.id)}><Tile day={e.day} note="No exact date" /><span><strong>{e.title}</strong><small>{e.place}. {closed ? `Closed: ${closed.reason}` : STAGE[e.stage]}</small></span></a></li>)}</ul>;
+  return <ul className="theirs">{parts.map(({ event: e, closed }) => <li key={e.id}><a href={href('record', e.id)}><Tile day={e.day} note="No exact date" /><span><strong>{e.title}</strong><small>{e.place && `${e.place}. `}{closed ? `Closed: ${closed.reason}` : STAGE[e.stage]}</small></span></a></li>)}</ul>;
 }

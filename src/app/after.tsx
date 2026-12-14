@@ -2,7 +2,7 @@
 import { Check, ListChecks, Plus, X } from 'lucide-react';
 import { useId } from 'react';
 import { TODAY, daysBetween, shortDate, type EventRec } from '../core/model.ts';
-import { labelOf, type Row } from '../core/rules.ts';
+import { labelOf, placed, type Row } from '../core/rules.ts';
 import { ASK, dueNow, isDone, partOf, stepsOf, ticked } from '../core/after.ts';
 import { lateMoney, owedText } from '../core/payments.ts';
 import { rowFor, stamp } from '../core/studio.ts';
@@ -52,5 +52,5 @@ export function Checklist({ owner }: { owner: boolean }) {
 export const afterToday = (s: Parameters<typeof dueNow>[0]) => { const unpaid = new Set(lateMoney(s).map((x) => x.event.id)); return dueNow(s).filter((d) => !(unpaid.has(d.eventId) && stepsOf(s, d.eventId).find((x) => x.id === d.stepId)?.money)); };
 export function AfterToday() {
   const { state, href } = useStore(), list = afterToday(state), [all, setAll] = useKept('t:after', false); if (!list.length) return null;
-  return <section><h2>After a shoot <span className="n">{list.length}</span></h2><ol>{(all ? list : list.slice(0, 6)).map((d) => { const row = rowFor(state, d.eventId), n = daysBetween(d.on, TODAY); if (!row) return null; return <li key={d.eventId + d.stepId}><a className="line" href={href('record', d.eventId)}><span className={`when ${n ? 'late' : ''}`}>{n ? `${n} ${n === 1 ? 'day' : 'days'}` : 'Today'}{n > 0 && <small>late</small>}</span><Tile day={row.day} note={row.date} /><span className="what"><strong>{labelOf(state, row.event!)}</strong><span>{row.title}, {row.place}</span></span><span className="reason">{d.text}</span><span className="verb"><ListChecks aria-hidden className="i" />Open</span></a>{d.stepId === ASK && <Happened row={row} />}</li>; })}</ol>{list.length > 6 && <button className="btn quiet" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${list.length}`}</button>}</section>;
+  return <section><h2>After a shoot <span className="n">{list.length}</span></h2><ol>{(all ? list : list.slice(0, 6)).map((d) => { const row = rowFor(state, d.eventId), n = daysBetween(d.on, TODAY); if (!row) return null; return <li key={d.eventId + d.stepId}><a className="line" href={href('record', d.eventId)}><span className={`when ${n ? 'late' : ''}`}>{n ? `${n} ${n === 1 ? 'day' : 'days'}` : 'Today'}{n > 0 && <small>late</small>}</span><Tile day={row.day} note={row.date} /><span className="what"><strong>{labelOf(state, row.event!)}</strong><span>{placed(row.title, row.place)}</span></span><span className="reason">{d.text}</span><span className="verb"><ListChecks aria-hidden className="i" />Open</span></a>{d.stepId === ASK && <Happened row={row} />}</li>; })}</ol>{list.length > 6 && <button className="btn quiet" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${list.length}`}</button>}</section>;
 }

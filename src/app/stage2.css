@@ -51,3 +51,9 @@ dialog.finding { width: min(620px, calc(100vw - 24px)); max-width: none; margin:
 @container stage (max-width: 720px) { .grid.folk tbody .nx:empty { display: none; } }
 @media (max-width: 560px) { .book .nxt { grid-column: 2 / 4; } }
 @media (max-width: 560px) { .bookings .head .acts .seg { display: grid; grid-template-columns: 1fr 1fr; flex: 1 1 100%; } .bookings .head .acts .seg button { margin: 0 -1px -1px 0; border-radius: 0; } }
+
+/* Website form and calendar link */
+.copyrow { display: flex; gap: 8px; align-items: start; } .copyrow > :first-child { flex: 1; min-width: 0; } .copyrow textarea { font-size: 14.5px; } .note .copyrow, .note .field + .acts { margin-top: 4px; } .note .field + .acts { margin-top: 12px; }
+#set-website > *, #set-calendar > * { margin-bottom: 14px; }
+@media (max-width: 560px) { .copyrow { flex-wrap: wrap; } .copyrow > :first-child { flex-basis: 100%; } }
+.talks .tabs { flex-wrap: wrap; }

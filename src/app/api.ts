@@ -1,8 +1,8 @@
 // The one way to the backend. The session is a cookie that this code cannot read, so no key is ever kept here.
 export const OFFLINE = 'The server is not answering. Check your connection, then try again.';
 export class ApiError extends Error {
-  status: number; code: string;
-  constructor(message: string, status: number, code = '') { super(message); this.status = status; this.code = code; }
+  status: number; code: string; errors?: Record<string, string>;
+  constructor(message: string, status: number, code = '', errors?: Record<string, string>) { super(message); this.status = status; this.code = code; this.errors = errors; }
 }
 let base = '/api', signedOut = () => {}, refused = () => {}, studio = '';
 /** The studio this page shows. The server refuses a request that names another one than the open one. */
@@ -29,7 +29,8 @@ async function ask(path: string, method: string, body?: unknown): Promise<Respon
     r = await fetch(base + path, { method, headers: { ...(studio && !FREE.test(path) && { 'X-Workspace': studio }), ...(method !== 'GET' && { 'X-CRM': '1' }), ...(body !== undefined && { 'Content-Type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) });
   } catch { throw new ApiError(OFFLINE, 0); }
   if (r.ok) return r;
-  const { detail, code } = await r.json().then((x) => x ?? {}, () => ({})) as { detail?: unknown; code?: string };
+  const { detail, code, errors } = await r.json().then((x) => x ?? {}, () => ({})) as { detail?: unknown; code?: string; errors?: Record<string, string> };
+  if (errors && Object.keys(errors).length) throw new ApiError(Object.values(errors)[0], r.status, code, errors);
   if (r.status === 401 && !path.startsWith('/auth/') && path !== '/invites/look') signedOut();
   if ((r.status === 403 && !FREE.test(path)) || code === 'other_studio') refused();
   // Something nobody expected. The number finds it in the server's log.

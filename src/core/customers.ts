@@ -3,7 +3,7 @@
 import { cash, sums } from './payments.ts';
 import { TODAY, daysBetween, eventDate, type Channel, type EventRec } from './model.ts';
 import { stored } from './money.ts';
-import { digits, labelOf, restrictionFor } from './rules.ts';
+import { digits, labelOf, placed, restrictionFor } from './rules.ts';
 import type { Archived, Msg, Studio } from './studio.ts';
 
 export interface Way { id: string; kind: 'phone' | 'email'; address: string }
@@ -63,10 +63,10 @@ export interface Hit { key: string; title: string; detail: string; page: 'custom
 export interface Found { id: string; name: string; location: string | null; phone: string | null; email: string | null; matched_service: string | null; status?: string | null }
 export interface Index { group: string; rows: { text: string; numbers: string[]; hit: Hit }[] }
 export function index(s: Studio, leads: Found[], kind: (code: string) => string): Index[] {
-  const people = [...customers(s).values()], part = (e: EventRec) => `${e.title} in ${e.place}`, whole = [...s.events.map((e) => ({ e, name: labelOf(s, e), closed: false })), ...s.archive.flatMap((a) => (a.event ? [{ e: a.event, name: a.name, closed: true }] : []))];
+  const people = [...customers(s).values()], part = (e: EventRec) => placed(e.title, e.place, ' in '), whole = [...s.events.map((e) => ({ e, name: labelOf(s, e), closed: false })), ...s.archive.flatMap((a) => (a.event ? [{ e: a.event, name: a.name, closed: true }] : []))];
   return [
     { group: 'Customers', rows: people.map((c) => ({ text: plain([c.name, ...c.ways.filter((w) => w.kind === 'email').map((w) => w.address)].join(' ')), numbers: c.ways.filter((w) => w.kind === 'phone').map((w) => digits(w.address)), hit: { key: `c${c.id}`, title: c.name, detail: c.next ? `${c.next.event.title}, ${eventDate(c.next.event)}` : c.ways[0]?.address ?? 'No event yet', page: 'customers', id: c.id } })) },
-    { group: 'Events', rows: whole.map(({ e, name, closed }) => ({ text: plain([part(e), eventDate(e), e.day ?? '', e.headline ?? ''].join(' ')), numbers: [], hit: { key: `e${e.id}`, title: part(e), detail: `${name}, ${eventDate(e)}${closed ? ', closed' : ''}`, page: 'record', id: e.id } })) },
+    { group: 'Events', rows: whole.map(({ e, name, closed }) => ({ text: plain([part(e), eventDate(e), e.day ?? '', e.headline ?? '', e.ref ?? ''].join(' ')), numbers: [], hit: { key: `e${e.id}`, title: part(e), detail: `${name}, ${eventDate(e)}${closed ? ', closed' : ''}`, page: 'record', id: e.id } })) },
     { group: 'Found leads', rows: leads.filter((l) => l.status !== 'taken').map((l) => ({ text: plain([l.name, l.location, l.email].filter(Boolean).join(' ')), numbers: l.phone ? [digits(l.phone)] : [], hit: { key: `l${l.id}`, title: l.name.split(' | ')[0], detail: [l.matched_service && kind(l.matched_service), l.location].filter(Boolean).join(', '), page: 'record', id: l.id } })) },
     { group: 'Messages', rows: whole.flatMap(({ e, name }) => (s.threads[e.id] ?? []).map((m, i) => ({ text: plain(m.text), numbers: [], hit: { key: `m${e.id}-${i}`, title: m.text, detail: `${m.from === 'customer' ? name : `You to ${name}`}, ${e.title}`, page: 'record' as const, id: e.id } }))).reverse() },
   ];

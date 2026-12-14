@@ -22,6 +22,8 @@ export const restrictionFor = (s: State, channel: Channel, address: string | nul
   (address && s.restrictions.find((r) => r.channel === channel && sameAddress(channel, r.address, address))) || null;
 
 export const openTasks = (s: State, eventId: string) => s.tasks.filter((t) => t.eventId === eventId && t.state === 'open').sort((a, b) => a.due.localeCompare(b.due) || a.id.localeCompare(b.id));
+/** The kind of shoot and where. A visitor’s form may leave the place open. */
+export const placed = (title: string, place: string, between = ', ') => (place ? `${title}${between}${place}` : `${title}, place not known`);
 export const nameOf = (s: State, e: EventRec) => s.contacts.find((c) => c.id === e.contactId)?.name ?? 'Name not known';
 /** What to call an enquiry on screen. A post's title is not a name, so it is never written to a customer. */
 export const labelOf = (s: State, e: EventRec) => (e.contactId ? nameOf(s, e) : e.headline || 'Name not known');

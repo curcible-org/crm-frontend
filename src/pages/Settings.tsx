@@ -5,7 +5,7 @@ import { TODAY, shortDate } from '../core/model.ts';
 import { roomOn } from '../core/capacity.ts';
 import { formatCents, readAmount } from '../core/money.ts';
 import { leadsFor, type Member } from '../core/studio.ts';
-import { ApiError, del, get, patch, post, put, said } from '../app/api.ts';
+import { del, get, patch, post, put, said } from '../app/api.ts';
 import { loadSearches } from '../app/found.ts';
 import { service, serviceCode } from '../app/leadchat.ts';
 import { Account } from '../app/Account.tsx';
@@ -17,16 +17,19 @@ import { Activity, Blocked } from './Activity.tsx';
 import { Prices } from './Prices.tsx';
 import { Checklist } from '../app/after.tsx';
 import { Templates } from '../app/templates.tsx';
-import { focusOn, useForm, useKept, useStore, type Errors } from '../app/store.tsx';
+import { useSave } from '../app/save.ts';
+import { Website } from '../app/website.tsx';
+import { CalendarLink } from '../app/calendarlink.tsx';
+import { focusOn, useForm, useKept, useStore } from '../app/store.tsx';
 
-const PARTS = [['you', 'Your account'], ['studio', 'Studio'], ['team', 'Team'], ['booking', 'Shoots on one day'], ['days', 'Days that are different'], ['partners', 'Partners'], ['prices', 'Price list'], ['after', 'After a shoot'], ['messages', 'Messages'], ['activity', 'Activity'], ['blocked', 'Do not contact'], ['connected', 'Connections']] as const;
+const PARTS = [['you', 'Your account'], ['studio', 'Studio'], ['team', 'Team'], ['booking', 'Shoots on one day'], ['days', 'Days that are different'], ['partners', 'Partners'], ['prices', 'Price list'], ['after', 'After a shoot'], ['messages', 'Messages'], ['website', 'Website form'], ['calendar', 'Calendar link'], ['activity', 'Activity'], ['blocked', 'Do not contact'], ['connected', 'Connections']] as const;
 
 export function Settings() {
   const { state, kept } = useStore(), owner = useMe().workspace.role === 'owner';
   const went = (id: string) => { document.getElementById(`set-${id}`)?.scrollIntoView(); focusOn(`#set-${id} h2`); };
   useEffect(() => { const to = kept.get('s:goto') as string | undefined; if (to) { kept.delete('s:goto'); setTimeout(() => went(to), 60); } }, []);
   return <div className="page settings"><Head title="Settings" sub={owner ? 'Changes are saved for everybody in the studio' : 'Only an owner changes the studio, the team and the numbers'} />
-    <Ready what="settings"><div className="setgrid"><nav aria-label="Settings sections">{PARTS.filter(([id]) => owner || id !== 'activity').map(([id, label]) => <button key={id} onClick={() => went(id)}>{label}</button>)}</nav><div className="sets">
+    <Ready what="settings"><div className="setgrid"><nav aria-label="Settings sections">{PARTS.filter(([id]) => owner || (id !== 'activity' && id !== 'website')).map(([id, label]) => <button key={id} onClick={() => went(id)}>{label}</button>)}</nav><div className="sets">
       <section id="set-you"><h2 tabIndex={-1}>Your account</h2><Account button="btn" /><DeleteAccount /></section>
       <section id="set-studio"><h2 tabIndex={-1}>Studio</h2><StudioForm owner={owner} /></section>
       <section id="set-team"><h2 tabIndex={-1}>Team</h2><Team owner={owner} /></section>
@@ -36,6 +39,8 @@ export function Settings() {
       <section id="set-prices"><h2 tabIndex={-1}>Price list</h2><p>What you sell. A quote can start from a package and be changed for one customer.</p><Prices owner={owner} /></section>
       <section id="set-after"><h2 tabIndex={-1}>After a shoot</h2><p>What you do after every shoot, and how many days later. It is copied to a shoot when you mark it as done.</p><Checklist owner={owner} /></section>
       <section id="set-messages"><h2 tabIndex={-1}>Messages</h2><p>Templates for messages you send often. You choose one where you write. Nothing is sent by itself.</p><Templates /><h3 className="endhead">Ending</h3><p>Added to the end of every new email and text draft.</p><Ending /></section>
+      {owner && <section id="set-website"><h2 tabIndex={-1}>Website form</h2><p>A page where visitors send you an enquiry. Each one arrives under “Waiting for your answer”.</p><Website /></section>}
+      <section id="set-calendar"><h2 tabIndex={-1}>Calendar link</h2><p>See your booked shoots in the calendar on your phone or computer.</p><CalendarLink /></section>
       {owner && <section id="set-activity"><h2 tabIndex={-1}>Activity</h2><p>Who did what, newest first.</p><Activity /></section>}
       <section id="set-blocked"><h2 tabIndex={-1}>Do not contact</h2><Blocked owner={owner} /></section>
       <section id="set-connected"><h2 tabIndex={-1}>Connections</h2><Connections /></section>
@@ -47,19 +52,6 @@ function Connections() {
   useEffect(load, []);
   if (!list) return failed ? <p>Could not read this. <button className="link" onClick={load}>Try again</button></p> : <p role="status">Reading the connections</p>;
   return <ul className="people">{list.map((c) => <li key={c.name}><strong>{c.connected ? <Plug aria-hidden className="i" /> : <Unplug aria-hidden className="i" />}{c.name}</strong><span /><span>{c.connected ? 'Connected' : 'Not connected'}</span></li>)}</ul>;
-}
-/** A form whose answer does not come from the list of commands. */
-function useSave(prefix: string) {
-  const { say, kept } = useStore(), [errors, setErrors] = useState<Errors>(), [busy, setBusy] = useState(false), going = useRef(false), ref = useErrorFocus(errors);
-  /** `lost` is said when no answer came, for a save that would be done twice by trying again. */
-  const save = async (bad: Record<string, string | false>, f: () => Promise<string>, lost?: string) => {
-    const e = Object.fromEntries(Object.entries(bad).filter(([, v]) => v)) as Record<string, string>;
-    if (going.current) return false;
-    if (Object.keys(e).length) { setErrors(e); return false; }
-    going.current = true; setBusy(true); setErrors(undefined);
-    try { const words = await f(); for (const k of [...kept.keys()]) if (k.startsWith(prefix)) kept.delete(k); say(words); return true; } catch (x) { setErrors({ form: lost && x instanceof ApiError && (!x.status || x.status >= 500) ? lost : said(x) }); return false; } finally { going.current = false; setBusy(false); }
-  };
-  return { errors, busy, ref, save };
 }
 const PER = { job: 'a job', day: 'a day', hour: 'an hour' } as const;
 function StudioForm({ owner }: { owner: boolean }) {

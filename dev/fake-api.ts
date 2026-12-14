@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { act, isRemote, type AnyCommand, type CrmCommand } from '../src/core/crm.ts';
 import { addDays, setNow, setStudio, type Channel } from '../src/core/model.ts';
 import { setTeam, type Member, type Studio } from '../src/core/studio.ts';
+import { inside, open } from './website.ts';
 import { dueSteps, ensureWays, later, listOf, owing, told, worthOf } from './stage2.ts';
 import { SAMPLE_NOW, makeStudio } from '../tests/sample.ts';
 
@@ -81,6 +82,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
 
   async function route(method: string, path: string, query: URLSearchParams, body: Any, user: Any | null, cookie: (v: string) => void, q?: IncomingMessage): Promise<any> {
     const start = (u: Any) => { const t = `t${Math.random()}`; sessions[t] = u.id; cookie(t); }, strong = () => { if ((body.password ?? '').length < 8) refuse(400, 'Use at least 8 characters.'); };
+    { const x = open(Object.values(spaces), method, path, body, api.now); if (x !== undefined) return x; }
     if (path === '/auth/sign-in') { const u = users.find((x) => x.email === body.email?.toLowerCase() && x.password === body.password); if (!u) return refuse(400, 'The email or the password is not right.'); start(u); { const x = spaces[u.at], m = x?.team.find((y) => y.user === u.id); if (m) write(x, m, 'sign_in', 'signed in'); } return { status: 'signed_in' }; }
     if (path === '/auth/sign-up') {
       strong(); const inv = body.invite && Object.values(spaces).flatMap((s) => s.invites.map((i) => ({ s, i }))).find((x) => x.i.token === body.invite);
@@ -111,6 +113,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     if (path !== '/me' && path !== '/workspace/switch' && path !== '/invites/accept' && q && (named ? named !== s.w.id : method !== 'GET')) return refuse(409, 'Another studio is open now.', 'other_studio');
     const me = s.team.find((m) => m.user === user.id)!, owner = () => { if (me.role !== 'owner') refuse(403, 'Only an owner can do this.'); }, who = () => ({ user: { id: user.id, name: user.name, email: user.email }, workspace: { ...s.w, role: me.role }, workspaces: mine().map((x) => ({ id: x.w.id, name: x.w.name, role: x.team.find((m) => m.user === user.id)!.role })) });
     const real = (x: string) => (x === 'you' ? me.id : x), searches = () => ({ runs: s.runs, spent_usd: s.spent, allowance_usd: s.w.allowance_usd, unknown_cost_runs: s.runs.filter((r) => r.cost_usd == null && r.finished_at).length, saved: s.saved }), weighed = (l: Any) => ({ ...l, opportunity: worthOf(l, s.state) }), shown = (l: Any) => { const { their_words: _t, facts: _f, ...x } = weighed(l); return x; };
+    { const x = inside(s, me, method, path, body, api.now); if (x !== undefined) return x; }
     const [, a, b] = path.split('/');
     switch (`${method} /${a}${b ? '/:id' : ''}`) {
       case 'GET /me': case 'POST /invites/:id': return who();
@@ -160,9 +163,9 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     const send = (status: number, x?: unknown) => { r.writeHead(status, { 'Content-Type': 'application/json' }); r.end(x === undefined ? '' : JSON.stringify(x)); };
     if (api.slow) await new Promise((f) => setTimeout(f, api.slow));
     if (api.down === 'before') { q.socket.destroy(); return; }
-    if (method !== 'GET' && q.headers['x-crm'] !== '1') return send(403, { detail: 'This request did not come from the app.' });
-    try { const x = await route(method, path, url.searchParams, body, user, (v) => r.setHeader('Set-Cookie', `crm=${v}; Path=/; HttpOnly; SameSite=Lax${v ? '' : '; Max-Age=0'}`), q); if (api.down === 'after') { q.socket.destroy(); return; } if (x === null) { r.writeHead(204).end(); return; } send(200, x); }
-    catch (e: any) { if (e.status) send(e.status, { detail: e.detail, code: e.code }); else { console.error(e); send(500, { detail: 'Internal Server Error' }); } }
+    if (method !== 'GET' && !path.startsWith('/public/') && q.headers['x-crm'] !== '1') return send(403, { detail: 'This request did not come from the app.' });
+    try { const x = await route(method, path, url.searchParams, body, user, (v) => r.setHeader('Set-Cookie', `crm=${v}; Path=/; HttpOnly; SameSite=Lax${v ? '' : '; Max-Age=0'}`), q); if (api.down === 'after') { q.socket.destroy(); return; } if (x === null) { r.writeHead(204).end(); return; } if (x?.file) { r.writeHead(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'private, no-store' }).end(x.file); return; } send(200, x); }
+    catch (e: any) { if (e.status) send(e.status, { detail: e.detail, code: e.code, ...e.more }); else { console.error(e); send(500, { detail: 'Internal Server Error' }); } }
   });
   return { ...api, api, server, add: addDays };
 }

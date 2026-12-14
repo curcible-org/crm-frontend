@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 // One customer’s event: its dates and messages in one column, the next step beside it.
 import { ArrowLeft, ArrowRight, Ban, Bell, CalendarCog, CalendarX2, ChevronDown, Contact, MessageSquarePlus, MessageSquareReply, NotebookPen, PencilLine, ReceiptText, Undo2, XCircle } from 'lucide-react';
 import { TODAY, dayNum, month, shortDate } from '../core/model.ts';
-import type { Row } from '../core/rules.ts';
+import { placed, type Row } from '../core/rules.ts';
 import { daysOf } from '../core/capacity.ts';
 import { buildToday, clock, daysLeft, historyFor, milestones, rowFor, stamp, type Archived } from '../core/studio.ts';
 import { AgentOpen, Also, Empty, Flag, Menu, Owner, Ready, SameDay, Tile } from '../app/parts.tsx';
@@ -32,7 +32,7 @@ export function Record() {
     {i < 0 && !finished && <nav className="queue" aria-label="Back"><a className="link" href={href(PLACES[from] ? from : 'leads', person?.id)}><ArrowLeft aria-hidden className="i" />{person?.name ?? PLACES[from] ?? 'Leads'}</a><AgentOpen /></nav>}
     <header className="who">
       <Tile day={row.day} note={row.date} size="big" />
-      <div><h1 tabIndex={-1}>{e.contactId ? <a href={href('customers', e.contactId)}>{name(row)}</a> : name(row)}</h1><p>{row.title} in {row.place}{row.day && `, ${daysLeft(row.day)}`}</p>{e.headline && <p className="headline">{e.contactId ? `Their post: ${e.headline}` : 'Name not known yet'}</p>}{days.length > 1 && <p>{days.length} days: {days.map(shortDate).join(' and ')}</p>}<Flag row={row} /></div>
+      <div><h1 tabIndex={-1}>{e.contactId ? <a href={href('customers', e.contactId)}>{name(row)}</a> : name(row)}</h1><p>{placed(row.title, row.place, ' in ')}{row.day && `, ${daysLeft(row.day)}`}</p>{e.headline && <p className="headline">{e.contactId ? `Their post: ${e.headline}` : 'Name not known yet'}</p>}{days.length > 1 && <p>{days.length} days: {days.map(shortDate).join(' and ')}</p>}<Flag row={row} /></div>
       {<div className="whoacts"><Owner row={row} />
         {mine && <button className="btn" onClick={() => open('book', row)}>Confirm a booking</button>}
         {!lead && <Menu label={<>More<ChevronDown aria-hidden className="i" /></>}>

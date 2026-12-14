@@ -1,6 +1,7 @@
 // Calendar: the studio sells days. The season shows every weekend, the month shows every day, and one day compares everybody who wants it.
 import { ArrowLeft, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { TODAY, addDays, dayNum, longDate, month, shortDate, weekday } from '../core/model.ts';
+import { placed } from '../core/rules.ts';
 import { roomOn } from '../core/capacity.ts';
 import { shortOf, dayUse, daysLeft, leadsFor, memberName, weekendOf, type Lead } from '../core/studio.ts';
 import { Empty, Head, Key, Places, Ready, Seg, Stage, contests, kindOf } from '../app/parts.tsx';
@@ -63,7 +64,7 @@ function OneDay({ day }: { day: string }) {
     <div className={`daybar ${room.state} ${asking.length > room.left ? 'care' : ''}`}><Places room={room} /><p>{room.state === 'closed' ? 'New bookings are refused.' : room.state === 'over' ? 'A setting was lowered after these were booked. Decide who photographs each one.' : room.left === 0 ? `${room.mayAdd ? 'Booking one more asks who will photograph it.' : 'This is the most you allow, so new bookings are refused.'}${asking.length ? ` ${asking.length === 1 ? `${asking[0].name} has` : `${asking.length} people have`} not been told.` : ''}` : asking.length > room.left ? `${asking.length} enquiries for ${room.left} ${room.left === 1 ? 'opening' : 'openings'}. Booking one does not tell the others.` : 'There is room for everybody on this day.'}{room.why && room.state !== 'closed' && ` ${state.capacity.days[day]?.from === 'booking' ? 'An opening was added for the extra shoot' : 'Openings were set by hand'}: ${room.why}.`}</p></div>
     <Ready what="this day">{!list.length ? <Empty title="Nobody has asked for this day" /> : <ul className="versus">{list.map((l) => {
       const e = l.row!.event!, said = state.threads[e.id]?.filter((x) => x.from === 'customer').at(-1), b = state.bookings[e.id];
-      return <li key={l.id} className={kindOf(l)}><h2><a href={href('record', l.id)}>{l.name}</a></h2><p>{l.title} in {l.place}</p>{l.days.length > 1 && <p>Takes {l.days.length} days: {l.days.map(shortDate).join(' and ')}</p>}{said && <blockquote>{said.text}</blockquote>}
+      return <li key={l.id} className={kindOf(l)}><h2><a href={href('record', l.id)}>{l.name}</a></h2><p>{placed(l.title, l.place, ' in ')}</p>{l.days.length > 1 && <p>Takes {l.days.length} days: {l.days.map(shortDate).join(' and ')}</p>}{said && <blockquote>{said.text}</blockquote>}
         <dl><div><dt>Stage</dt><dd><Stage lead={l} /></dd></div>{b ? <><div><dt>Photographer</dt><dd>{memberName(b.by)}</dd></div><div><dt>Amount</dt><dd>{b.amount}</dd></div></> : <><div><dt>First wrote</dt><dd>{shortDate(e.receivedAt)}</dd></div><div><dt>Quote</dt><dd>{e.quote ? `${e.quote.amount}, ends ${shortDate(e.quote.expires)}` : 'Not sent'}</dd></div><div><dt>Still unknown</dt><dd>{e.missing.length ? e.missing.map((m) => m.label).join(', ') : 'Nothing'}</dd></div><div><dt>Next</dt><dd>{l.next}</dd></div></>}</dl>
         <p className="acts"><a className="btn" href={href('record', l.id)}>{l.row?.event?.contactId ? `Open ${l.name.split(' ')[0]}` : 'Open record'}</a>{!b && e.owner && day >= TODAY && <button className="btn" onClick={() => open('book', l.row)}>{l.row?.event?.contactId ? `Book ${shortOf(l)}` : 'Book this'}</button>}</p></li>;
     })}</ul>}</Ready>
