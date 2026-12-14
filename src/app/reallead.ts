@@ -53,5 +53,7 @@ export const age = (l: FoundLead, now = Date.now()) => {
 export const on = (iso?: string | null) => (iso ? whenAt(iso).split(',').slice(0, 2).join(',') : '');
 /** Found leads somebody still has to decide about. One that was put off comes back on its day. */
 export const toCheck = (l: FoundLead) => (l.status ?? 'new') === 'new' || (l.status === 'deferred' && (l.revisit_on ?? '') <= TODAY);
+/** For Today. The server decides. Until it says, only people who asked and fit well count. */
+export const goodNew = (l: FoundLead) => l.good_new ?? (l.intent === 'asked' && (l.opportunity?.score ?? 0) >= 50);
 export const kept = (l: FoundLead) => l.status !== 'taken' && l.status !== 'dismissed';
 export const postOf = (l: FoundLead) => web(l.link ?? null) ?? web(l.source_ref);

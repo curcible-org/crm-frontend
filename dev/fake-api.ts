@@ -16,7 +16,7 @@ const lead = (id: string, name: string, x: Any = {}) => ({ id, name, score: 6, r
 const worth = (score: number, basis: string, low: number | null, high: number | null, ...reasons: string[]) => ({ opportunity: { score, value_low: low && low * 100, value_high: high && high * 100, per: 'job', currency: low == null ? null : 'CAD', basis, reasons } });
 
 export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
-  const space = (id: string, w: Any, state: Studio, team: Any[]): Space => ({ w: { id, timezone: 'America/Toronto', country: 'CA', currency: 'CAD', allowance_usd: 5, services: [], service_areas: [], portfolio_url: null, min_budget_usd: 0, ...w }, state: { ...state, receipts: {} }, version: 1, team, invites: [], leads: [], runs: [], talk: {}, spent: 0, saved: [], touched: {}, receipts: {} });
+  const space = (id: string, w: Any, state: Studio, team: Any[]): Space => ({ w: { id, timezone: 'America/Toronto', country: 'CA', currency: 'CAD', allowance_usd: 5, services: [], service_areas: [], portfolio_url: null, lowest: [], ...w }, state: { ...state, receipts: {} }, version: 1, team, invites: [], leads: [], runs: [], talk: {}, spent: 0, saved: [], touched: {}, receipts: {} });
   const member = (id: string, user: string | null, name: string, role: string, role_title: string) => ({ id, user, name, role, role_title, shoots: true, signs_in: !!user });
   const users: Any[] = [{ id: 'u1', name: 'Asha Raman', email: 'owner@example.com', password: PASSWORD, at: 's1' }, { id: 'u2', name: 'Kiran Dsouza', email: 'member@example.com', password: PASSWORD, at: 's1' }, { id: 'u3', name: 'Omar Haddad', email: 'empty@example.com', password: PASSWORD, at: 's2' }];
   // In the store nobody is "you": the owner is m1.
@@ -29,7 +29,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
   };
   spaces.s1.state.sources = []; spaces.s1.state.jobs = [];
   spaces.s1.leads = [
-    lead('f1', 'Looking for a wedding photographer', { score: 9, source: 'reddit_requests', intent: 'asked', proof: 'We marry in August and still need a photographer.', matched_service: 'wedding', posted_at: '2026-12-13T14:00:00Z', wanted_on: 'August', ...worth(88, 'stated', 3000, 3500, 'They asked today, name a price, and only two people answered.'), reason: 'They asked for a photographer.', their_words: 'We marry in August and still need a photographer. About 80 guests, small garden. Any advice?' }),
+    lead('f1', 'Looking for a wedding photographer', { score: 9, source: 'reddit_requests', intent: 'asked', proof: 'We marry in August and still need a photographer.', matched_service: 'wedding', posted_at: '2026-12-13T14:00:00Z', good_new: true, wanted_on: 'August', ...worth(88, 'stated', 3000, 3500, 'They asked today, name a price, and only two people answered.'), reason: 'They asked for a photographer.', their_words: 'We marry in August and still need a photographer. About 80 guests, small garden. Any advice?' }),
     lead('f2', 'Maple Hall | Hannah Cole', { score: 8, email: 'hannah@example.com', phone: '(416) 555-0110', website: 'https://example.com/maple', intent: 'likely', matched_service: 'wedding', ...worth(61, 'studio', 2800, 4200, 'A wedding hall in your area without a photographer on its page.'), facts: 'A hall for 200 people. Open every day.' }),
     lead('f3', 'Birch Events', { phone: '(416) 555-0142', score: 7, ...worth(34, 'unknown', null, null, 'Holds events near you. Nobody asked for a photographer.') }), lead('f4', 'Cedar Realty', { email: 'old@example.com', matched_service: 'real_estate', status: 'deferred', revisit_on: '2027-01-11' }),
     lead('f5', 'Lakeside Club', { phone: '(647) 555-0111', blocked: true }), lead('f6', 'Pine Studio Rentals', { status: 'dismissed' }),
@@ -118,9 +118,10 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
         if (s.runs.some((r) => !r.finished_at)) refuse(409, 'A search is already running. Wait until it is done.'); if (s.spent + 0.6 > s.w.allowance_usd) refuse(402, 'This month’s allowance is used up. An owner can raise it in Settings.');
         const r: Any = { run_id: id('r'), status: 'running', errors: [], steps: [{ id: 'a', node: 'discover', source: 'apify_maps', status: 'running', summary: '' }], created_at: new Date().toISOString(), finished_at: null, search: body, cost_usd: null, new_leads: 0 }; s.runs.unshift(r);
         const add = (name: string, x: Any) => { s.leads.push(lead(id('f'), name, { run: r.run_id, created_at: new Date().toISOString(), ...x })); };
-        setTimeout(() => add('Garden party in June', { score: 9, intent: 'asked', source: 'reddit_requests', ...worth(93, 'stated', 1800, 1800, 'They asked an hour ago and name a price.') }), 1500).unref();
+        setTimeout(() => add('Garden party in June', { score: 9, good_new: true, intent: 'asked', source: 'reddit_requests', ...worth(93, 'stated', 1800, 1800, 'They asked an hour ago and name a price.') }), 1500).unref();
         setTimeout(() => { add('Willow House', { score: 8, email: 'willow@example.com' }); Object.assign(r, { status: 'completed', finished_at: new Date().toISOString(), cost_usd: 0.22, new_leads: 2 }); r.steps[0].status = 'completed'; s.spent += 0.22; }, 9000).unref(); return { run_id: r.run_id };
       }
+      case 'POST /leads/:id': if (path.endsWith('/opened')) { const l = s.leads.find((x) => x.id === b); if (l) l.good_new = false; return {}; } break;
       case 'POST /saved-searches': owner(); s.saved.push({ id: id('w'), search: body.search, every: body.every, next_at: null, spent_usd: 0 }); return {};
       case 'PATCH /saved-searches/:id': owner(); Object.assign(s.saved.find((x) => x.id === b)!, { every: body.every, next_at: body.every === 'off' ? null : '2026-12-15T12:00:00Z' }); return {};
       case 'DELETE /saved-searches/:id': owner(); s.saved = s.saved.filter((x) => x.id !== b); return {};
@@ -154,4 +155,7 @@ function swap(s: Studio, from: string, to: string): Studio {
   for (const b of Object.values(x.bookings)) if (b.by || from === 'you') b.by = f(b.by ?? 'you');
   return x;
 }
-if (process.argv[1]?.endsWith('fake-api.ts')) { const { server } = makeApi(); server.listen(5198, '127.0.0.1', () => console.log('Practice server on http://127.0.0.1:5198')); }
+if (process.argv[1]?.endsWith('fake-api.ts')) { const { server, api } = makeApi(), many = Number(process.env.LEADS ?? 0);
+  // LEADS=1000 fills the first studio, to see how long lists behave.
+  for (let i = 0; i < many; i++) api.spaces.s1.leads.push(lead(`many${i}`, `Business ${i + 1}`, worth((i * 37) % 60, 'unknown', null, null, 'Holds events near you.')));
+  server.listen(5198, '127.0.0.1', () => console.log('Practice server on http://127.0.0.1:5198')); }

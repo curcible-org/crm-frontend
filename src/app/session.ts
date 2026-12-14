@@ -6,7 +6,9 @@ import { openChat } from './leadchat.ts';
 import { ApiError, get, onSignedOut, post } from './api.ts';
 
 export type Role = 'owner' | 'member';
-export interface Workspace { id: string; name: string; role: Role; timezone: string; country: 'CA' | 'US'; currency: 'CAD' | 'USD'; allowance_usd: number; services?: string[]; service_areas?: { city: string; radius_miles: number }[]; portfolio_url?: string | null; min_budget_usd?: number | null }
+/** The least a studio works for. One for each currency and way of paying. */
+export interface Lowest { currency: 'CAD' | 'USD'; per: 'job' | 'hour' | 'day'; cents: number }
+export interface Workspace { id: string; name: string; role: Role; timezone: string; country: 'CA' | 'US'; currency: 'CAD' | 'USD'; allowance_usd: number; services?: string[]; service_areas?: { city: string; radius_miles: number }[]; portfolio_url?: string | null; lowest?: Lowest[] }
 export interface Me { user: { id: string; name: string; email: string }; workspace: Workspace; workspaces: { id: string; name: string; role: Role }[] }
 interface Session { status: 'loading' | 'out' | 'in' | 'offline'; me: Me | null; ended: boolean } // ended: it stopped while somebody was working
 

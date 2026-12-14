@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Ban } from 'lucide-react';
 import { Pager } from './parts.tsx';
 import { type FoundLead } from './found.ts';
-import { ORDERS, age, eventOf, first, nameOf, needOf, paidBy, pays, settle, sourceOf, toCheck, town, wantedOn, whyOf, type Order } from './reallead.ts';
+import { ORDERS, age, eventOf, first, goodNew, nameOf, needOf, paidBy, pays, settle, sourceOf, toCheck, town, wantedOn, whyOf, type Order } from './reallead.ts';
 import { useKept, useStore } from './store.tsx';
 
 const PER_PAGE = 25;
@@ -34,13 +34,13 @@ export function Opportunities({ leads, kept, label }: { leads: FoundLead[]; kept
     <table className="grid offers"><caption className="sr">{label}, {leads.length}</caption><thead><tr><th scope="col">What they need</th><th scope="col">Where</th><th scope="col">When</th><th scope="col">Pays</th><th scope="col">Fresh</th><th scope="col"><span className="sr">Decide</span></th></tr></thead>
       <tbody>{now.list.slice(at * PER_PAGE, (at + 1) * PER_PAGE).map((l) => { const to = l.status === 'taken' && l.event_id ? l.event_id : l.id; return <tr key={l.id} onClick={(e) => { if (!(e.target as HTMLElement).closest('a, button')) go('record', to); }}>
         <th scope="row"><a href={href('record', to)}>{eventOf(l)}: {nameOf(l)}</a><small>{whyOf(l)}</small>{l.blocked && <span className="flag bad"><Ban aria-hidden className="i" />Do not contact</span>}</th>
-        <td className="ev">{town(l.location) || 'Not known'}{wantedOn(l) && <small className="whenlite">{wantedOn(l)}</small>}</td><td className="dt">{wantedOn(l) || 'Not known'}</td><td className="pay"><Pay l={l} /></td><td className="fresh">{age(l)}<small>{sourceOf(l)}</small></td><td className="act"><Decide lead={l} /></td></tr>; })}</tbody></table>
+        <td className="ev">{town(l.location) || 'Not known'}{wantedOn(l) && <small className="whenlite">{wantedOn(l)}</small>}</td><td className={wantedOn(l) ? 'dt' : 'dt none'}>{wantedOn(l) || 'Not known'}</td><td className={pays(l) ? 'pay' : 'pay none'}><Pay l={l} /></td><td className="fresh">{age(l)}<small>{sourceOf(l)}</small></td><td className="act"><Decide lead={l} /></td></tr>; })}</tbody></table>
     <Pager page={at} pages={pages} set={(n) => { setPage(n); top.current?.scrollIntoView(); }} label={`Pages of ${label}`} />
   </div>;
 }
 /** The few best new ones, for Today. */
 export function BestNew({ leads }: { leads: FoundLead[] }) {
-  const { href } = useStore(), list = leads.filter((l) => toCheck(l) && !l.blocked && (l.opportunity ? l.opportunity.score >= 50 : l.intent === 'asked' || l.intent === 'likely')).sort(first);
+  const { href } = useStore(), list = leads.filter((l) => toCheck(l) && !l.blocked && goodNew(l)).sort(first);
   return list.length ? <section><h2>New opportunities <span className="n">{list.length}</span></h2><ul className="best">{list.slice(0, 3).map((l) => <li key={l.id}><div><a href={href('record', l.id)}>{eventOf(l)}: {nameOf(l)}</a><p>{[town(l.location), wantedOn(l), pays(l) && `${pays(l)} (${paidBy(l).toLowerCase()})`, age(l)].filter(Boolean).join(', ')}</p><p className="hint">{whyOf(l) || needOf(l)}</p></div><Decide lead={l} /></li>)}</ul>
     {list.length > 3 && <a className="link" href={href('leads')}>See all {list.length}</a>}</section> : null;
 }
