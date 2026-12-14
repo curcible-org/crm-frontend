@@ -63,8 +63,7 @@ dialog.finding { width: min(620px, calc(100vw - 24px)); max-width: none; margin:
 input.sr:focus-visible + label.btn { outline: 3px solid var(--marigold); outline-offset: 2px; } .people.files li { grid-template-columns: minmax(110px, 1fr) minmax(0, 2fr) auto; } #set-files > * { margin-bottom: 14px; } .undone ul, .erase ul { padding-left: 20px; list-style: disc; display: grid; gap: 4px; } .erase { display: grid; gap: 16px; } .erase h3 { font-size: 16px; margin-bottom: 4px; } .erase .note { margin: 0; }
 @media (max-width: 560px) { .people:is(.rows, .files) li { grid-template-columns: minmax(0, 1fr); } .people.files .btn { justify-self: start; } .people.rows select { width: 100%; } .importing .tabs { flex-wrap: wrap; } }
 /* Settings: the sections in quiet groups, and one choice instead of the list on a phone. */
-.setgrid > nav { max-height: calc(100dvh - 28px); overflow-y: auto; gap: 12px; } .setgrid [role=group] > p { padding: 0 12px 2px; font-size: 13.5px; color: var(--slate); } .setgrid > nav button { display: block; width: 100%; min-height: 34px; text-align: left; } .setgrid [aria-current] { background: var(--sky); color: var(--peacock-down); } .goto { display: none; }
-@media (max-width: 760px) { .setgrid > nav { display: none; } .goto { display: block; } .goto summary > span { font-weight: 400; } .goto summary > .i { margin-left: auto; } .goto .menulist { left: 0; right: 0; width: auto; max-width: none; max-height: 62dvh; overflow-y: auto; } .goto [role=group] + [role=group] { margin-top: 8px; } }
+.setgrid > nav { max-height: calc(100dvh - 108px); overflow-y: auto; gap: 12px; } .setgrid [role=group] > p { padding: 0 12px 2px; font-size: 13.5px; color: var(--slate); } 
 @media (max-width: 760px) { .tools:not(.row) .sorter { flex-basis: 100%; } .tools .sorter select { max-width: none; } }
 /* What nobody knows stays quiet, so what is known stands out. */
 .offers td.none { color: var(--slate); font-weight: 400; }

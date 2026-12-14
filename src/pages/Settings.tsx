@@ -1,6 +1,6 @@
 // Settings: the studio, who works in it, how many shoots a day takes, message wording and who must not be contacted.
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Copy, Plug, Unplug, X } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Copy, Plug, Unplug, X } from 'lucide-react';
 import { TODAY, shortDate } from '../core/model.ts';
 import { roomOn } from '../core/capacity.ts';
 import { formatCents, readAmount } from '../core/money.ts';
@@ -11,7 +11,7 @@ import { distance, fits, milesFrom, mostOf, shown, unitOf } from '../app/distanc
 import { service, serviceCode } from '../app/leadchat.ts';
 import { Account } from '../app/Account.tsx';
 import { DeleteAccount, DeleteStudio } from './Gate.tsx';
-import { Empty, Head, Menu, Places, Ready } from '../app/parts.tsx';
+import { Empty, Head, Places, Ready } from '../app/parts.tsx';
 import { ZONES, changeWorkspace, loadMe, useMe, whenAt, type Role, type Workspace } from '../app/session.ts';
 import { Field, FormError, Tick, useErrorFocus } from '../app/forms.tsx';
 import { Activity, Blocked } from './Activity.tsx';
@@ -33,13 +33,16 @@ const GROUPS = [
   ['Data', [['activity', 'Activity'], ['files', 'Import and export'], ['connected', 'Connections'], ['delete', 'Delete the studio']]],
 ] as const;
 export function Settings() {
-  const { state, kept } = useStore(), owner = useMe().workspace.role === 'owner', [kept_, setAt] = useKept('s:at', 'you'), may = (id: string) => owner || !['activity', 'website', 'files', 'delete'].includes(id), at = may(kept_) ? kept_ : 'you';
-  // One section at a time. The others stay in the page, so what was typed or shown once in them is still there.
-  const went = (id: string) => { setAt(id); setTimeout(() => { document.querySelector<HTMLElement>(`#set-${id} h2`)?.focus({ preventScroll: true }); document.querySelector('main')?.scrollTo(0, 0); }, 30); };
-  useEffect(() => { const to = kept.get('s:goto') as string | undefined; if (to) { kept.delete('s:goto'); setTimeout(() => went(to), 60); } }, []);
-  const menu = GROUPS.map(([name, list]) => <div key={name} role="group" aria-label={name}><p aria-hidden>{name}</p>{list.filter(([id]) => may(id)).map(([id, label]) => <button key={id} aria-current={id === at ? 'true' : undefined} onClick={() => went(id)}>{label}</button>)}</div>);
-  return <div className="page settings"><Head title="Settings" sub={owner ? undefined : 'Only an owner can change the studio, team and prices'} />
-    <Ready what="settings"><div className="setgrid"><div className="goto"><Menu label={<>Go to<span>{GROUPS.flatMap(([, l]) => [...l]).find(([id]) => id === at)![1]}</span><ChevronDown aria-hidden className="i" /></>}>{menu}</Menu></div><nav aria-label="Settings sections">{menu}</nav><div className="sets">
+  const { state, kept, route, href } = useStore(), owner = useMe().workspace.role === 'owner', may = (id: string) => owner || !['activity', 'website', 'files', 'delete'].includes(id), known = (id?: string) => GROUPS.some(([, l]) => l.some(([x]) => x === id)) && may(id!);
+  // One section at a time, each with its own address. The others stay in the page, so what was typed or shown once in them is still there.
+  // On a wide screen the last one is open at first. On a phone the list comes first.
+  const at = known(route.id) ? route.id! : known(kept.get('s:at') as string) ? (kept.get('s:at') as string) : 'you';
+  useEffect(() => { if (!known(route.id)) return; kept.set('s:at', route.id); const t = setTimeout(() => { document.querySelector<HTMLElement>(`#set-${route.id} h2`)?.focus({ preventScroll: true }); document.querySelector('main')?.scrollTo(0, 0); }, 60); return () => clearTimeout(t); }, [route.id]);
+  // In a low window the list scrolls by itself, so the open section is brought into sight in it.
+  useEffect(() => { const nav = document.querySelector<HTMLElement>('.setgrid > nav'), on = nav?.querySelector<HTMLElement>('[aria-current]'); if (!nav || !on) return; const n = nav.getBoundingClientRect(), o = on.getBoundingClientRect(); if (o.bottom > n.bottom) nav.scrollTop += o.bottom - n.bottom + 40; else if (o.top < n.top) nav.scrollTop -= n.top - o.top + 40; }, [at]);
+  return <div className={`page settings ${route.id ? 'one' : ''}`}><Head title="Settings" sub={owner ? undefined : 'Only an owner can change the studio, team and prices'} />
+    <a className="link backset" href={href('settings')}><ArrowLeft aria-hidden className="i" />Settings</a>
+    <Ready what="settings"><div className="setgrid"><nav aria-label="Settings sections">{GROUPS.map(([name, list]) => <div key={name} role="group" aria-label={name}><p aria-hidden>{name}</p>{list.filter(([id]) => may(id)).map(([id, label]) => <a key={id} href={href('settings', id)} aria-current={id === at ? 'page' : undefined}>{label}<ChevronRight aria-hidden className="i" /></a>)}</div>)}</nav><div className="sets">
       <section id="set-you" hidden={at !== 'you'}><h2 tabIndex={-1}>Your account</h2><Account button="btn" /><DeleteAccount /></section>
       <section id="set-team" hidden={at !== 'team'}><h2 tabIndex={-1}>Team</h2><Team owner={owner} /></section>
       <section id="set-studio" hidden={at !== 'studio'}><h2 tabIndex={-1}>Studio</h2><StudioForm owner={owner} /></section>

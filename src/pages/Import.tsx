@@ -16,7 +16,7 @@ export function Import() {
   useEffect(() => { if (owner && !ready) get<{ open: FileRead | null }>('/imports').then((x) => { if (x.open) { setFile(x.open); setStep(2); } }, (e) => setProblem(said(e))).finally(() => setReady(true)); }, []);
   const forget = () => { for (const k of [...kept.keys()]) if (k.startsWith(IMPORT) && k !== 'import:undone') kept.delete(k); };
   const leave = async () => { setProblem(''); try { if (file) await del(`/imports/${file.id}`); } catch (e) { if (!(e instanceof ApiError && e.status === 404)) { setProblem(said(e)); return; } } forget(); setFile(null); setStep(1); setDone(null); setUndone(false); next(); };
-  const back = <nav className="queue" aria-label="Back"><a className="link" href={href('settings')} onClick={() => kept.set('s:goto', 'files')}><ArrowLeft aria-hidden className="i" />Settings</a></nav>;
+  const back = <nav className="queue" aria-label="Back"><a className="link" href={href('settings', 'files')}><ArrowLeft aria-hidden className="i" />Settings</a></nav>;
   if (!owner) return <div className="page">{back}<Head title="Import customers" /><Empty title="Only an owner can import customers" /></div>;
   const gone = () => { forget(); setFile(null); setStep(1); setProblem('This file is no longer here. Choose it again.'); };
   return <div className="page importing">{back}<Head title="Import customers" sub={done ? undefined : 'Nothing is saved before the last step'} />

@@ -118,10 +118,10 @@ export function Menu({ label, children, className = '' }: { label: ReactNode; ch
 }
 /** Today with nothing on it. A studio that has nothing at all is told what to do first. */
 export function Nothing() {
-  const { state, href, open, kept } = useStore(), { leads } = useFound();
+  const { state, href, open } = useStore(), { leads } = useFound();
   if (state.events.length || state.archive.length) return <div className="nothing"><h2>Nothing is due today</h2><p>Replies, promises and reminders appear here on their day.</p><a className="btn" href={href('followups')}>See what is coming up</a></div>;
   return <div className="nothing"><h2>Start with one customer</h2><p>Add somebody who already wrote or called.</p><button className="btn main" onClick={() => open('add')}>Add the first enquiry</button>
-    <ul className="starts"><li><a className="link" href={href('finder')}>{leads?.length ? `Look at ${leads.length} found ${leads.length === 1 ? 'lead' : 'leads'}` : 'Find people who may need a photographer'}</a></li><li><a className="link" href={href('settings')} onClick={() => kept.set('s:goto', 'team')}>Add your team</a></li><li><a className="link" href={href('settings')} onClick={() => kept.set('s:goto', 'booking')}>Set shoots per day</a></li></ul></div>;
+    <ul className="starts"><li><a className="link" href={href('finder')}>{leads?.length ? `Look at ${leads.length} found ${leads.length === 1 ? 'lead' : 'leads'}` : 'Find people who may need a photographer'}</a></li><li><a className="link" href={href('settings', 'team')}>Add your team</a></li><li><a className="link" href={href('settings', 'booking')}>Set shoots per day</a></li></ul></div>;
 }
 export const Empty = ({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) => <div className="nothing"><h2>{title}</h2>{children && <p>{children}</p>}{action}</div>;
 /** One place decides whether the page can be trusted: still reading, could not read, or ready. */
