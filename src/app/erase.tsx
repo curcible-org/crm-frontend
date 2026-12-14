@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Download } from 'lucide-react';
 import { blockedWay, customers, type Part, type Way } from '../core/customers.ts';
 import { TODAY } from '../core/model.ts';
-import { nameless, sayList, some, staysText, talkText, type Gone } from '../core/erase.ts';
+import { laterText, nameless, sayList, some, staysText, talkText, type Gone } from '../core/erase.ts';
 import type { Studio } from '../core/studio.ts';
 import { ApiError, get, post, said, save } from './api.ts';
 import { loadLeads } from './found.ts';
@@ -36,7 +36,7 @@ export function EraseForm({ id }: { id: string }) {
     <p className="note care"><strong>This can’t be undone.</strong></p>
     <div><h3>What goes</h3><p>{c ? first : 'Their post and its words'}{goes.length ? `, with ${sayList(goes)}` : ''}. Also reminders, steps{c ? ', messages from them that were not matched' : ''}, and what Agent was told about them{talkText(gone)}.</p></div>
     <div><h3>What stays</h3><ul>{payments > 0 && <li>{payments === 1 ? 'One payment' : `${payments} payments`}, only as a date and an amount, so Reports still matches your bank</li>}{blocked > 0 && <li>The block on {blocked === 1 ? 'their number or email' : 'their numbers and emails'}, without a name, so nobody writes to them by accident</li>}{stays && <li>{stays}{!!gone?.kept.lines && gone.kept.facts !== undefined && ' Each person can clear their own conversation by starting a new one.'}</li>}<li>“Deleted a customer” in Activity, without the name</li>{!c && <li>The address of the post, so a search doesn’t bring it back</li>}</ul></div>
-    <div><h3>What the app can’t reach</h3><p>{c ? 'Files' : 'The post itself, files'} somebody downloaded, what is written about {whom} in other people’s records, a phone’s calendar, and backups until they expire.</p></div>
+    <div><h3>What the app can’t reach</h3><p>{c ? 'Files' : 'The post itself, files'} somebody downloaded, what is written about {whom} in other people’s records, a phone’s calendar, and backups until they expire.</p><p>{laterText(c?.ways.length ?? 0, blocked)}</p></div>
     {c && <p><button type="button" className="btn" disabled={busy} onClick={() => void file()}><Download aria-hidden className="i" />Download everything first</button></p>}
     {c ? <Field label="Type their name to delete them" hint={c.name} error={x?.name}>{(a) => <input {...a} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />}</Field> : <Tick label="Yes, delete this record for good" checked={sure} set={setSure} error={x?.sure} />}
     <p className="acts"><button className="btn main" type="submit" disabled={f.busy}>{f.busy ? 'Deleting' : 'Delete for good'}</button><button className="btn" type="button" onClick={shut}>{c ? 'Keep them' : 'Keep it'}</button></p></form>;

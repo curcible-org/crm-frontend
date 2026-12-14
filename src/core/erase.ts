@@ -22,3 +22,5 @@ export function nameless(s: Studio, id: string): Part | undefined {
   const event = s.events.find((e) => e.id === id); if (event) return event.contactId ? undefined : { event, closed: null };
   const closed = s.archive.find((a) => a.event?.id === id); return closed && !closed.event!.contactId ? { event: closed.event!, closed } : undefined;
 }
+/** A search can meet them again. Marking helps only where a number or email is not marked yet. */
+export const laterText = (ways: number, blocked: number) => `A later search can find a new public post by the same person.${ways > blocked ? ' Mark them do not contact first if you never want to write to them again.' : ''}`;
