@@ -4,7 +4,7 @@ import { LoaderCircle, Search as Glass, TriangleAlert } from 'lucide-react';
 import { del, patch, post, said } from '../app/api.ts';
 import { changed, emptyText, leftOut, loadSearches, missing, nextSearch, over, startSearch, suggest, useFound, type FoundLead, type Run, type Saved, type Search } from '../app/found.ts';
 import { distance, fits, milesFrom, mostOf, shown, unitOf } from '../app/distance.ts';
-import { service, words, serviceCode, SERVICES, SOURCES } from '../app/leadchat.ts';
+import { service, words, serviceCode, SERVICES, sourceName } from '../app/leadchat.ts';
 import { Progress } from '../app/ChatPanel.tsx';
 import { Opportunities, Order, useOrder } from '../app/Opportunities.tsx';
 import { Empty, Head, Ready, Seg, openFirst } from '../app/parts.tsx';
@@ -17,7 +17,7 @@ const STATES: [string, (l: FoundLead) => boolean][] = [['To check', (l) => toChe
 const stateOf = (l: FoundLead) => STATES.find(([, f]) => f(l))?.[0] ?? '';
 const usd = (n: number) => `US$${n.toFixed(2)}`;
 const result = (r: Run) => (!over(r) ? 'Looking now' : r.status === 'failed' ? `Failed. ${(r.errors[0] ?? 'Leads may have been missed').replace(/\.$/, '')}` : r.new_leads === undefined ? 'Finished' : r.new_leads === 0 ? 'Finished, nothing new found' : `Finished, ${r.new_leads} new`);
-const gaps = (r: Run) => missing(r, (x) => SOURCES[x] ?? x), bad = (r: Run) => r.status === 'failed' || (r.status === 'completed' && r.steps.some((s) => s.status === 'failed' && s.source));
+const gaps = (r: Run) => missing(r, sourceName), bad = (r: Run) => r.status === 'failed' || (r.status === 'completed' && r.steps.some((s) => s.status === 'failed' && s.source));
 /** The same search once more, for what the last one could not read. */
 function Again({ search }: { search: Search }) {
   const { say } = useStore(), [busy, setBusy] = useState(false);

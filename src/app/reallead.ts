@@ -3,14 +3,14 @@ import { formatCents } from '../core/money.ts';
 import { whenAt } from './session.ts';
 import { TODAY, shortDate } from '../core/model.ts';
 import { type FoundLead } from './found.ts';
-import { SOURCES, service } from './leadchat.ts';
+import { sourceName, service } from './leadchat.ts';
 
 const POSTS = ['Reddit', 'Upwork'];
 export const nameOf = (l: FoundLead) => l.name.split(' | ')[0];
 export const eventOf = (l: FoundLead) => (l.matched_service ? service(l.matched_service) : 'Photography');
 /** The kind of shoot and the name, without saying the same thing twice. */
 export const titleOf = (l: FoundLead) => { const kind = eventOf(l), name = nameOf(l); return name.toLowerCase().includes(kind.toLowerCase().replace(/s$/, '')) ? name : `${kind}: ${name}`; };
-export const sourceOf = (l: FoundLead) => SOURCES[l.source] ?? l.source;
+export const sourceOf = (l: FoundLead) => sourceName(l.source);
 export const isPost = (l: FoundLead) => POSTS.includes(sourceOf(l));
 /** They wrote it themselves. A listing or a page about a business is not something it said to anybody. */
 export const saidIt = (l: FoundLead) => isPost(l) || l.intent === 'asked';

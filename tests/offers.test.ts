@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import './sample.ts';
 import type { FoundLead, Opportunity } from '../src/app/found.ts';
 import { emptyText, leftOut, missing, type Run } from '../src/app/found.ts';
+import { sourceName } from '../src/app/leadchat.ts';
 import { age, first, goodNew, paidBy, pays, seen, settle, titleOf, town, whyOf } from '../src/app/reallead.ts';
 
 const worth = (x: Partial<Opportunity>): Opportunity => ({ score: 50, value_low: null, value_high: null, currency: null, basis: 'unknown', reasons: [], ...x });
@@ -71,4 +72,9 @@ test('why finds were left out is added up, and said when nothing was found', () 
   const r = run('Found 0 leads. Left out 4: 3 from another country, 1 asking for other work', 'Found 0 leads, with 1 problem. Left out 5: 4 asking for other work, 1 too old', 'Found 0 leads');
   assert.equal(leftOut(r), 'Left out 9: 5 asking for other work, 3 from another country, 1 too old.'); assert.equal(leftOut(run('Found 2 leads', '')), '');
   assert.match(emptyText([r])[1], /^Left out 9: .*1 too old\. Try a longer distance/); assert.match(emptyText([run('Found 0 leads')])[1], /^Try a longer/);
+});
+test('every source has the name people know, and a new one shows no code', () => {
+  const said = { upwork: 'Upwork', upwork_jobs: 'Upwork', instagram: 'Instagram', apify_instagram: 'Instagram', apify_maps: 'Google Maps', apify_google_maps: 'Google Maps', google_places: 'Google Maps', sam_gov: 'SAM.gov', canada_buys: 'CanadaBuys', reddit: 'Reddit', reddit_requests: 'Reddit' };
+  for (const [id, name] of Object.entries(said)) assert.equal(sourceName(id), name);
+  assert.equal(sourceName('some_new_site'), 'Some new site');
 });
