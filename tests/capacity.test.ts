@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { roomOn } from '../src/core/capacity.ts';
 import { act, crowded, inbox, narrow, report, type CrmCommand } from '../src/core/crm.ts';
 import { leadsFor, ownerOf, pick, rowFor, type BookCommand, type Studio } from '../src/core/studio.ts';
-import { buildToday, openTasks } from '../src/core/rules.ts';
+import { buildToday, openTasks, startWith } from '../src/core/rules.ts';
 
 const DAY = '2027-06-12'; // Priya (e8) and Sana (e9) both want this Saturday
 let k = 0;
@@ -131,4 +131,9 @@ test('100 and 500 leads: the same every time, safe addresses, no day over its li
     const ms = performance.now() - t0; assert.ok(ms < 400, `${ms} ms`); assert.equal(leadsFor(s), l, 'worked out once for each save');
     assert.ok(go(s, { type: 'assign', eventIds: l.filter((x) => x.stage === 'Contacted').map((x) => x.id), to: 'mel' }).ok);
   }
+});
+test('the day starts with somebody who may be contacted, and the others stay in the list', () => {
+  const s = makeStudio(), first = buildToday(s).queue[0], t = buildToday(yes(s, { type: 'restrict', eventId: first.id, reason: 'Asked by phone' }));
+  assert.equal(startWith(buildToday(s).queue)!.id, first.id); assert.ok(t.queue.find((r) => r.id === first.id)!.blocked);
+  assert.equal(startWith(t.queue)!.id, t.queue.find((r) => !r.blocked)!.id); assert.equal(startWith(t.queue.filter((r) => r.blocked)), undefined);
 });
