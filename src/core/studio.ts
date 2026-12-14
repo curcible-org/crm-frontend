@@ -1,4 +1,5 @@
 // What the product adds on top of the rules: conversations, the team, views, bookings and dates.
+import type { Extra as Stage2 } from './stage2.ts';
 import { ASK } from './asks.ts';
 import { NOW, STUDIO, TODAY, addDays, clock as clock24, daysBetween, longDate, shortDate, stamp as stamp24 } from './model.ts';
 import type { Channel, EventRec, State } from './model.ts';
@@ -56,7 +57,7 @@ export interface Archived { id: string; name: string; title: string; place: stri
 export interface Stray { id: string; channel: Channel; from: string; at: string; text: string; maybe: string[] }
 /** Something a customer told us that answers one of our questions. */
 export interface Known { label: string; ask: string; value: string }
-export type Studio = State & { capacity: Capacity; moreDays: Record<string, string[]>; known: Record<string, Known[]>; looksAfter: Record<string, string>; strays: Stray[]; partners: string[]; signOff: string; threads: Record<string, Msg[]>; bookings: Record<string, Booking>; archive: Archived[] };
+export type Studio = State & { capacity: Capacity; moreDays: Record<string, string[]>; known: Record<string, Known[]>; looksAfter: Record<string, string>; strays: Stray[]; partners: string[]; signOff: string; threads: Record<string, Msg[]>; bookings: Record<string, Booking>; archive: Archived[] } & Stage2;
 
 // ---- booking: date, amount, currency, owner and evidence are all required; the deposit is a separate fact ----
 export interface BookCommand { type: 'book'; key: string; eventId: string; day: string; amount: string; currency: 'CAD' | 'USD' | ''; evidence: string; deposit: boolean; by?: string; extra?: Extra; more?: string[]; change?: boolean }

@@ -12,9 +12,10 @@ import { Account } from '../app/Account.tsx';
 import { Empty, Head, Places, Ready } from '../app/parts.tsx';
 import { changeWorkspace, loadMe, useMe, whenAt, type Role, type Workspace } from '../app/session.ts';
 import { Field, FormError, Tick, useErrorFocus } from '../app/forms.tsx';
+import { Prices } from './Prices.tsx';
 import { focusOn, useForm, useKept, useStore, type Errors } from '../app/store.tsx';
 
-const PARTS = [['you', 'Your account'], ['studio', 'Studio'], ['team', 'Team'], ['booking', 'Shoots on one day'], ['days', 'Days that are different'], ['partners', 'Partners'], ['words', 'Message ending'], ['blocked', 'Do not contact'], ['connected', 'Connections']] as const;
+const PARTS = [['you', 'Your account'], ['studio', 'Studio'], ['team', 'Team'], ['booking', 'Shoots on one day'], ['days', 'Days that are different'], ['partners', 'Partners'], ['prices', 'Price list'], ['words', 'Message ending'], ['blocked', 'Do not contact'], ['connected', 'Connections']] as const;
 
 export function Settings() {
   const { state, kept } = useStore(), owner = useMe().workspace.role === 'owner', blocked = state.restrictions.filter((r, i, all) => all.findIndex((x) => x.address === r.address) === i), [every, setEvery] = useState(false);
@@ -28,6 +29,7 @@ export function Settings() {
       <section id="set-booking"><h2 tabIndex={-1}>Shoots on one day</h2>{owner ? <Numbers /> : <p>A usual day takes {state.capacity.usual}, and never more than {state.capacity.most}.</p>}</section>
       <section id="set-days"><h2 tabIndex={-1}>Days that are different</h2><p>Close a day, or let one day take more or fewer shoots. Bookings already made are never removed.</p><Days /></section>
       <section id="set-partners"><h2 tabIndex={-1}>Partners</h2><p>Planners, venues and others who send you customers. You choose them when you add an enquiry.</p><Partners /></section>
+      <section id="set-prices"><h2 tabIndex={-1}>Price list</h2><p>What you sell. A quote can start from a package and be changed for one customer.</p><Prices owner={owner} /></section>
       <section id="set-words"><h2 tabIndex={-1}>Message ending</h2><p>Added to the end of every new email and text draft.</p><Ending /></section>
       <section id="set-blocked"><h2 tabIndex={-1}>Do not contact</h2>{blocked.length ? <ul className="people">{(every ? blocked : blocked.slice(0, 20)).map((r, i) => <li key={i}><strong><Ban aria-hidden className="i" />{r.address}</strong><span>{r.reason}</span><span>{shortDate(r.on)}</span></li>)}</ul> : <p>Nobody is on this list.</p>}{blocked.length > 20 && !every && <button className="btn quiet" onClick={() => setEvery(true)}>Show all {blocked.length}</button>}<p className="hint">Add someone from their record, under More. A block cannot be lifted here.</p></section>
       <section id="set-connected"><h2 tabIndex={-1}>Connections</h2><Connections /></section>

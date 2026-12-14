@@ -72,7 +72,7 @@ export function useForm(prefix: string, onDone: (subjectId?: string) => void) {
   return { key, errors, setErrors, busy, matches, send };
 }
 /** What takes an action back, for those where that is safe. Everything else asks before it saves. */
-const undoes = (c: AnyCommand) => c.type === 'dismissLead' || c.type === 'deferLead' ? { type: 'restoreLead', leadId: c.leadId } : c.type === 'takeLead' ? { type: 'untakeLead', leadId: c.leadId } : c.type === 'removePartner' ? { type: 'addPartner', name: c.name } : null;
+const undoes = (c: AnyCommand) => c.type === 'dismissLead' || c.type === 'deferLead' ? { type: 'restoreLead', leadId: c.leadId } : c.type === 'takeLead' ? { type: 'untakeLead', leadId: c.leadId } : c.type === 'removePartner' ? { type: 'addPartner', name: c.name } : c.type === 'packageOff' ? { type: 'packageOff', id: c.id, off: !c.off } : null;
 export const focusOn = (selector: string) => setTimeout(() => (document.querySelector<HTMLElement>(`.stage ${selector}`) ?? document.querySelector<HTMLElement>('.stage h1'))?.focus(), 40);
 
 // ---- contacting a customer, as logic only ----

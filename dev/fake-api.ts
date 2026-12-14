@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { act, isRemote, type AnyCommand, type CrmCommand } from '../src/core/crm.ts';
 import { addDays, setNow, setStudio, type Channel } from '../src/core/model.ts';
 import { setTeam, type Member, type Studio } from '../src/core/studio.ts';
+import { later, worthOf } from './stage2.ts';
 import { SAMPLE_NOW, makeStudio } from '../tests/sample.ts';
 
 type Any = Record<string, any>;
@@ -27,6 +28,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     s2: space('s2', { name: 'Studio South' }, blank(), [member('m9', 'u3', 'Omar Haddad', 'owner', '')]),
     s3: space('s3', { name: 'Studio West' }, blank(), [member('m8', 'u1', 'Asha Raman', 'owner', '')]),
   };
+  spaces.s1.w.services = ['wedding', 'events', 'family_portraits'];
   spaces.s1.state.sources = []; spaces.s1.state.jobs = [];
   spaces.s1.leads = [
     lead('f1', 'Looking for a wedding photographer', { score: 9, source: 'reddit_requests', intent: 'asked', proof: 'We marry in August and still need a photographer.', matched_service: 'wedding', posted_at: '2026-12-13T14:00:00Z', good_new: true, wanted_on: 'August', ...worth(88, 'stated', 3000, 3500, 'They asked today, name a price, and only two people answered.'), reason: 'They asked for a photographer.', their_words: 'We marry in August and still need a photographer. About 80 guests, small garden. Any advice?' }),
@@ -55,7 +57,8 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     const MATCH = { match: 'This number or email is already on file. Is it the same person?' };
     if (!isRemote(c)) {
       if (c.type === 'addEnquiry') { const m = onFile(c.address); if (m.length && c.name.trim().length > 1) return no(MATCH, { matches: m }); }
-      const r = run(c, c.sent); if (!r.ok) return no(r.errors!);
+      const bad = later.before(next, c, me); if (bad) return no(bad); const r = run(c, c.sent); if (!r.ok) return no(r.errors!); later.after(next, c, me, api.now);
+    } else if (later.has(c.type)) { const r = later.run(next, c, me, id, api.now, s.w); if (r.errors) return no(r.errors, r.more); next = r.state!; message = r.message!; subject = r.subject;
     } else if (c.type === 'takeLead') {
       if (!found) return no({ form: 'This lead is no longer here.' }); if (found.status === 'taken') return no({ form: 'This lead is already an enquiry.' });
       const m = onFile(found.email ?? '').concat(onFile(found.phone ?? '')); if (m.length) return no(MATCH, { matches: m });
@@ -100,7 +103,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     const named = q?.headers['x-workspace'];
     if (path !== '/me' && path !== '/workspace/switch' && path !== '/invites/accept' && q && (named ? named !== s.w.id : method !== 'GET')) return refuse(409, 'Another studio is open now.', 'other_studio');
     const me = s.team.find((m) => m.user === user.id)!, owner = () => { if (me.role !== 'owner') refuse(403, 'Only an owner can do this.'); }, who = () => ({ user: { id: user.id, name: user.name, email: user.email }, workspace: { ...s.w, role: me.role }, workspaces: mine().map((x) => ({ id: x.w.id, name: x.w.name, role: x.team.find((m) => m.user === user.id)!.role })) });
-    const real = (x: string) => (x === 'you' ? me.id : x), searches = () => ({ runs: s.runs, spent_usd: s.spent, allowance_usd: s.w.allowance_usd, unknown_cost_runs: s.runs.filter((r) => r.cost_usd == null && r.finished_at).length, saved: s.saved }), shown = (l: Any) => { const { their_words: _t, facts: _f, ...x } = l; return x; };
+    const real = (x: string) => (x === 'you' ? me.id : x), searches = () => ({ runs: s.runs, spent_usd: s.spent, allowance_usd: s.w.allowance_usd, unknown_cost_runs: s.runs.filter((r) => r.cost_usd == null && r.finished_at).length, saved: s.saved }), weighed = (l: Any) => ({ ...l, opportunity: worthOf(l, s.state) }), shown = (l: Any) => { const { their_words: _t, facts: _f, ...x } = weighed(l); return x; };
     const [, a, b] = path.split('/');
     switch (`${method} /${a}${b ? '/:id' : ''}`) {
       case 'GET /me': case 'POST /invites/:id': return who();
@@ -116,7 +119,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
       case 'GET /state': return Number(query.get('since')) === s.version && (query.get('on') ?? api.now.slice(0, 10)) === api.now.slice(0, 10) ? null : view(s, me);
       case 'POST /commands': return command(s, me, body.command, body.seen);
       case 'GET /leads': return s.leads.map(shown);
-      case 'GET /leads/:id': return s.leads.find((l) => l.id === b) ?? refuse(404, 'Not found.');
+      case 'GET /leads/:id': { const l = s.leads.find((x) => x.id === b); return l ? weighed(l) : refuse(404, 'Not found.'); }
       case 'GET /searches': return searches();
       case 'GET /searches/:id': { const r = s.runs.find((x) => x.run_id === b); return r ? { ...r, leads: s.leads.filter((l) => l.run === b).map(shown) } : refuse(404, 'Not found.'); }
       case 'POST /searches': {

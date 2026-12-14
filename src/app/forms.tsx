@@ -1,13 +1,15 @@
 // Every form that changes a record, in one dialog. The daily work (write, send, remind) has its own place: NextStep.tsx.
-import { cloneElement, useEffect, useId, useRef, type FormEvent, type ReactNode } from 'react';
-import { Ban, Plus, TriangleAlert, X } from 'lucide-react';
+import { cloneElement, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Ban, Copy, Plus, TriangleAlert, X } from 'lucide-react';
 import { NOW, TODAY, addDays, longDate, shortDate, type Channel } from '../core/model.ts';
 import { TOMORROW, consequences, digits, labelOf, type Command, type Row } from '../core/rules.ts';
 import { daysOf, roomOn } from '../core/capacity.ts';
-import { EXAMPLE } from '../core/money.ts';
+import { EXAMPLE, formatCents, readAmount } from '../core/money.ts';
+import { blankLine, quoteText, quotesOf, signed, total, type Typed } from '../core/stage2.ts';
 import { CANCELLED, LOST, isRemote, type AnyCommand, type CrmCommand } from '../core/crm.ts';
 import { TEAM, rowFor, sameDay, stamp, willSay, type BookCommand } from '../core/studio.ts';
 import { Places } from './parts.tsx';
+import { Lines, useCopy } from './quotes.tsx';
 import { useMe } from './session.ts';
 import { useFound, type FoundLead } from './found.ts';
 import { nameOf as leadName } from './reallead.ts';
@@ -199,15 +201,20 @@ function Details({ row, done }: P) {
     {asks.map((m) => <Field key={m.label} label={m.label} hint={m.ask}>{(i) => <input {...i} type="text" value={a[m.label] ?? ''} autoComplete="off" onChange={(v) => setA({ ...a, [m.label]: v.target.value })} />}</Field>)}
   </Shell>;
 }
-const Currency = ({ a, value, set }: { a: object; value: string; set: (v: 'CAD') => void }) => <select {...a} value={value} onChange={(v) => set(v.target.value as 'CAD')}><option value="">Choose</option><option value="CAD">CAD, Canadian dollars</option><option value="USD">USD, US dollars</option></select>;
+export const Currency = ({ a, value, set }: { a: object; value: string; set: (v: 'CAD') => void }) => <select {...a} value={value} onChange={(v) => set(v.target.value as 'CAD')}><option value="">Choose</option><option value="CAD">CAD, Canadian dollars</option><option value="USD">USD, US dollars</option></select>;
 
 function Quote({ row, done }: P) {
-  const money = useMe().workspace.currency, e = row.event!, p = `${e.id}:quote:`, f = useForm(p, done), x = f.errors, quote = e.quote?.amount.split(' ') ?? [];
-  const [amount, setAmount] = useKept(`${p}amount`, quote[1] ?? ''), [currency, setCurrency] = useKept<'CAD' | 'USD' | ''>(`${p}cur`, (quote[0] as 'CAD') ?? money), [expires, setExpires] = useKept(`${p}exp`, addDays(TODAY, 14)), [next, setNext] = useKept(`${p}next`, addDays(TODAY, 3)), [confirmed, setConfirmed] = useKept(`${p}sure`, false);
-  const cmd: CrmCommand = { type: 'quote', key: f.key, eventId: e.id, amount, currency, expires, next, confirmed };
-  return <Shell name="quote" busy={f.busy} row={row} errors={x} command={cmd} submit="Save quote" onSubmit={() => f.send(cmd)} after={`The stage becomes Quoted and we remind you ${next ? shortDate(next) : 'on the day you choose'}. Nothing is sent.`}>
-    <div className="pair"><Field label="Amount you quoted" error={x?.amount} hint={`For example ${EXAMPLE}.`}>{(a) => <input {...a} inputMode="decimal" value={amount} onChange={(v) => setAmount(v.target.value)} />}</Field><Field label="Currency" error={x?.currency}>{(a) => <Currency a={a} value={currency} set={setCurrency} />}</Field></div>
+  const { state } = useStore(), w = useMe().workspace, e = row.event!, p = `${e.id}:quote:`, f = useForm(p, done), x = f.errors, copy = useCopy(), last = quotesOf(state, e)[0], [missing, setMissing] = useState('');
+  // A correction starts from the newest quote. The first one starts with the kind of shoot, so only the amount is left to type.
+  const [lines, setLines] = useKept<Typed[]>(`${p}lines`, () => (last ? (last.lines.length ? last.lines : [{ text: e.title, cents: last.cents }]).map((l, i) => ({ text: l.text, amount: formatCents(Math.abs(l.cents)), less: l.cents < 0, ...(!i && last.package && { from: last.package }) })) : [blankLine(e.title)])), [currency, setCurrency] = useKept<'CAD' | 'USD' | ''>(`${p}cur`, last?.currency ?? w.currency), [expires, setExpires] = useKept(`${p}exp`, addDays(TODAY, 14)), [next, setNext] = useKept(`${p}next`, addDays(TODAY, 3)), [confirmed, setConfirmed] = useKept(`${p}sure`, false);
+  const sum = total(lines), from = lines.find((l) => state.packages?.some((y) => y.id === l.from && y.active))?.from, wrong = lines.some((l) => !l.text.trim()) ? 'Say what each line is for.' : sum.bad >= 0 ? `Line ${sum.bad + 1}: ${sum.error}` : sum.cents <= 0 ? 'The total must be more than 0.' : '';
+  const cmd: CrmCommand = { type: 'quote', key: f.key, eventId: e.id, amount: wrong ? '' : formatCents(sum.cents), currency, expires, next, confirmed, ...(from && { packageId: from }), lines: lines.map((l) => ({ text: l.text.trim(), amount: l.amount.trim(), ...(l.less && { less: true }) })) };
+  const send = () => { setMissing(wrong); if (wrong) f.setErrors({ ...x, lines: wrong }); else void f.send(cmd); }, error = missing && wrong ? wrong : missing ? undefined : x?.lines ?? x?.amount;
+  return <Shell name="quote" busy={f.busy} row={row} errors={x} command={cmd} submit="Save quote" onSubmit={send} after={`The stage becomes Quoted and we remind you ${next ? shortDate(next) : 'on the day you choose'}. Nothing is sent.`}>
+    <Lines lines={lines} set={(l) => setLines(l)} currency={currency} setCurrency={setCurrency} bad={sum.bad} error={error} />
+    <div className="pair"><Field label="Currency" error={x?.currency} hint={from ? 'Set by the package.' : undefined}>{(a) => <Currency a={{ ...a, disabled: !!from }} value={currency} set={setCurrency} />}</Field><p className="total" role="status"><span>Total</span><strong>{sum.bad >= 0 ? 'Not complete' : `${currency} ${signed(sum.cents)}`}</strong></p></div>
     <div className="pair"><Field label="Quote ends on" error={x?.expires}>{(a) => <input {...a} type="date" min={TOMORROW} value={expires} onChange={(v) => setExpires(v.target.value)} />}</Field><Field label="Remind me on" error={x?.next}>{(a) => <input {...a} type="date" min={TOMORROW} value={next} onChange={(v) => setNext(v.target.value)} />}</Field></div>
+    <p><button type="button" className="btn" disabled={!!wrong} onClick={() => void copy(quoteText({ title: e.title, lines: lines.map((l) => ({ text: l.text.trim(), cents: (readAmount(l.amount).cents ?? 0) * (l.less ? -1 : 1) })), cents: sum.cents, currency, expires, studio: w.name }))}><Copy aria-hidden className="i" />Copy the quote</button></p>
     <Tick label={`I sent this quote to ${first(row)} myself`} checked={confirmed} set={setConfirmed} error={x?.confirmed} />
   </Shell>;
 }

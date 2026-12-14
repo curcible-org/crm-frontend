@@ -11,7 +11,7 @@ type K = { key: string };
 type Ours =
   | (K & { type: 'assign'; eventIds: string[]; to: string })
   | (K & { type: 'remind'; eventId: string; on: string; why: string })
-  | (K & { type: 'quote'; eventId: string; amount: string; currency: 'CAD' | 'USD' | ''; expires: string; next: string; confirmed: boolean })
+  | (K & { type: 'quote'; eventId: string; amount: string; currency: 'CAD' | 'USD' | ''; expires: string; next: string; confirmed: boolean; packageId?: string; lines?: { text: string; amount: string; less?: boolean }[] })
   | (K & { type: 'lose'; eventId: string; reason: string })
   | (K & { type: 'restrict'; eventId: string; reason: string })
   | (K & { type: 'deposit'; eventId: string; confirmed: boolean })
@@ -33,9 +33,11 @@ export type ServerCommand =
   | (K & { type: 'note'; eventId: string; text: string })
   | (K & { type: 'contact'; eventId: string; name: string; channel: Channel; address: string })
   | (K & { type: 'addMessage'; eventId?: string; channel: Channel; from: string; at: string; text: string })
-  | (K & { type: 'addPartner' | 'removePartner'; name: string });
+  | (K & { type: 'addPartner' | 'removePartner'; name: string })
+  | (K & { type: 'package'; id?: string; name: string; service: string | null; includes: string[]; amount: string; currency: 'CAD' | 'USD' | '' })
+  | (K & { type: 'packageOff'; id: string; off: boolean });
 export type AnyCommand = CrmCommand | ServerCommand;
-const REMOTE = new Set(['takeLead', 'dismissLead', 'deferLead', 'restoreLead', 'untakeLead', 'note', 'contact', 'addMessage', 'addPartner', 'removePartner']);
+const REMOTE = new Set(['takeLead', 'dismissLead', 'deferLead', 'restoreLead', 'untakeLead', 'note', 'contact', 'addMessage', 'addPartner', 'removePartner', 'package', 'packageOff']);
 export const isRemote = (c: AnyCommand): c is ServerCommand => REMOTE.has(c.type);
 const OURS = new Set(['assign', 'remind', 'quote', 'lose', 'restrict', 'deposit', 'settle', 'discard', 'capacity', 'day', 'signOff', 'learn', 'cancel', 'reopen']);
 const isOurs = (c: CrmCommand): c is Ours => OURS.has(c.type);

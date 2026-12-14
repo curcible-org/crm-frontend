@@ -8,6 +8,7 @@ import { buildToday, clock, daysLeft, historyFor, milestones, rowFor, stamp, typ
 import { AgentOpen, Also, Empty, Flag, Menu, Owner, Ready, SameDay, Tile } from '../app/parts.tsx';
 import { Latest, NextStep } from '../app/NextStep.tsx';
 import { useFound } from '../app/found.ts';
+import { Quotes } from '../app/quotes.tsx';
 import { web } from '../app/reallead.ts';
 import { BY, focusOn, useStore } from '../app/store.tsx';
 import { FoundRecord } from './FoundRecord.tsx';
@@ -49,7 +50,7 @@ export function Record() {
       <div className="diary"><Also row={row} />
         <Diary row={row} />
       </div>
-      <div className="beside"><Latest row={row} /><NextStep row={row} /><Facts row={row} /></div>
+      <div className="beside"><Latest row={row} /><NextStep row={row} /><Quotes event={e} /><Facts row={row} /></div>
     </div></Ready>
   </div>;
 }
@@ -61,6 +62,7 @@ function Closed({ a }: { a: Archived }) {
     <header className="who"><Tile day={a.event?.day ?? null} note={a.date} size="big" /><div><h1 tabIndex={-1}>{a.name}</h1><p>{a.title} in {a.place}</p></div></header>
     <Ready what="this record"><div className="closedone"><section className="next"><h2 tabIndex={-1}>This enquiry is closed</h2><dl><div><dt>Why</dt><dd>{a.reason}</dd></div><div><dt>Closed on</dt><dd>{shortDate(a.on)}</dd></div>{a.booking && <div><dt>It was booked for</dt><dd>{a.booking.amount}, deposit {a.booking.deposit}</dd></div>}</dl>
       {a.event && <><p>Opening it again puts {(a.name === 'Name not known' ? 'They' : a.name.split(' ')[0])} on your list for today. {a.booking ? 'The day is not booked again.' : 'Nothing is sent.'}</p><p className="acts"><button className="btn main" onClick={reopen}>Open it again</button></p></>}</section>
+      {a.event && <Quotes event={a.event} />}
       {talk.length > 0 && <section><h2>What was said</h2><ol className="hist">{talk.map((m, i) => <li key={i}><time>{stamp(m.at)}</time><span>{m.from === 'customer' ? (a.name === 'Name not known' ? 'They' : a.name.split(' ')[0]) : 'You'}: {m.text}</span></li>)}</ol></section>}</div></Ready></div>;
 }
 /** Messages, today, and the dates still to come, in one column. */
@@ -77,7 +79,6 @@ function Facts({ row }: { row: Row }) {
   const { state, open } = useStore(), e = row.event!;
   return <section className="facts"><h2>What we know</h2><dl>
     <div><dt>Stage</dt><dd>{{ new: 'New', contacted: 'Contacted', replied: 'Replied', quoted: 'Quoted', booked: 'Booked' }[e.stage]}</dd></div>
-    {e.quote && <div><dt>Quote {e.quote.version}</dt><dd>{e.quote.amount}, sent {shortDate(e.quote.issued)}, ends {shortDate(e.quote.expires)}</dd></div>}
     {state.known[e.id]?.map((k) => <div key={k.label}><dt>{k.label}</dt><dd>{k.value}</dd></div>)}
     {<div><dt>Reply by</dt><dd>{BY[e.channel]}{e.address ? `, ${e.address}` : ''}</dd></div>}
     {e.missing.length > 0 && <div><dt>Still unknown</dt><dd>{e.missing.map((m) => m.label).join(', ')}</dd></div>}
