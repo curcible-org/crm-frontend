@@ -23,7 +23,8 @@ export function EraseForm({ id }: { id: string }) {
   const file = async () => { setBusy(true); try { await save(`/customers/${encodeURIComponent(id)}/export`, 'customer.txt', 'POST'); say('Downloaded. Keep the file somewhere safe.'); } catch (e) { say(said(e), true); } finally { setBusy(false); } };
   if (coming.length) return <div className="erase"><p><strong>{first} has a shoot to come.</strong> Cancel the booking first. Then you can delete them.</p><ul>{coming.map((e) => <li key={e.event.id}><a className="link" href={href('record', e.event.id)} onClick={shut}>{e.event.title}</a></li>)}</ul><p className="acts"><button className="btn" onClick={shut}>Close</button></p></div>;
   const send = () => f.save({ name: name.trim().toLowerCase() !== c.name.trim().toLowerCase() && `Type ${c.name}.` }, async () => {
-    try { await post(`/customers/${encodeURIComponent(id)}/delete`, { name: name.trim(), seen: seen < 0 ? version : seen, key }); } catch (e) { if (e instanceof ApiError && e.code === 'changed') { again(); setName(''); setSeen(-1); } throw e; }
+    // It was typed right, capitals aside. The server wants it exactly as it is on file.
+    try { await post(`/customers/${encodeURIComponent(id)}/delete`, { name: c.name, seen: seen < 0 ? version : seen, key }); } catch (e) { if (e instanceof ApiError && e.code === 'changed') { again(); setName(''); setSeen(-1); } throw e; }
     done.current = true; const mine = [id, ...c.parts.map((q) => q.event.id)]; for (const k of [...kept.keys()]) if (mine.some((m) => k.split(':').includes(m))) kept.delete(k);
     shut(); go('customers'); again(); void loadLeads(); focusOn('h1'); return 'The customer was deleted.';
   });

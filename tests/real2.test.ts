@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { ApiError, del, get, post, put, setBase, setWorkspace } from '../src/app/api.ts';
 import { Sync, type AnyCommand } from '../src/app/sync.ts';
 import { asRead, wanting, type Checked, type FileRead } from '../src/core/imports.ts';
+import { customers } from '../src/core/customers.ts';
+import { dueNow, isDone, partOf, stepsOf, ticked } from '../src/core/after.ts';
 import { TODAY, addDays } from '../src/core/model.ts';
 import { lineOf, quoteText, quotesOf, total, type Typed } from '../src/core/stage2.ts';
 
@@ -54,7 +56,8 @@ test('step 2: who did what, and allowing contact again', only, async (t) => {
   const id = await add('Grace Holt', '416 555 0199'), other = await add('Grace Holt', '416 555 0198'), e = (x: string) => sync.state!.events.find((y) => y.id === x)!;
   await t.test('15.1 and 15.2: every action once, without what was written', async () => {
     const note = { type: 'note', key: key(), eventId: id, text: 'Secret words' }; await send(note); await send(note); assert.equal((await send({ type: 'note', eventId: id, text: '' })).ok, false); await put('/workspace', { currency: 'USD' });
-    const { entries } = await log(), said = JSON.stringify(entries); assert.equal(entries.filter((x) => x.what === 'wrote a note').length, 1); assert.ok(entries.some((x) => x.kind === 'settings' && /currency/.test(x.what)), said); assert.ok(!/Secret|555/.test(said));
+    const { entries } = await log(), said = JSON.stringify(entries.map((x) => ({ ...x, id: '', at: '' }))); // an id can hold any digits
+    assert.equal(entries.filter((x) => x.what === 'wrote a note').length, 1); assert.ok(entries.some((x) => x.kind === 'settings' && /currency/.test(x.what)), said); assert.ok(!/Secret|555/.test(said));
     const n = entries.find((x) => x.what === 'wrote a note'); assert.deepEqual(n.subject, { id, name: 'Grace Holt' }); assert.equal(n.by, 'Rae Lin'); assert.ok(!Number.isNaN(Date.parse(n.at)));
   });
   await t.test('15.1 the filters, and 15.3 only the owner', async () => {
@@ -105,4 +108,35 @@ test('step 9: saving a list, taking it back, and files out', only, async (t) => 
   const file = async (path: string) => (await fetch(`${REAL}${path}`, { method: 'POST', headers: { 'X-CRM': '1', 'X-Workspace': (await get<any>('/me')).workspace.id } })).text();
   assert.match(await file('/export/customers'), /Ana Cruz,,,ana@example\.com,,,ana@example\.com/); assert.match(await file(`/customers/${ana.id}/export`), /From an import/); for (const x of ['shoots', 'payments']) assert.match(await file(`/export/${x}`), /^\uFEFF?id,/);
   assert.deepEqual(await post(`/imports/${f.id}/undo`, { key: key() }), { removed: 1, kept: [] }); assert.deepEqual((await people()).find((c) => c.name === 'Grace Holt')!.ways!.map((w) => w.address), ['416 555 0199']); assert.equal((await get<any>('/imports')).last, null);
+});
+
+test('steps 4 and 5: payments, and what follows a shoot', only, async (t) => {
+  const { sync, send, run, add } = await studio('after'), id = await add('Grace Holt', '416 555 0199'), s = () => sync.state!, event = () => s().events.find((e) => e.id === id)!, names = () => stepsOf(s(), id).map((x) => x.text);
+  if (!s().checklist) return t.skip('this backend has no steps after a shoot');
+  await run({ type: 'checklist', items: [{ text: 'Edit the pictures', days: 0 }, { text: 'Collect the balance', days: 3, money: true }] });
+  const day = TODAY; await run({ type: 'book', eventId: id, day, amount: '1,200', currency: 'CAD', evidence: 'Signed', deposit: false, paid: { amount: '200', on: TODAY, how: 'Cash' } });
+  assert.deepEqual([s().money![id].paid, s().money![id].owed], [20000, 100000]); assert.equal(isDone(s(), id), false);
+  await run({ type: 'done', eventId: id, done: true }); assert.ok(isDone(s(), id)); assert.deepEqual(names(), ['Edit the pictures', 'Collect the balance']); assert.equal(partOf(s(), event()), 'after'); assert.ok(dueNow(s()).some((d) => d.eventId === id && d.text === 'Edit the pictures'));
+  const [edit, pay] = stepsOf(s(), id); assert.equal((await send({ type: 'step', eventId: id, stepId: pay.id, done: true })).ok, false); await run({ type: 'step', eventId: id, stepId: edit.id, done: true });
+  await run({ type: 'checklist', items: [{ text: 'Something else', days: 1 }] }); assert.deepEqual(names(), ['Edit the pictures', 'Collect the balance']);
+  await run({ type: 'pay', eventId: id, kind: 'payment', amount: '1000', on: TODAY, how: 'Card', note: '', confirmed: true }); assert.ok(ticked(s(), id, stepsOf(s(), id)[1])); assert.equal(partOf(s(), event()), 'finished');
+  await run({ type: 'steps', eventId: id, steps: [...stepsOf(s(), id).map((x) => ({ id: x.id, text: x.text, due: x.due })), { text: 'Send the album', due: addDays(TODAY, 9) }] }); assert.equal(partOf(s(), event()), 'after'); assert.ok(stepsOf(s(), id)[1].money); assert.ok(ticked(s(), id, stepsOf(s(), id)[0]));
+  await run({ type: 'done', eventId: id, done: false }); assert.equal(isDone(s(), id), false); await run({ type: 'done', eventId: id, done: true }); assert.equal(names().length, 3);
+});
+
+test('step 10: deleting a customer, and a studio that is kept after all', only, async (t) => {
+  const { sync, run, add } = await studio('gone'), coming = await add('Grace Holt', '416 555 0199'), past = await add('Tom Reed', '416 555 0150'), s = () => sync.state!, of = (id: string) => s().events.find((e) => e.id === id)!.contactId!;
+  const tom = of(past), grace = of(coming), erase = (id: string, x: object) => post<any>(`/customers/${id}/delete`, { key: key(), seen: sync.version, ...x });
+  if (!s().deletedPayments) return t.skip('this backend deletes no customers');
+  await run({ type: 'book', eventId: coming, day: addDays(TODAY, 30), amount: '900', currency: 'CAD', evidence: 'Signed', deposit: false }); await assert.rejects(erase(grace, { name: 'Grace Holt' }), bad(409, /shoot to come/));
+  await run({ type: 'book', eventId: past, day: TODAY, amount: '500', currency: 'CAD', evidence: 'Signed', deposit: false, paid: { amount: '500', on: TODAY, how: 'Cash' } }); await run({ type: 'done', eventId: past, done: true }); await run({ type: 'restrict', eventId: past, reason: 'Asked by phone' });
+  const f = await post<FileRead>('/imports', new Blob(['Name,Mobile\nTom R,416 555 0150\nAna Cruz,416 555 0160\n']));
+  await assert.rejects(erase(tom, { name: 'Tom' }), (e: ApiError) => e.status === 422 && !!e.errors?.name); await assert.rejects(erase(tom, { name: 'Tom Reed', seen: 0 }), (e: ApiError) => e.status === 409 && e.code === 'changed');
+  const sent = { name: 'Tom Reed', seen: sync.version, key: key() }, answer = await erase(tom, sent); assert.equal(answer.removed.events, 1); assert.equal(answer.kept.payments, 1); assert.deepEqual(await erase(tom, sent), answer); await sync.refresh();
+  assert.ok(!customers(s()).has(tom)); assert.equal(s().deletedPayments!.length, 1); assert.ok(s().restrictions.some((r) => /0150/.test(r.address))); assert.ok(!JSON.stringify(s()).includes('Tom'));
+  assert.deepEqual((await post<Checked>(`/imports/${f.id}/check`, { columns: f.guess })).rows.map((r) => r.name), ['Ana Cruz']);
+  const { as } = await join('gone'); as('ben'); await sync.refresh(); await assert.rejects(erase(grace, { name: 'Grace Holt' }), (e: ApiError) => e.status === 403); as('owner');
+  const name = (await get<any>('/me')).workspace.name; await assert.rejects(post('/workspace/delete', { name, password: 'not-the-one' }), (e: ApiError) => e.status === 422);
+  assert.ok((await post<any>('/workspace/delete', { name, password })).deleted_on); as('ben'); await assert.rejects(get('/state'), (e: ApiError) => e.status === 403 && e.code === 'studio_deleted'); as('owner'); await assert.rejects(get('/state'), (e: ApiError) => e.code === 'closing');
+  await post('/workspace/keep'); await sync.refresh(); assert.ok(customers(s()).has(grace));
 });
