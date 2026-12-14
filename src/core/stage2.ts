@@ -35,5 +35,5 @@ export function total(lines: Typed[]): { cents: number; bad: number; error?: str
 }
 /** Plain text to paste into a message. */
 export function quoteText(q: { title: string; lines: QuoteLine[]; cents: number; currency: string; expires: string; studio: string }) {
-  return [`${q.title}, quote from ${q.studio}`, '', ...q.lines.map((l) => `${l.text}: ${q.currency} ${signed(l.cents)}`), ...(q.lines.length ? [''] : []), `Total: ${q.currency} ${signed(q.cents)}`, ...(q.expires ? [`This quote ends on ${longDate(q.expires)}, ${q.expires.slice(0, 4)}.`] : [])].join('\n');
+  return [`${q.title}, quote from ${q.studio}`, '', ...q.lines.map((l) => `${l.text}: ${l.cents < 0 ? '-' : ''}${q.currency} ${formatCents(Math.abs(l.cents))}`), ...(q.lines.length ? [''] : []), `Total: ${q.currency} ${signed(q.cents)}`, ...(q.expires ? [`This quote ends on ${longDate(q.expires)}, ${q.expires.slice(0, 4)}.`] : [])].join('\n');
 }
