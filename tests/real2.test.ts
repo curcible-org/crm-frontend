@@ -2,8 +2,9 @@
 //   REAL2=http://127.0.0.1:8105 node --test tests/real2.test.ts
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { get, post, put, setBase, setWorkspace } from '../src/app/api.ts';
+import { ApiError, del, get, post, put, setBase, setWorkspace } from '../src/app/api.ts';
 import { Sync, type AnyCommand } from '../src/app/sync.ts';
+import { asRead, wanting, type Checked, type FileRead } from '../src/core/imports.ts';
 import { TODAY, addDays } from '../src/core/model.ts';
 import { lineOf, quoteText, quotesOf, total, type Typed } from '../src/core/stage2.ts';
 
@@ -40,4 +41,53 @@ test('step 1: the price list, and quotes that never change afterwards', only, as
   });
   await t.test('17.3: taken off the list, and back', async () => { const p = packs()[0]; await run({ type: 'packageOff', id: p.id, off: true }); assert.equal(packs()[0].active, false); assert.equal((await send(quote([lineOf(p)], { packageId: p.id }))).ok, false); await run({ type: 'packageOff', id: p.id, off: false }); });
   await t.test('another page gets the same', async () => { const again = new Sync(); await again.refresh(); assert.deepEqual(again.state!.packages, sync.state!.packages); assert.deepEqual(again.state!.quotes, sync.state!.quotes); });
+});
+
+const bad = (status: number, words: RegExp) => (e: ApiError) => e.status === status && words.test(e.message);
+/** The steps reach the development backends one after the other. */
+const has = async (path: string) => get(path).then(() => true, (e: ApiError) => e.status !== 404);
+async function join(tag: string) { const owner = jar, { link } = await post<{ link: string }>('/invites', { email: `ben-${tag}-${stamp}@example.com`, role: 'member', name: 'Ben Ode', shoots: true }), here = (await get<any>('/me')).workspace.id; jar = ''; await post('/auth/sign-up', { name: 'Ben Ode', email: `ben-${tag}-${stamp}@example.com`, password, invite: link.split('/').at(-1) }); const ben = jar; return { as: (who: 'owner' | 'ben') => { jar = who === 'owner' ? owner : ben; setWorkspace(here); } }; }
+
+test('step 2: who did what, and allowing contact again', only, async (t) => {
+  const { sync, send, run, add } = await studio('activity'); if (!(await has('/activity'))) return t.skip('this backend has no activity log');
+  const log = (q = '') => get<{ entries: any[]; more: boolean }>(`/activity?${q}`), { as } = await join('activity'); as('owner');
+  const id = await add('Grace Holt', '416 555 0199'), other = await add('Grace Holt', '416 555 0198'), e = (x: string) => sync.state!.events.find((y) => y.id === x)!;
+  await t.test('15.1 and 15.2: every action once, without what was written', async () => {
+    const note = { type: 'note', key: key(), eventId: id, text: 'Secret words' }; await send(note); await send(note); assert.equal((await send({ type: 'note', eventId: id, text: '' })).ok, false); await put('/workspace', { currency: 'USD' });
+    const { entries } = await log(), said = JSON.stringify(entries); assert.equal(entries.filter((x) => x.what === 'wrote a note').length, 1); assert.ok(entries.some((x) => x.kind === 'settings' && /currency/.test(x.what)), said); assert.ok(!/Secret|555/.test(said));
+    const n = entries.find((x) => x.what === 'wrote a note'); assert.deepEqual(n.subject, { id, name: 'Grace Holt' }); assert.equal(n.by, 'Rae Lin'); assert.ok(!Number.isNaN(Date.parse(n.at)));
+  });
+  await t.test('15.1 the filters, and 15.3 only the owner', async () => {
+    as('ben'); const his = new Sync(); await his.refresh(); await his.run({ type: 'note', key: key(), eventId: id, text: 'Called' } as AnyCommand); await assert.rejects(log(), (x: ApiError) => x.status === 403);
+    as('owner'); const { members } = await get<any>('/team'), ben = members.find((m: any) => m.name === 'Ben Ode'); const only = (await log(`member=${ben.id}`)).entries; assert.ok(only.length && only.every((x) => x.by === 'Ben Ode')); assert.ok((await log('kind=settings')).entries.every((x) => x.kind === 'settings')); assert.ok((await log('member=you')).entries.every((x) => x.by === 'Rae Lin'));
+  });
+  await t.test('15.4 and 15.5: a reason, one way at a time, and not by a member', async () => {
+    await sync.refresh(); await run({ type: 'restrict', eventId: id, reason: 'They asked' }); const r = sync.state!.restrictions[0], lift = { type: 'unrestrict', channel: r.channel, address: r.address, reason: '', confirmed: true };
+    as('ben'); const his = new Sync(); await his.refresh(); assert.equal((await his.run({ key: key(), ...lift, reason: 'They called' } as AnyCommand)).ok, false); as('owner');
+    assert.deepEqual(Object.keys((await send(lift)).errors!), ['reason']); assert.deepEqual(Object.keys((await send({ ...lift, reason: 'They called', confirmed: false })).errors!), ['confirmed']);
+    await run({ ...lift, reason: 'They called on Monday' }); assert.deepEqual(sync.state!.restrictions, []); assert.ok(sync.state!.history.some((h) => h.subjectId === id && /They called on Monday/.test(h.text)));
+    const x = (await log('kind=contact')).entries[0]; assert.equal(x.reason, 'They called on Monday'); assert.ok(e(id) && e(other));
+  });
+});
+
+test('step 6: templates', only, async (t) => {
+  const { sync, send, run } = await studio('templates'), all = () => (sync.state as any).templates as any[]; if (!all()) return t.skip('this backend has no templates');
+  const one = { type: 'template', name: 'Balance', for: 'email', use: 'Payment', subject: 'Your {event}', text: 'Hi {first name}, {owed} is due on {due}.' };
+  await run(one); assert.deepEqual([all()[0].name, all()[0].for, all()[0].use, all()[0].subject, all()[0].text], ['Balance', 'email', 'Payment', 'Your {event}', one.text]);
+  const wrong = async (x: object) => { const r = await send({ ...one, ...x }); assert.equal(r.ok, false); return r.errors!; };
+  assert.match((await wrong({ text: 'Hi {frist name}' })).text, /frist name/); assert.deepEqual(Object.keys(await wrong({ name: '' })), ['name']);
+  await run({ ...one, id: all()[0].id, for: 'text', name: 'Short' }); assert.deepEqual([all()[0].name, all()[0].subject], ['Short', '']);
+  await run({ type: 'templateOff', id: all()[0].id }); assert.equal(all().length, 0);
+});
+
+test('step 9: reading a list of customers', only, async (t) => {
+  const { add } = await studio('import'); if (!(await has('/imports'))) return t.skip('this backend has no import');
+  await add('Grace Holt', '416 555 0199'); const { as } = await join('import'); as('ben'); await assert.rejects(get('/imports'), (x: ApiError) => x.status === 403); as('owner');
+  assert.deepEqual(await get('/imports'), { open: null, last: null }); const file = (x: string) => new Blob([x]), check = (id: string, x: object) => post<Checked>(`/imports/${id}/check`, x);
+  await assert.rejects(post('/imports', file('PK\x03\x04')), bad(422, /Excel/)); await assert.rejects(post('/imports', file('')), bad(422, /empty/));
+  const f = await post<FileRead>('/imports', file('First name,Last name,Mobile,Email,Opt out\nGrace,H,+1 416 555 0199,grace@example.com,\nAna,Cruz,,ana@example.com,yes\nAnna,C,,ANA@example.com,\nNobody,,,,\n'));
+  assert.deepEqual(f.guess, ['name', 'name', 'phone', 'email', 'blocked']); assert.equal(f.rows, 4); assert.equal(wanting(f.guess), ''); assert.equal(asRead(f.sample[1], f.guess).name, 'Ana Cruz'); assert.deepEqual((await get<any>('/imports')).open, f);
+  await assert.rejects(post('/imports', file('Name,Email\nA,b@example.com')), bad(409, /Another file/)); await assert.rejects(check(f.id, { columns: ['', '', '', '', ''] }), bad(422, /name/));
+  const c = await check(f.id, { columns: f.guess }); assert.deepEqual(c.counts, { new: 1, known: 1, twice: 1, unread: 1 }); assert.deepEqual(c.rows[0].matches[0].adds, ['grace@example.com']); assert.equal(c.rows[1].blocked, true); assert.equal((await check(f.id, { columns: f.guess, state: 'twice', page: 0 })).rows[0].n, 4);
+  await del(`/imports/${f.id}`); await assert.rejects(check(f.id, { columns: f.guess }), bad(404, /no longer here/)); assert.equal((await get<any>('/imports')).open, null);
 });
