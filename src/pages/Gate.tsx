@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError, get, post, said } from '../app/api.ts';
 import { Field, FormError, useErrorFocus } from '../app/forms.tsx';
-import { ZONES, accountGone, enter, hereZone, loadMe, signOut, signedIn, useSession, type Me } from '../app/session.ts';
+import { ZONES, accountGone, enter, hereZone, loadMe, signOut, signedIn, studioChanged, switchTo, useSession, whenAt, type Me } from '../app/session.ts';
 
 export const GATES = ['sign-in', 'sign-up', 'reset', 'new-password', 'invite'];
 function Card({ title, children }: { title: string; children: ReactNode }) {
@@ -54,13 +54,31 @@ function NoStudio() {
     {(e) => <><Text label="Studio name" auto="organization" value={name} set={setName} error={e?.name} hint="It is used in the messages you write to customers." /><Field label="Time zone" hint="Decides what today is.">{(a) => <select {...a} value={zone} onChange={(x) => setZone(x.target.value)}>{[...new Set([zone, ...ZONES])].map((z) => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}</select>}</Field></>}</Form><p className="other"><button className="link" onClick={() => setMaking(false)}>Back</button></p></Card>;
   return <Card title="You are not in a studio">{problem && <p className="note care" role="alert">{problem}</p>}<p>The studio may have removed you. Ask an owner for a new invitation and open its link, or make a studio of your own.</p><p className="acts"><button className="btn main" onClick={() => setMaking(true)}>Make your own studio</button><button className="btn" onClick={out}>Sign out</button></p><p className="other"><button className="link" onClick={() => void loadMe()}>Look again</button></p><DeleteAccount /></Card>;
 }
-/** Asks for the password, because this cannot be undone. */
-export function DeleteAccount() {
+/** A studio that an owner deleted. For 7 days they can change their mind; nothing else of it opens. */
+export function Closing() {
+  const { me } = useSession(), [problem, setProblem] = useState(''), [busy, setBusy] = useState(false), w = me!.workspace, others = me!.workspaces.filter((x) => x.id !== w.id);
+  const act = async (f: () => Promise<unknown>) => { if (busy) return; setBusy(true); setProblem(''); try { await f(); } catch (e) { setProblem(said(e)); } finally { setBusy(false); } };
+  return <Card title={`${w.name} is being deleted`}>{problem && <p className="note care" role="alert">{problem}</p>}<p>Everything in it is removed for good on <strong>{whenAt(w.deleted_on!)}</strong>. Until then nobody can open it, and its searches don’t run.</p>
+    <p className="acts"><button className="btn main" disabled={busy} onClick={() => void act(async () => { await post('/workspace/keep'); await studioChanged(); })}>Keep the studio</button><button className="btn" disabled={busy} onClick={() => void act(signOut)}>Sign out</button></p>
+    {others.length > 0 && <div className="other"><p>Your other studios</p><p className="acts">{others.map((x) => <button key={x.id} className="btn" disabled={busy} onClick={() => void act(() => switchTo(x.id))}>Open {x.name}</button>)}</p></div>}
+    <DeleteAccount closing={w.name} /></Card>;
+}
+/** In Settings, for owners. The name is typed, so nobody deletes the wrong studio. */
+export function DeleteStudio({ also = '' }: { also?: string }) {
+  const { me } = useSession(), w = me!.workspace, [open, setOpen] = useState(false), [name, setName] = useState(''), [password, setPassword] = useState(''), button = useRef<HTMLButtonElement>(null), same = (x: string) => x.trim().toLowerCase();
+  const shut = () => { setOpen(false); setName(''); setPassword(''); setTimeout(() => button.current?.focus()); };
+  if (!open) return <><p>For a studio you don’t need any more.</p><p><button ref={button} className="btn" onClick={() => setOpen(true)}>Delete the studio</button></p></>;
+  return <div className="leave first" role="group" aria-label="Delete the studio"><p><strong>Delete {w.name}?</strong> It closes at once for everybody, and its searches stop{also}. For 7 days an owner can open it again. Then all of it is gone for good: customers, bookings, messages, leads and settings.</p><p>Accounts stay, so everybody can still sign in to their other studios.</p>
+    <Form button="Delete the studio" check={() => ({ name: same(name) !== same(w.name) && `Type ${w.name}.`, password: !password && 'Enter your password.' })} send={async () => { await post('/workspace/delete', { name: name.trim(), password }); await studioChanged(); }}>
+      {(e) => <><Text label="The name of the studio" hint={`Type ${w.name}`} auto="off" value={name} set={setName} error={e?.name} /><Text label="Your password" type="password" auto="current-password" value={password} set={setPassword} error={e?.password} /></>}</Form><p className="other"><button className="link" onClick={shut}>Keep the studio</button></p></div>;
+}
+/** Asks for the password, because this cannot be undone. `closing` is a studio that is being deleted, and that goes with its only owner. */
+export function DeleteAccount({ closing = '' }: { closing?: string }) {
   const [open, setOpen] = useState(false), [password, setPassword] = useState(''), lost = useRef(false), button = useRef<HTMLButtonElement>(null);
   const shut = () => { setOpen(false); setPassword(''); setTimeout(() => button.current?.focus()); };
   const send = async () => { try { await post('/me/delete', { password }); } catch (e) { if (!(lost.current && e instanceof ApiError && e.status === 401)) { lost.current = e instanceof ApiError && (!e.status || e.status >= 500); throw e; } } location.hash = '#/sign-in'; accountGone(); };
   if (!open) return <p className="other"><button ref={button} className="link" onClick={() => setOpen(true)}>Delete my account</button></p>;
-  return <div className="leave" role="group" aria-label="Delete my account"><p><strong>Delete your account?</strong> You cannot sign in any more, and this cannot be undone. Studios you work in keep their customers and bookings. A studio always needs an owner: if you are the only one, make somebody else an owner first, in Settings under Team.</p><Form button="Delete my account" check={() => ({ password: !password && 'Enter your password.' })} send={send}>{(e) => <Text label="Your password" type="password" auto="current-password" value={password} set={setPassword} error={e?.password} />}</Form><p className="other"><button className="link" onClick={shut}>Keep my account</button></p></div>;
+  return <div className="leave" role="group" aria-label="Delete my account"><p><strong>Delete your account?</strong> You cannot sign in any more, and this cannot be undone. {closing ? `If you are the only owner of ${closing}, it is removed for good at once, and nobody can keep it.` : 'Studios you work in keep their customers and bookings. A studio always needs an owner: if you are the only one, make somebody else an owner first, under Team, or delete the studio.'}</p><Form button="Delete my account" check={() => ({ password: !password && 'Enter your password.' })} send={send}>{(e) => <Text label="Your password" type="password" auto="current-password" value={password} set={setPassword} error={e?.password} />}</Form><p className="other"><button className="link" onClick={shut}>Keep my account</button></p></div>;
 }
 function SignIn({ note, to, email: known = '' }: { note?: string; to?: () => Promise<void>; email?: string }) {
   const [email, setEmail] = useState(known), [password, setPassword] = useState('');

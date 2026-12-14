@@ -7,7 +7,7 @@ export class ApiError extends Error {
 let base = '/api', signedOut = () => {}, refused = () => {}, studio = '';
 /** The studio this page shows. The server refuses a request that names another one than the open one. */
 export const setWorkspace = (id: string) => { studio = id; };
-const FREE = /^\/(auth|invites\/(look|accept))\b|^\/me(\/delete)?$|^\/workspaces$|^\/workspace\/switch$/;
+const FREE = /^\/(auth|invites\/(look|accept))\b|^\/me(\/delete)?$|^\/workspaces$|^\/workspace\/(switch|keep)$/;
 export const setBase = (url: string) => { base = url; };
 /** Called when the server says nobody is signed in any more. */
 export const onSignedOut = (f: () => void) => { signedOut = f; };

@@ -9,20 +9,20 @@ import { ApiError, del, get, patch, post, put, said } from '../app/api.ts';
 import { loadSearches } from '../app/found.ts';
 import { service, serviceCode } from '../app/leadchat.ts';
 import { Account } from '../app/Account.tsx';
-import { DeleteAccount } from './Gate.tsx';
+import { DeleteAccount, DeleteStudio } from './Gate.tsx';
 import { Empty, Head, Places, Ready } from '../app/parts.tsx';
 import { ZONES, changeWorkspace, loadMe, useMe, whenAt, type Role, type Workspace } from '../app/session.ts';
 import { Field, FormError, Tick, useErrorFocus } from '../app/forms.tsx';
 import { focusOn, useForm, useKept, useStore, type Errors } from '../app/store.tsx';
 
-const PARTS = [['you', 'Your account'], ['studio', 'Studio'], ['team', 'Team'], ['booking', 'Shoots on one day'], ['days', 'Days that are different'], ['partners', 'Partners'], ['words', 'Message ending'], ['blocked', 'Do not contact'], ['connected', 'Connections']] as const;
+const PARTS = [['you', 'Your account'], ['studio', 'Studio'], ['team', 'Team'], ['booking', 'Shoots on one day'], ['days', 'Days that are different'], ['partners', 'Partners'], ['words', 'Message ending'], ['blocked', 'Do not contact'], ['connected', 'Connections'], ['delete', 'Delete the studio']] as const;
 
 export function Settings() {
   const { state, kept } = useStore(), owner = useMe().workspace.role === 'owner', blocked = state.restrictions.filter((r, i, all) => all.findIndex((x) => x.address === r.address) === i), [every, setEvery] = useState(false);
   const went = (id: string) => { document.getElementById(`set-${id}`)?.scrollIntoView(); focusOn(`#set-${id} h2`); };
   useEffect(() => { const to = kept.get('s:goto') as string | undefined; if (to) { kept.delete('s:goto'); setTimeout(() => went(to), 60); } }, []);
   return <div className="page settings"><Head title="Settings" sub={owner ? 'Changes are saved for everybody in the studio' : 'Only an owner changes the studio, the team and the numbers'} />
-    <Ready what="settings"><div className="setgrid"><nav aria-label="Settings sections">{PARTS.map(([id, label]) => <button key={id} onClick={() => went(id)}>{label}</button>)}</nav><div className="sets">
+    <Ready what="settings"><div className="setgrid"><nav aria-label="Settings sections">{PARTS.filter(([id]) => owner || id !== 'delete').map(([id, label]) => <button key={id} onClick={() => went(id)}>{label}</button>)}</nav><div className="sets">
       <section id="set-you"><h2 tabIndex={-1}>Your account</h2><Account button="btn" /><DeleteAccount /></section>
       <section id="set-studio"><h2 tabIndex={-1}>Studio</h2><StudioForm owner={owner} /></section>
       <section id="set-team"><h2 tabIndex={-1}>Team</h2><Team owner={owner} /></section>
@@ -32,6 +32,7 @@ export function Settings() {
       <section id="set-words"><h2 tabIndex={-1}>Message ending</h2><p>Added to the end of every new email and text draft.</p><Ending /></section>
       <section id="set-blocked"><h2 tabIndex={-1}>Do not contact</h2>{blocked.length ? <ul className="people">{(every ? blocked : blocked.slice(0, 20)).map((r, i) => <li key={i}><strong><Ban aria-hidden className="i" />{r.address}</strong><span>{r.reason}</span><span>{shortDate(r.on)}</span></li>)}</ul> : <p>Nobody is on this list.</p>}{blocked.length > 20 && !every && <button className="btn quiet" onClick={() => setEvery(true)}>Show all {blocked.length}</button>}<p className="hint">Add someone from their record, under More. A block cannot be lifted here.</p></section>
       <section id="set-connected"><h2 tabIndex={-1}>Connections</h2><Connections /></section>
+      {owner && <section id="set-delete"><h2 tabIndex={-1}>Delete the studio</h2><DeleteStudio /></section>}
     </div></div></Ready>
   </div>;
 }

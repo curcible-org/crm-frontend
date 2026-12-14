@@ -271,4 +271,4 @@ button:disabled { cursor: default; }
 .talks .tabs button { padding: 0 5px; font-size: 14px; } .talks .tabs .n { margin-left: 4px; }
 @container stage (max-width: 720px) { .ask { padding: 14px 16px; gap: 10px; margin-bottom: 12px; } .tools.row { flex-wrap: nowrap; gap: 6px; } .tools.row > * { flex: 1 1 0; } .tools.row select { padding: 0 24px 0 8px; background-position: right 6px center; font-size: 14px; text-overflow: ellipsis; } .waiting .btn { transform: translateY(-25px); } .offers .fresh { white-space: normal; } .finder .tools, .leads .tools { margin-bottom: 18px; } .finder .tabs { margin-bottom: 10px; } }
 .who .headline { color: var(--slate); overflow-wrap: anywhere; }
-.leave { display: grid; gap: 12px; margin-top: 10px; padding-top: 16px; border-top: 1px solid var(--line); } .leave form { display: grid; gap: 14px; }
+.leave { display: grid; gap: 12px; margin-top: 10px; padding-top: 16px; border-top: 1px solid var(--line); } .leave form { display: grid; gap: 14px; } .leave.first { margin-top: 0; padding-top: 0; border-top: 0; }

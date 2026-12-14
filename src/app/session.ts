@@ -8,7 +8,7 @@ import { ApiError, get, onRefused, onSignedOut, post, setWorkspace } from './api
 export type Role = 'owner' | 'member';
 /** The least a studio works for. One for each currency and way of paying. */
 export interface Lowest { currency: 'CAD' | 'USD'; per: 'job' | 'hour' | 'day'; cents: number }
-export interface Workspace { id: string; name: string; role: Role; timezone: string; country: 'CA' | 'US'; currency: 'CAD' | 'USD'; allowance_usd: number; services?: string[]; service_areas?: { city: string; radius_miles: number }[]; portfolio_url?: string | null; lowest?: Lowest[] }
+export interface Workspace { id: string; name: string; role: Role; timezone: string; country: 'CA' | 'US'; currency: 'CAD' | 'USD'; allowance_usd: number; services?: string[]; service_areas?: { city: string; radius_miles: number }[]; portfolio_url?: string | null; lowest?: Lowest[]; /** it is being deleted: until this moment an owner can keep it */ deleted_on?: string | null }
 export interface Me { user: { id: string; name: string; email: string }; workspace: Workspace; workspaces: { id: string; name: string; role: Role }[] }
 interface Session { status: 'loading' | 'out' | 'in' | 'offline' | 'none'; me: Me | null; ended: boolean; left: string } // ended: it stopped while somebody was working. none: signed in, but in no studio. left: why another studio is open now
 
@@ -41,6 +41,8 @@ export async function signOut() {
   if (was) set({ status: 'out', me: null, ended: false, left: '' });
   tell();
 }
+/** The studio was closed, or opened again. Every tab asks what is open now. */
+export const studioChanged = async () => { await loadMe(); tell(); };
 /** The account is gone. Nothing of this person stays in the page. */
 export function accountGone() { typed.clear(); openFound(''); openChat(''); set({ status: 'out', me: null, ended: false, left: 'Your account was deleted.' }); tell(); }
 export async function switchTo(id: string) { const me = await post<Me>('/workspace/switch', { id }); typed.clear(); location.hash = '#/today'; enter(me); tell(); }

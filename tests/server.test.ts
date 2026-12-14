@@ -135,3 +135,12 @@ test('a paused search and a missing invitation are said in the server’s words'
   api.invited = true; jar = ''; assert.deepEqual(await get('/auth/sign-up'), { invited: true });
   await assert.rejects(post('/auth/sign-up', { name: 'June Park', email: 'june@example.com', password: 'long-enough-1', studio: 'June Studio' }), (e: ApiError) => e.status === 403 && /invitation/.test(e.message));
 });
+test('24.7: a deleted studio closes for everybody, an owner can keep it, and its only owner can leave', async (t) => {
+  const { api } = await start(t), gone = { name: 'studio north ', password: PASSWORD };
+  await assert.rejects(post('/workspace/delete', { ...gone, name: 'Studio South' }), /Type Studio North/); await assert.rejects(post('/workspace/delete', { ...gone, password: 'wrong' }), /not right/);
+  await post('/workspace/delete', gone); await assert.rejects(get('/state'), (e: ApiError) => e.status === 403 && e.code === 'closing');
+  const me = await get<any>('/me'); assert.equal(me.workspace.id, 's1'); assert.ok(me.workspace.deleted_on > api.now);
+  assert.equal((await post<any>('/workspace/keep')).workspace.deleted_on, undefined); await get('/state');
+  await post('/workspace/delete', gone); const owner = jar; jar = ''; await post('/auth/sign-in', { email: 'member@example.com', password: PASSWORD }); await assert.rejects(get('/me'), (e: ApiError) => e.status === 403); await assert.rejects(post('/workspace/keep'), (e: ApiError) => e.status === 403); jar = owner;
+  await post('/workspace/switch', { id: 's3' }); setWorkspace('s3'); await post('/workspace/delete', { name: 'Studio West', password: PASSWORD }); await post('/me/delete', { password: PASSWORD });
+});

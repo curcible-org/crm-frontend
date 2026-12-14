@@ -91,13 +91,15 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     const given = () => Object.values(spaces).find((x) => x.invites.some((i) => i.token === body.token)) ?? refuse(404, 'This invitation does not work any more.');
     if (path === '/invites/look') { const s = given(); return { studio: s.w.name, email: s.invites.find((i) => i.token === body.token)!.email }; }
     if (!user) return refuse(401, 'Sign in first.');
-    const mine = () => Object.values(spaces).filter((s) => s.team.some((m) => m.user === user.id));
+    // A studio that is being deleted is there only for its owners.
+    const mine = () => Object.values(spaces).filter((s) => s.team.some((m) => m.user === user.id && (!s.w.deleted_on || m.role === 'owner')));
     if (path === '/invites/accept') { const s = given(), i = s.invites.find((x) => x.token === body.token)!; if (i.email !== user.email) refuse(403, 'This invitation is for another email address.'); s.team.push({ ...member(id('m'), user.id, user.name, i.role, ''), shoots: i.shoots }); s.invites = s.invites.filter((x) => x !== i); user.at = s.w.id; s.version++; }
+    if (path === '/workspace/keep') { const x = mine().find((y) => y.w.id === user.at); if (x?.team.find((m) => m.user === user.id)?.role !== 'owner') return refuse(403, 'Only an owner can do this.'); delete x.w.deleted_on; return route('GET', '/me', query, {}, user, cookie); }
     if (path === '/auth/sign-out') { for (const t of Object.keys(sessions)) if (sessions[t] === user.id) delete sessions[t]; cookie(''); return {}; }
     if (path === '/workspaces') { if (Object.values(spaces).filter((x) => x.team.some((m) => m.user === user.id && m.role === 'owner')).length >= 5) refuse(409, 'You already own 5 studios.'); user.at = id('s'); spaces[user.at] = space(user.at, { name: body.name, timezone: body.timezone }, blank(), [member(id('m'), user.id, user.name, 'owner', '')]); return route('GET', '/me', query, {}, user, cookie); }
     if (path === '/me/delete') {
       if (body.password !== user.password) refuse(400, 'The password is not right.');
-      if (mine().some((x) => x.team.filter((m) => m.role === 'owner' && m.user).every((m) => m.user === user.id))) refuse(409, 'Hand over or delete the studio first. You are its only owner.');
+      if (mine().some((x) => !x.w.deleted_on && x.team.filter((m) => m.role === 'owner' && m.user).every((m) => m.user === user.id))) refuse(409, 'Hand over or delete the studio first. You are its only owner.');
       for (const x of mine()) { x.team = x.team.filter((m) => m.user !== user.id); x.version++; } users.splice(users.indexOf(user), 1); for (const t of Object.keys(sessions)) if (sessions[t] === user.id) delete sessions[t]; cookie(''); return {};
     }
     // Removed from the open studio: everything is refused until the page asks again who it is.
@@ -106,8 +108,10 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     const s = mine().find((x) => x.w.id === user.at) ?? mine()[0]; if (!s) return refuse(403, 'You are not in a studio.');
     const named = q?.headers['x-workspace'];
     if (path !== '/me' && path !== '/workspace/switch' && path !== '/invites/accept' && q && (named ? named !== s.w.id : method !== 'GET')) return refuse(409, 'Another studio is open now.', 'other_studio');
+    if (s.w.deleted_on && path !== '/me' && path !== '/workspace/switch') return refuse(403, 'This studio is being deleted.', 'closing');
     const me = s.team.find((m) => m.user === user.id)!, owner = () => { if (me.role !== 'owner') refuse(403, 'Only an owner can do this.'); }, who = () => ({ user: { id: user.id, name: user.name, email: user.email }, workspace: { ...s.w, role: me.role }, workspaces: mine().map((x) => ({ id: x.w.id, name: x.w.name, role: x.team.find((m) => m.user === user.id)!.role })) });
     const real = (x: string) => (x === 'you' ? me.id : x), searches = () => ({ runs: s.runs, spent_usd: s.spent, allowance_usd: s.w.allowance_usd, unknown_cost_runs: s.runs.filter((r) => r.cost_usd == null && r.finished_at).length, saved: s.saved, paused: api.paused || null }), shown = (l: Any) => { const { their_words: _t, facts: _f, ...x } = l; return x; };
+    if (path === '/workspace/delete') { owner(); if (String(body.name).trim().toLowerCase() !== s.w.name.toLowerCase()) refuse(400, `Type ${s.w.name}.`); if (body.password !== user.password) refuse(400, 'The password is not right.'); s.w.deleted_on = new Date(Date.parse(api.now) + 7 * 864e5).toISOString(); return { deleted_on: s.w.deleted_on }; }
     const [, a, b] = path.split('/');
     switch (`${method} /${a}${b ? '/:id' : ''}`) {
       case 'GET /me': case 'POST /invites/:id': return who();
