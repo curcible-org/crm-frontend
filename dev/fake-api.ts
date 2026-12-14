@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { act, isRemote, type AnyCommand, type CrmCommand } from '../src/core/crm.ts';
 import { addDays, setNow, setStudio, type Channel } from '../src/core/model.ts';
 import { setTeam, type Member, type Studio } from '../src/core/studio.ts';
-import { ensureWays, later, told, worthOf } from './stage2.ts';
+import { ensureWays, later, owing, told, worthOf } from './stage2.ts';
 import { SAMPLE_NOW, makeStudio } from '../tests/sample.ts';
 
 type Any = Record<string, any>;
@@ -43,7 +43,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
   const api = { spaces, users, sessions, now, down: '' as '' | 'before' | 'after', slow: 0, requests: [] as { method: string; path: string; body: any }[], lastInvite: '' };
   const refuse = (status: number, detail: string, code?: string): never => { throw { status, detail, code }; };
 
-  const view = (s: Space, me: Any) => { const { receipts: _, failNextSave: _f, ...state } = swap(s.state, me.id, 'you') as Any; return { state, version: s.version, now: api.now, team: s.team.map(({ user: _u, ...m }) => ({ ...m, id: m.id === me.id ? 'you' : m.id })) }; };
+  const view = (s: Space, me: Any) => { const { receipts: _, failNextSave: _f, ...state } = swap(s.state, me.id, 'you') as Any; state.money = owing(s.state, api.now.slice(0, 10)); state.merges = (state.merges ?? []).map(({ other: _o, ...m }: Any) => m); return { state, version: s.version, now: api.now, team: s.team.map(({ user: _u, ...m }) => ({ ...m, id: m.id === me.id ? 'you' : m.id })) }; };
   function command(s: Space, me: Any, c: AnyCommand & Any, seen: number) {
     const answer = (r: Any) => { const { team: _, ...v } = view(s, me); return { ...r, ...v }; }, no = (errors: Record<string, string>, more: Any = {}) => answer({ ok: false, message: Object.values(errors)[0], errors, ...more });
     const was = s.receipts[c.key]; if (was) return was.what === JSON.stringify(c) ? answer({ ok: true, message: 'Already saved. Nothing was repeated.', replayed: true, subject_id: was.subject }) : no({ form: 'This action was already used with different details.' });
@@ -51,15 +51,15 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     const on: string[] = [...(c.eventIds ?? [c.eventId ?? c.leadId]), ...(/^(customer|merge)$/.test(c.type) ? [c.contactId, c.keepId, c.otherId] : [])].filter(Boolean);
     if (on.some((x) => (s.touched[x] ?? 0) > seen)) return no({ form: CLASH });
     setNow(api.now); setStudio(s.w.name); setTeam(s.team.map((m) => ({ ...m, id: m.id === me.id ? 'you' : m.id })) as Member[]);
-    let next = swap(s.state, me.id, 'you') as Studio, message = 'Saved.', subject: string | undefined;
+    let next = swap(s.state, me.id, 'you') as Studio, message = 'Saved.', subject: string | undefined, did: string | undefined;
     const found = c.leadId ? s.leads.find((l) => l.id === c.leadId) : null, note = (about: string, text: string) => next.history.push({ id: id('h'), subjectId: about, at: api.now, by: me.name, text });
     const run = (x: Any, sent = '') => { const r = act(next, x as CrmCommand, sent); if (r.ok) { next = r.state; message = r.message; subject = r.subjectId; } return r; };
     const onFile = (address: string) => (c.sure || c.contactId ? [] : [...new Set(next.events.filter((e) => e.contactId && (same(e.address ?? '', address) || same(e.onFile?.address, address))).map((e) => e.contactId!))].map((contactId) => ({ contactId, name: next.contacts.find((x) => x.id === contactId)!.name, eventIds: next.events.filter((e) => e.contactId === contactId).map((e) => e.id) })));
     const MATCH = { match: 'This number or email is already on file. Is it the same person?' };
     if (!isRemote(c)) {
       if (c.type === 'addEnquiry') { const m = onFile(c.address); if (m.length && c.name.trim().length > 1) return no(MATCH, { matches: m }); }
-      const bad = later.before(next, c, me); if (bad) return no(bad); const r = run(c, c.sent); if (!r.ok) return no(r.errors!); later.after(next, c, me, api.now); if (c.type === 'addEnquiry' && c.contactId) { const e = next.events.find((x) => x.id === subject)!, made = e.contactId; e.contactId = c.contactId; next.contacts = next.contacts.filter((x) => x.id !== made); }
-    } else if (later.has(c.type)) { const r = later.run(next, c, me, id, api.now, s.w); if (r.errors) return no(r.errors, r.more); next = r.state!; message = r.message!; subject = r.subject;
+      const bad = later.before(next, c, me, api.now); if (bad) return no(bad); const r = run(c, c.sent); if (!r.ok) return no(r.errors!); later.after(next, c, me, api.now, id); if (c.type === 'addEnquiry' && c.contactId) { const e = next.events.find((x) => x.id === subject)!, made = e.contactId; e.contactId = c.contactId; next.contacts = next.contacts.filter((x) => x.id !== made); }
+    } else if (later.has(c.type)) { const r = later.run(next, c, me, id, api.now, s.w); if (r.errors) return no(r.errors, r.more); next = r.state!; message = r.message!; subject = r.subject; did = r.what;
     } else if (c.type === 'takeLead') {
       if (!found) return no({ form: 'This lead is no longer here.' }); if (found.status === 'taken') return no({ form: 'This lead is already an enquiry.' });
       const m = onFile(found.email ?? '').concat(onFile(found.phone ?? '')); if (m.length) return no(MATCH, { matches: m });
@@ -75,7 +75,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     else if (c.type === 'addMessage') { if (!c.text.trim()) return no({ text: 'Copy in what they wrote.' }); if (c.eventId) { const r = run({ type: 'recordReply', key: `${c.key}r`, eventId: c.eventId, at: c.at, note: c.text }); if (!r.ok) return no(r.errors!); const t = (next.threads[c.eventId] ??= []), last = t.at(-1); if (last?.text !== c.text) t.push({ at: c.at, from: 'customer', channel: c.channel, text: c.text }); } else next.strays.push({ id: id('n'), channel: c.channel, from: c.from, at: c.at, text: c.text, maybe: [] }); message = 'Message added.'; }
     else if (c.type === 'addPartner') { if (next.partners.includes(c.name)) return no({ name: 'This partner is already here.' }); next.partners.push(c.name); message = `${c.name} was added.`; }
     else if (c.type === 'removePartner') { next.partners = next.partners.filter((p) => p !== c.name); message = `${c.name} was removed.`; }
-    s.state = ensureWays(swap({ ...next, receipts: {} }, 'you', me.id) as Studio); s.version++; for (const x of [...on, subject]) if (x) s.touched[x] = s.version; s.receipts[c.key] = { what: JSON.stringify(c), subject }; { const [kind, what] = told(c); write(s, me, kind, what, subject ?? c.eventId, c.type === 'unrestrict' ? c.reason : undefined); }
+    s.state = ensureWays(swap({ ...next, receipts: {} }, 'you', me.id) as Studio); s.version++; for (const x of [...on, subject]) if (x) s.touched[x] = s.version; s.receipts[c.key] = { what: JSON.stringify(c), subject }; { const [kind, what] = told(c); write(s, me, kind, did ?? what, subject ?? c.eventId, c.type === 'unrestrict' ? c.reason : undefined); }
     return answer({ ok: true, message, subject_id: subject });
   }
 

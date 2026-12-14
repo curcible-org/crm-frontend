@@ -1,12 +1,13 @@
 // People, with everything about them in one place, and the search over people, events, found leads and messages.
 // It only reads what the server already gave. Nothing here decides that two people are the same.
-import { TODAY, daysBetween, eventDate, type Channel, type Contact, type EventRec } from './model.ts';
+import { TODAY, daysBetween, eventDate, type Channel, type EventRec } from './model.ts';
 import { stored } from './money.ts';
 import { digits, labelOf, restrictionFor } from './rules.ts';
 import type { Archived, Msg, Studio } from './studio.ts';
 
 export interface Way { id: string; kind: 'phone' | 'email'; address: string }
-export interface Merge { id: string; keep_id: string; other: Contact; event_ids: string[]; at: string; by: string }
+/** `name` is the name of the record that was joined into the other one. */
+export interface Merge { id: string; keep_id: string; name: string; other_id?: string; event_ids: string[]; at: string; by: string }
 export const kindOfWay = (c: Channel): Way['kind'] => (c === 'email' ? 'email' : 'phone');
 export const sameWay = (a: Pick<Way, 'kind' | 'address'>, b: Pick<Way, 'kind' | 'address'>) => a.kind === b.kind && (a.kind === 'email' ? a.address.trim().toLowerCase() === b.address.trim().toLowerCase() : digits(a.address) === digits(b.address));
 export const blockedWay = (s: Studio, w: Way) => restrictionFor(s, w.kind === 'email' ? 'email' : 'text', w.address) ?? restrictionFor(s, w.kind, w.address);
@@ -43,7 +44,7 @@ export function perhapsSame(s: Studio, id: string): Customer[] {
 }
 /** A merge can be undone for 30 days. */
 export const mergesOf = (s: Studio, id: string) => (s.merges ?? []).filter((m) => m.keep_id === id && daysBetween(m.at.slice(0, 10), TODAY) <= 30).sort((a, b) => b.at.localeCompare(a.at));
-/** What was agreed on bookings, for each currency. */
+/** What was agreed on bookings, for each currency. For a server that does not send `money` yet. */
 export function agreed(s: Studio, c: Customer): { currency: string; cents: number }[] {
   const sum = new Map<string, number>();
   for (const p of c.parts) { const m = !p.closed && s.bookings[p.event.id] ? stored(s.bookings[p.event.id].amount) : null; if (m) sum.set(m.currency, (sum.get(m.currency) ?? 0) + m.cents); }

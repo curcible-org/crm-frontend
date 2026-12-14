@@ -60,7 +60,7 @@ export interface Known { label: string; ask: string; value: string }
 export type Studio = State & { capacity: Capacity; moreDays: Record<string, string[]>; known: Record<string, Known[]>; looksAfter: Record<string, string>; strays: Stray[]; partners: string[]; signOff: string; threads: Record<string, Msg[]>; bookings: Record<string, Booking>; archive: Archived[] } & Stage2;
 
 // ---- booking: date, amount, currency, owner and evidence are all required; the deposit is a separate fact ----
-export interface BookCommand { type: 'book'; key: string; eventId: string; day: string; amount: string; currency: 'CAD' | 'USD' | ''; evidence: string; deposit: boolean; by?: string; extra?: Extra; more?: string[]; change?: boolean }
+export interface BookCommand { type: 'book'; key: string; eventId: string; day: string; amount: string; currency: 'CAD' | 'USD' | ''; evidence: string; deposit: boolean; by?: string; extra?: Extra; more?: string[]; change?: boolean; paid?: { amount: string; on: string; how: string }; parts?: { what: string; amount: string; due: string }[] }
 /** Answers learned while talking are saved together with the call or the reply, never as a separate step that can be lost. */
 export type StudioCommand = (Command & { learned?: Record<string, string> }) | BookCommand;
 export type StudioResult = Omit<Result, 'state'> & { state: Studio };

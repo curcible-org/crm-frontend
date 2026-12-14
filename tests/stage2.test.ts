@@ -6,6 +6,8 @@ import { PASSWORD, makeApi } from '../dev/fake-api.ts';
 import { get, post, setBase, setWorkspace } from '../src/app/api.ts';
 import { CONFLICT, Sync } from '../src/app/sync.ts';
 import { customers, index, mergesOf, perhapsSame, search, talkOf } from '../src/core/customers.ts';
+import { setNow } from '../src/core/model.ts';
+import { filled, lateMoney, planOf, received } from '../src/core/payments.ts';
 import { lineOf, quoteText, quotesOf, total, type Typed } from '../src/core/stage2.ts';
 
 let jar = ''; const real = fetch;
@@ -81,4 +83,49 @@ test('5,000 customers and 2,000 events: the list and the search stay quick', () 
   const contacts = Array.from({ length: 5000 }, (_, i) => ({ id: `c${i}`, name: `Person ${i}`, ways: [{ id: 'w', kind: 'phone' as const, address: `416555${String(i).padStart(4, '0')}` }] })), events = Array.from({ length: 2000 }, (_, i) => ({ id: `e${i}`, title: 'Wedding', place: 'Toronto', contactId: `c${i}`, day: '2027-06-01', owner: 'you', channel: 'text', address: `416555${String(i).padStart(4, '0')}`, stage: 'new', receivedAt: '2026-12-01T10:00', origin: 'Added by hand', missing: [] }));
   const s = { contacts, events, archive: [], threads: {}, bookings: {}, restrictions: [] } as any, from = performance.now(), all = index(s, [], (x) => x), read = performance.now() - from, again = performance.now(); assert.equal(search(all, 'person 4999')[0].hits.length, 1); const found = performance.now() - again;
   assert.ok(read < 600 && found < 100, `${read} ${found}`);
+});
+// ---- payments ----
+const DAY0 = '2026-12-14';
+async function booked(t: any) {
+  const all = await start(t), run = async (c: any) => all.sync.run({ key: key(), ...c }), b = { type: 'book', eventId: 'e3', day: '2027-09-18', more: [], amount: '3500', currency: 'CAD', evidence: 'Signed agreement', deposit: false, by: 'you' };
+  const first = await run(b); assert.equal(first.ok, true, JSON.stringify(first.errors)); const pay = (amount: string, x = {}) => run({ type: 'pay', eventId: 'e3', kind: 'payment', on: DAY0, amount, how: 'Cash', note: '', confirmed: true, ...x });
+  return { ...all, run, pay, b, m: () => all.sync.state!.money!.e3, split: () => run({ type: 'plan', eventId: 'e3', parts: [{ what: 'Deposit', amount: '1000', due: '2026-12-13' }, { what: 'Balance', amount: '2500', due: '2027-09-18' }] }) };
+}
+test('18.1 and 18.2: a late deposit is listed until the rest of it is paid', async (t) => {
+  const { sync, pay, m, split } = await booked(t); await split(); await pay('400'); assert.deepEqual([m().paid, m().owed, m().late, m().late_since], [40000, 310000, 60000, '2026-12-13']); assert.deepEqual(lateMoney(sync.state!).map((x) => x.event.id), ['e3']); assert.equal(sync.state!.bookings.e3.deposit, 'received');
+  assert.deepEqual(filled(planOf(sync.state!, 'e3'), m().paid).map((p) => p.missing), [60000, 250000]);
+  await pay('600'); assert.deepEqual([m().late, m().owed, lateMoney(sync.state!).length], [0, 250000, 0]);
+});
+test('a reminder for a later day holds the late row back', async (t) => {
+  const { sync, run, split } = await booked(t); await split(); assert.equal(lateMoney(sync.state!).length, 1); const r = await run({ type: 'remind', eventId: 'e3', on: '2026-12-20', why: 'Asked about the deposit' }); assert.equal(r.ok, true, r.message); assert.equal(lateMoney(sync.state!).length, 0);
+});
+test('18.3 and 18.4: too much needs a tick, and a mistake is crossed out with a reason', async (t) => {
+  const { sync, run, pay, m } = await booked(t); await pay('1000'); assert.match((await pay('2600')).errors!.amount, /2,500 is owed/); assert.equal((await pay('2600', { over: true })).ok, true); assert.deepEqual([m().over, m().owed], [10000, 0]);
+  const last = sync.state!.payments!.e3.at(-1)!, cross = (reason: string) => run({ type: 'crossOut', eventId: 'e3', paymentId: last.id, reason }); assert.ok((await cross('')).errors?.reason); assert.equal((await cross('Typed twice')).ok, true); assert.deepEqual([m().owed, sync.state!.payments!.e3.at(-1)!.crossed!.reason], [250000, 'Typed twice']);
+});
+test('18.5: a new amount asks for the parts again, and the currency stays while payments are on record', async (t) => {
+  const { run, pay, split, b, sync } = await booked(t); await split(); await pay('1000'); const change = { ...b, change: true, amount: '4000' };
+  assert.ok((await run(change)).errors?.parts); const parts = [{ what: 'Deposit', amount: '1000', due: '2026-12-13' }, { what: 'Balance', amount: '3000', due: '2027-09-18' }]; assert.ok((await run({ ...change, parts: [parts[0]] })).errors?.parts); assert.equal((await run({ ...change, parts })).ok, true); assert.equal(sync.state!.money!.e3.owed, 300000);
+  assert.ok((await run({ ...change, currency: 'USD' })).errors?.currency);
+});
+test('18.6: after cancelling nothing is owed, and a closed record takes a refund up to what was paid', async (t) => {
+  const { run, pay, split, m, sync } = await booked(t); await split(); await pay('1000'); await run({ type: 'cancel', eventId: 'e3', reason: 'Other', keep: false }); assert.ok(sync.state!.archive.some((a) => a.id === 'e3')); assert.deepEqual([m().agreed, m().paid, m().owed, m().late], [null, 100000, 0, 0]);
+  assert.equal((await pay('1000', { kind: 'refund' })).ok, true); assert.equal((await pay('1', { kind: 'refund' })).ok, false); assert.equal((await pay('1')).ok, false);
+});
+test('18.7: reports keep currencies apart, and count what came in by its day', async (t) => {
+  const { sync, pay } = await booked(t); await pay('400', { on: '2026-11-30' }); await pay('600'); const ids = [...sync.state!.events, ...sync.state!.archive].map((e) => e.id), cad = (p: 'month' | 'year' | 'all') => received(sync.state!, ids, p).find((x) => x.currency === 'CAD')!;
+  assert.deepEqual([cad('month').received, cad('year').received], [60000, 100000]); assert.equal(cad('all').owed, Object.values(sync.state!.money!).filter((x) => x.currency === 'CAD').reduce((n, x) => n + x.owed, 0));
+  const two = { money: { a: { agreed: 100, paid: 40, owed: 60, late: 0, late_since: null, over: 0, currency: 'CAD' }, b: { agreed: 200, paid: 50, owed: 150, late: 10, late_since: DAY0, over: 0, currency: 'USD' } }, payments: {} } as any; assert.deepEqual(received(two, ['a', 'b'], 'all').map((x) => [x.currency, x.owed, x.late]), [['CAD', 60, 0], ['USD', 150, 10]]);
+});
+test('18.8: at midnight a part becomes late by itself', async (t) => {
+  const { api, sync, run, m } = await booked(t); await run({ type: 'plan', eventId: 'e3', parts: [{ what: 'All', amount: '3500', due: DAY0 }] }); assert.equal(m().late, 0); api.now = '2026-12-15T00:01'; setNow(api.now); await sync.refresh(); assert.equal(m().late, 350000); setNow('2026-12-14T10:00');
+});
+test('18.9: a payment that was sent twice, or whose answer was lost, is there once', async (t) => {
+  const { api, sync } = await booked(t), c = { type: 'pay' as const, key: key(), eventId: 'e3', kind: 'payment' as const, on: DAY0, amount: '500', how: 'Card', note: '', confirmed: true }; await Promise.all([sync.run(c), sync.run(c)]); assert.equal(sync.state!.payments!.e3.length, 1);
+  const lost = { ...c, key: key(), amount: '200' }; api.down = 'after'; assert.equal((await sync.run(lost)).ok, false); api.down = ''; assert.equal((await sync.run(lost)).ok, true); assert.equal(sync.state!.payments!.e3.length, 2);
+});
+test('a deposit is recorded together with the booking, and the log says the amount but nobody’s name', async (t) => {
+  const { sync } = await start(t), b = { type: 'book' as const, eventId: 'e3', day: '2027-09-18', more: [], amount: '3500', currency: 'CAD' as const, evidence: 'Signed agreement', deposit: true, by: 'you' };
+  assert.ok((await sync.run({ ...b, key: key(), paid: { amount: '', on: DAY0, how: 'Cash' } })).errors?.['paid.amount']); assert.equal((await sync.run({ ...b, key: key(), paid: { amount: '500', on: DAY0, how: 'Cash' } })).ok, true); assert.equal(sync.state!.money!.e3.paid, 50000);
+  await sync.run({ type: 'pay', key: key(), eventId: 'e3', kind: 'payment', on: DAY0, amount: '250', how: 'Cash', note: 'From her mother', confirmed: true }); assert.equal((await get<any>('/activity?kind=money')).entries[0].what, 'recorded a payment of 250 CAD');
 });

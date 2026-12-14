@@ -3,10 +3,11 @@ import { formatCents, isCurrency, readAmount } from '../src/core/money.ts';
 import { collect, kindOfWay, sameWay, type Way } from '../src/core/customers.ts';
 import type { EventRec } from '../src/core/model.ts';
 import type { Package, SentQuote } from '../src/core/stage2.ts';
+import { HOW, type Owing, type Part, type Payment } from '../src/core/payments.ts';
 import type { Studio } from '../src/core/studio.ts';
 
 type Any = Record<string, any>;
-type Done = { errors?: Record<string, string>; more?: Any; state?: Studio; message?: string; subject?: string };
+type Done = { errors?: Record<string, string>; more?: Any; state?: Studio; message?: string; subject?: string; what?: string };
 const no = (errors: Record<string, string>, more?: Any): Done => ({ errors, more }), OWNER = { form: 'Only an owner can change this.' };
 const sum = (lines: Any[]) => lines.reduce((n, l) => n + (l.less ? -1 : 1) * (readAmount(l.amount).cents ?? NaN), 0);
 
@@ -29,7 +30,7 @@ const commands: Record<string, (s: Studio, c: Any, me: Any, id: (p: string) => s
   customer(s, c, me, id, now) {
     const errors: Record<string, string> = {}, was = s.contacts.find((x) => x.id === c.contactId); if (c.contactId && !was) return no({ form: 'This customer is no longer here.' });
     if (c.name.length < 2) errors.name = 'Enter a name.';
-    const wrong = c.ways.find((w: Way) => (w.kind === 'email' ? !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(w.address) : w.address.replace(/\D/g, '').length < 10)); if (wrong) errors.ways = `${wrong.address} is not a full ${wrong.kind === 'email' ? 'email address' : 'number'}.`; if (c.ways.length > 10) errors.ways = 'Keep at most 10.';
+    const wrong = c.ways.find((w: Way) => (w.kind === 'email' ? !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(w.address) : w.address.replace(/\D/g, '').length < 10)); if (wrong) errors[`ways.${c.ways.indexOf(wrong)}`] = `${wrong.address} is not a full ${wrong.kind === 'email' ? 'email address' : 'number'}.`; if (c.ways.length > 10) errors.ways = 'Keep at most 10.';
     const uses = (e: EventRec, w: Way) => !!e.address && sameWay({ kind: kindOfWay(e.channel), address: e.address }, w);
     for (const w of was?.ways ?? []) if (!c.ways.some((x: Way) => x.id === w.id)) { const e = s.events.find((x) => x.contactId === was!.id && uses(x, w)); if (e) errors.ways = `${was!.name.split(' ')[0]}’s ${e.title.toLowerCase()} uses this ${w.kind === 'email' ? 'address' : 'number'}.`; }
     if (Object.keys(errors).length) return no(errors);
@@ -44,14 +45,14 @@ const commands: Record<string, (s: Studio, c: Any, me: Any, id: (p: string) => s
     const keep = s.contacts.find((x) => x.id === c.keepId), other = s.contacts.find((x) => x.id === c.otherId); if (!keep || !other || keep === other) return no({ form: 'One of the two is no longer here.' });
     if (!c.confirmed) return no({ confirmed: 'Confirm that this is the same person.' }); if (!c.name) return no({ name: 'Choose the name that stays.' });
     const ids: string[] = []; for (const e of [...s.events, ...s.archive.flatMap((a) => (a.event ? [a.event] : []))]) if (e.contactId === other.id) { e.contactId = keep.id; ids.push(e.id); }
-    (s.merges ??= []).push({ id: id('g'), keep_id: keep.id, other: structuredClone(other), event_ids: ids, at: now, by: me.name });
+    (s.merges ??= []).push({ id: id('g'), keep_id: keep.id, name: other.name, other_id: other.id, other: structuredClone(other), event_ids: ids, at: now, by: me.name } as Any as any);
     for (const w of other.ways ?? []) if (!keep.ways!.some((x) => sameWay(x, w))) keep.ways!.push({ ...w, id: id('w') });
     keep.name = c.name; keep.note = [keep.note, other.note].filter(Boolean).join('\n'); s.contacts = s.contacts.filter((x) => x !== other); for (const a of s.archive) if (a.event?.contactId === keep.id) a.name = keep.name;
     return { state: s, message: 'They are one customer now. You can undo this for 30 days.', subject: keep.id };
   },
   unmerge(s, c) {
-    const m = s.merges?.find((x) => x.id === c.mergeId); if (!m) return no({ form: 'This was already undone.' });
-    if (s.merges!.some((x) => x.other.id === m.keep_id)) return no({ form: 'This customer was joined again since. Undo that first.' });
+    const m = s.merges?.find((x) => x.id === c.mergeId) as Any; if (!m) return no({ form: 'This was already undone.' });
+    if (s.merges!.some((x) => x.other_id === m.keep_id)) return no({ form: 'This customer was joined again since. Undo that first.' });
     s.contacts.push(m.other); for (const e of [...s.events, ...s.archive.flatMap((a) => (a.event ? [a.event] : []))]) if (m.event_ids.includes(e.id)) e.contactId = m.other.id; s.merges = s.merges!.filter((x) => x !== m);
     return { state: s, message: `${m.other.name} is a separate customer again. What was added since stays here.`, subject: m.keep_id };
   },
@@ -64,12 +65,64 @@ const commands: Record<string, (s: Studio, c: Any, me: Any, id: (p: string) => s
     s.restrictions = left; for (const e of s.events) if (hit(e.address) || hit(e.onFile?.address)) s.history.push({ id: id('h'), subjectId: e.id, at: now, by: me.name, text: `Contact allowed again for ${c.address}: ${c.reason}` });
     return { state: s, message: 'Contact is allowed again.' };
   },
+  pay(s, c, me, id, now) {
+    const b = s.bookings[c.eventId], m = owing(s, now.slice(0, 10))[c.eventId], refund = c.kind === 'refund', errors = payErrors(c, now);
+    if (!(refund ? m?.paid : b)) return no({ form: refund ? 'Nothing was paid, so there is nothing to give back.' : 'A payment can only be added to a booking.' });
+    if (!c.confirmed) errors.confirmed = 'Confirm that you have seen it yourself.';
+    const cents = readAmount(c.amount).cents ?? 0;
+    if (!errors.amount && refund && cents > m.paid) errors.amount = `Only ${formatCents(m.paid)} was paid.`;
+    if (!errors.amount && !refund && cents > m.owed && !c.over) errors.amount = `${formatCents(m.owed)} is owed. If they paid more, tick the box below.`;
+    if (Object.keys(errors).length) return no(errors);
+    addPaid(s, c.eventId, { ...c, cents, currency: m.currency }, me, id, now);
+    return { state: s, message: `${refund ? 'Refund' : 'Payment'} of ${m.currency} ${formatCents(cents)} recorded.`, subject: c.eventId, what: `recorded a ${c.kind} of ${formatCents(cents)} ${m.currency}` };
+  },
+  crossOut(s, c, me, id, now) {
+    const p = s.payments?.[c.eventId]?.find((x) => x.id === c.paymentId); if (!p || p.crossed) return no({ form: 'This is already crossed out.' });
+    if (!c.reason) return no({ reason: 'Say why.' });
+    p.crossed = { by: me.name, at: now, reason: c.reason }; if ((owing(s, now.slice(0, 10))[c.eventId]?.paid ?? 0) < 0) return no({ form: 'A refund depends on this payment. Cross out the refund first.' });
+    settleDeposit(s, c.eventId); s.history.push({ id: id('h'), subjectId: c.eventId, at: now, by: me.name, text: `Crossed out a ${p.kind} of ${p.currency} ${formatCents(p.cents)}: ${c.reason}` });
+    return { state: s, message: 'Crossed out. It stays visible.', subject: c.eventId, what: `crossed out a ${p.kind} of ${formatCents(p.cents)} ${p.currency}` };
+  },
+  plan(s, c, me, id, now) {
+    const b = s.bookings[c.eventId]; if (!b) return no({ form: 'This is not a booking any more.' });
+    const errors = planErrors(c.parts, readAmount(b.amount.split(' ')[1]).cents!); if (errors) return no(errors);
+    setPlan(s, c.eventId, c.parts, id); s.history.push({ id: id('h'), subjectId: c.eventId, at: now, by: me.name, text: c.parts.length ? 'Changed what is due when' : 'Removed what is due when' });
+    return { state: s, message: c.parts.length ? 'Saved what is due when.' : 'There are no dates for payments any more.', subject: c.eventId };
+  },
 };
+const eventsOf = (s: Studio) => [...s.events, ...s.archive.flatMap((a) => (a.event ? [a.event] : []))];
+function payErrors(c: Any, now: string, before = ''): Record<string, string> {
+  const errors: Record<string, string> = {}, a = readAmount(c.amount); if (a.error) errors[`${before}amount`] = a.error; if (!HOW.includes(c.how)) errors[`${before}how`] = 'Choose how it was paid.';
+  if (!c.on) errors[`${before}on`] = 'Choose the day.'; else if (c.on > now.slice(0, 10)) errors[`${before}on`] = 'This day has not come yet.'; return errors;
+}
+function addPaid(s: Studio, eventId: string, c: Any, me: Any, id: (p: string) => string, now: string) {
+  const kind = c.kind ?? 'payment'; ((s.payments ??= {})[eventId] ??= []).push({ id: id('m'), kind, on: c.on, cents: c.cents, currency: c.currency, how: c.how, note: c.note ?? '', by: me.name, at: now } as Payment); settleDeposit(s, eventId);
+  s.history.push({ id: id('h'), subjectId: eventId, at: now, by: me.name, text: `${kind === 'refund' ? 'Refund' : 'Payment'} of ${c.currency} ${formatCents(c.cents)}, ${c.how}` });
+}
+function settleDeposit(s: Studio, id: string) { const b = s.bookings[id]; if (b && s.payments?.[id]) b.deposit = s.payments[id].some((p) => p.kind === 'payment' && !p.crossed) ? 'received' : 'not recorded'; }
+function planErrors(parts: Any[], agreed: number): Record<string, string> | null {
+  if (!parts.length) return null; if (parts.length > 6) return { parts: 'Use at most 6 parts.' };
+  for (const [i, p] of parts.entries()) { const a = readAmount(p.amount), e = !p.what.trim() ? 'Say what it is.' : a.error ?? (!p.due ? 'Choose a day.' : ''); if (e) return { [`parts.${i}`]: `Part ${i + 1}: ${e}` }; }
+  const all = parts.reduce((n, p) => n + readAmount(p.amount).cents!, 0); return all === agreed ? null : { parts: `The parts add up to ${formatCents(all)}, and ${formatCents(agreed)} was agreed.` };
+}
+const setPlan = (s: Studio, eventId: string, parts: Any[], id: (p: string) => string) => { s.plans ??= {}; if (parts.length) s.plans[eventId] = parts.map((p): Part => ({ id: id('q'), what: p.what.trim(), cents: readAmount(p.amount).cents!, due: p.due })); else delete s.plans[eventId]; };
+/** Agreed, paid, owed and late of every booking, and of everything that was ever paid. */
+export function owing(s: Studio, today: string): Record<string, Owing> {
+  const out: Record<string, Owing> = {};
+  for (const e of eventsOf(s)) {
+    const open = s.events.includes(e), b = open ? s.bookings[e.id] : undefined, list = (s.payments?.[e.id] ?? []).filter((p) => !p.crossed); if (!b && !s.payments?.[e.id]?.length) continue;
+    const [currency, amount] = b ? b.amount.split(' ') : [s.payments![e.id][0].currency, ''], agreed = b ? readAmount(amount).cents ?? null : null, paid = list.reduce((n, p) => n + (p.kind === 'refund' ? -p.cents : p.cents), 0), due = b ? (s.plans?.[e.id] ?? []).filter((p) => p.due < today).sort((x, y) => x.due.localeCompare(y.due)) : [];
+    let sum = 0, since: string | null = null; for (const p of due) { sum += p.cents; if (sum > paid) since ??= p.due; }
+    out[e.id] = { agreed, paid, owed: Math.max((agreed ?? 0) - paid, 0), late: Math.max(sum - paid, 0), late_since: since, over: agreed === null ? 0 : Math.max(paid - agreed, 0), currency: currency as 'CAD' };
+  }
+  return out;
+}
 /** What the activity log says. Never a name, a number, an address or anybody's words. */
 const TOLD: Record<string, [string, string | ((c: Any) => string)]> = {
   addEnquiry: ['customer', 'added an enquiry'], takeLead: ['customer', 'took a found lead'], untakeLead: ['customer', 'put a lead back'], dismissLead: ['customer', 'dismissed a found lead'], deferLead: ['customer', 'put off a found lead'], restoreLead: ['customer', 'brought back a found lead'], note: ['customer', 'wrote a note'], contact: ['customer', 'changed contact details'], addMessage: ['customer', 'added a message'], learn: ['customer', 'changed the details'], assign: ['customer', 'changed who looks after an enquiry'], remind: ['customer', 'set a reminder'], lose: ['customer', 'closed an enquiry'], reopen: ['customer', 'opened a closed enquiry again'], settle: ['customer', 'matched a message to a customer'], discard: ['customer', 'put a message away'], logContact: ['customer', 'recorded a contact'], recordReply: ['customer', 'recorded a reply'], closeFollowUp: ['customer', 'closed a follow-up'], claim: ['customer', 'took over an enquiry'],
   book: ['booking', (c) => (c.change ? 'changed a booking' : 'confirmed a booking')], cancel: ['booking', 'cancelled a booking'], deposit: ['money', 'recorded a deposit'], quote: ['money', (c) => `recorded a quote of ${c.amount} ${c.currency}`], restrict: ['contact', 'marked someone do not contact'], unrestrict: ['contact', 'allowed contact again'],
   customer: ['customer', (c) => (c.contactId ? 'changed a customer' : 'added a customer')], merge: ['customer', 'joined two customers'], unmerge: ['customer', 'undid joining two customers'], notSame: ['customer', 'said two customers are not the same'],
+  pay: ['money', 'recorded a payment'], crossOut: ['money', 'crossed out a payment'], plan: ['money', 'changed what is due when'],
   package: ['settings', (c) => (c.id ? 'changed a package in the price list' : 'added a package to the price list')], packageOff: ['settings', (c) => (c.off ? 'stopped offering a package' : 'offered a package again')], capacity: ['settings', (c) => `changed the shoots on one day to ${c.usual}, never more than ${c.most}`], day: ['settings', 'changed one day'], signOff: ['settings', 'changed the message ending'], addPartner: ['settings', 'added a partner'], removePartner: ['settings', 'removed a partner'],
 };
 export const told = (c: Any): [string, string] => { const [kind, what] = TOLD[c.type] ?? ['customer', 'changed a record']; return [kind, typeof what === 'string' ? what : what(c)]; };
@@ -82,7 +135,14 @@ export const later = {
   has: (type: string) => type in commands,
   run: (s: Studio, c: Any, me: Any, id: (p: string) => string, now: string, w: Any) => commands[c.type](s, c, me, id, now, w),
   /** What the old command does not check yet. */
-  before(s: Studio, c: Any, _me: Any): Record<string, string> | null {
+  before(s: Studio, c: Any, _me: Any, now: string): Record<string, string> | null {
+    if (c.type === 'book') {
+      const errors = c.paid ? payErrors(c.paid, now, 'paid.') : {}, price = readAmount(c.amount).cents, got = c.paid ? readAmount(c.paid.amount).cents : undefined, was = s.bookings[c.eventId]?.amount.split(' '), plan = s.plans?.[c.eventId];
+      if (got && price && got > price) errors['paid.amount'] = `Only ${formatCents(price)} was agreed.`;
+      if (c.change && was && was[0] !== c.currency && (s.payments?.[c.eventId] ?? []).some((p) => !p.crossed)) errors.currency = `Payments are recorded in ${was[0]}, so the currency can’t change.`;
+      if (price && (c.parts ?? (plan && plan.reduce((n, p) => n + p.cents, 0) !== price))) Object.assign(errors, c.parts ? planErrors(c.parts, price) : { parts: 'The amount changed. Say again what is due when.' });
+      return Object.keys(errors).length ? errors : null;
+    }
     if (c.type !== 'quote' || !c.lines) return null;
     if (c.lines.length < 1 || c.lines.length > 20) return { lines: 'A quote has 1 to 20 lines.' };
     if (c.lines.some((l: Any) => !l.text)) return { lines: 'Say what each line is for.' };
@@ -92,10 +152,11 @@ export const later = {
     if (c.packageId && !p?.active) return { lines: 'This package is not offered any more.' }; if (p && p.currency !== c.currency) return { currency: 'This package is in another currency.' };
     return null;
   },
-  after(s: Studio, c: Any, me: Any, now: string) {
+  after(s: Studio, c: Any, me: Any, now: string, id: (p: string) => string) {
+    if (c.type === 'book') { if (c.paid) addPaid(s, c.eventId, { ...c.paid, cents: readAmount(c.paid.amount).cents, currency: c.currency }, me, id, now); if (c.parts) setPlan(s, c.eventId, c.parts, id); settleDeposit(s, c.eventId); }
     if (c.type !== 'quote') return;
     const e = s.events.find((x) => x.id === c.eventId)!, all: SentQuote[] = ((s.quotes ??= {})[c.eventId] ??= []), cents = readAmount(c.amount).cents!;
-    all.push({ version: e.quote!.version, package: c.packageId ?? null, lines: (c.lines ?? []).map((l: Any) => ({ text: l.text, cents: readAmount(l.amount).cents! * (l.less ? -1 : 1) })), cents, currency: c.currency, issued: now.slice(0, 10), expires: c.expires, by: me.name });
+    all.push({ version: e.quote!.version, package: s.packages?.find((p) => p.id === c.packageId)?.name ?? null, lines: (c.lines ?? []).map((l: Any) => ({ text: l.text, cents: readAmount(l.amount).cents! * (l.less ? -1 : 1) })), cents, currency: c.currency, issued: now.slice(0, 10), expires: c.expires, by: me.name });
     e.quote!.amount = `${c.currency} ${formatCents(cents)}`;
   },
 };

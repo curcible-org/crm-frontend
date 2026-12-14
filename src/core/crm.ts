@@ -4,6 +4,7 @@ import { ASK } from './asks.ts';
 import { NOW, TODAY, daysBetween, shortDate, type Channel, type EventRec } from './model.ts';
 import { nameOf, openTasks, restrictionFor } from './rules.ts';
 import { formatCents, isCurrency, readAmount, stored } from './money.ts';
+import type { TypedPart } from './payments.ts';
 import { capacityProblem, closeExtra, daysOf, roomOn } from './capacity.ts';
 import { TEAM, act as studioAct, learn, leadsFor, memo, ownerOf, type Lead, type Msg, type Studio, type StudioCommand, type StudioResult } from './studio.ts';
 
@@ -40,9 +41,12 @@ export type ServerCommand =
   | (K & { type: 'customer'; contactId?: string; name: string; ways: { id?: string; kind: 'phone' | 'email'; address: string }[]; note: string; sure?: boolean })
   | (K & { type: 'merge'; keepId: string; otherId: string; name: string; confirmed: boolean })
   | (K & { type: 'unmerge'; mergeId: string })
-  | (K & { type: 'notSame'; contactIds: string[] });
+  | (K & { type: 'notSame'; contactIds: string[] })
+  | (K & { type: 'pay'; eventId: string; kind: 'payment' | 'refund'; on: string; amount: string; how: string; note: string; over?: boolean; confirmed: boolean })
+  | (K & { type: 'crossOut'; eventId: string; paymentId: string; reason: string })
+  | (K & { type: 'plan'; eventId: string; parts: TypedPart[] });
 export type AnyCommand = CrmCommand | ServerCommand;
-const REMOTE = new Set(['takeLead', 'dismissLead', 'deferLead', 'restoreLead', 'untakeLead', 'note', 'contact', 'addMessage', 'addPartner', 'removePartner', 'package', 'packageOff', 'unrestrict', 'customer', 'merge', 'unmerge', 'notSame']);
+const REMOTE = new Set(['takeLead', 'dismissLead', 'deferLead', 'restoreLead', 'untakeLead', 'note', 'contact', 'addMessage', 'addPartner', 'removePartner', 'package', 'packageOff', 'unrestrict', 'customer', 'merge', 'unmerge', 'notSame', 'pay', 'crossOut', 'plan']);
 export const isRemote = (c: AnyCommand): c is ServerCommand => REMOTE.has(c.type);
 const OURS = new Set(['assign', 'remind', 'quote', 'lose', 'restrict', 'deposit', 'settle', 'discard', 'capacity', 'day', 'signOff', 'learn', 'cancel', 'reopen']);
 const isOurs = (c: CrmCommand): c is Ours => OURS.has(c.type);

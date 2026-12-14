@@ -18,13 +18,12 @@ export function NextStep({ row }: { row: Row }) {
   const give = async (to: string) => { if ((await run({ type: 'assign', key: newKey(), eventIds: [e.id], to })).ok) after(); };
   if (e.stage === 'booked') {
     const b = state.bookings[e.id], by = b ? memberName(b.by) : 'Not recorded', owed = row.task && row.task.due.slice(0, 10) <= TODAY, days = daysOf(state, e);
-    const facts = <dl><div><dt>Photographer</dt><dd>{by}</dd></div><div><dt>Amount</dt><dd>{b?.amount ?? 'Not recorded'}</dd></div><div><dt>Confirmed by</dt><dd>{b?.evidence ?? 'Not recorded'}</dd></div><div><dt>Deposit</dt><dd>{b?.deposit === 'received' ? 'Received' : 'Not recorded'}</dd></div>{days.map((d) => <div key={d}><dt>{days.length > 1 ? shortDate(d) : 'That day'}</dt><dd><Places room={roomOn(state, d)} /></dd></div>)}</dl>, alter = <button className="btn" onClick={() => open('change', row)}>Change booking</button>;
+    const facts = <dl><div><dt>Photographer</dt><dd>{by}</dd></div><div><dt>Amount</dt><dd>{b?.amount ?? 'Not recorded'}</dd></div><div><dt>Confirmed by</dt><dd>{b?.evidence ?? 'Not recorded'}</dd></div>{days.map((d) => <div key={d}><dt>{days.length > 1 ? shortDate(d) : 'That day'}</dt><dd><Places room={roomOn(state, d)} /></dd></div>)}</dl>, alter = <button className="btn" onClick={() => open('change', row)}>Change booking</button>;
     if (row.blocked) return <Card title={`Booked. You cannot write to ${first}`}><Restriction row={row} />{facts}<p className="acts"><button className="btn main" onClick={() => open('reply', row)}>Record what they said</button>{alter}</p></Card>;
     // Somebody booked can still write, and can still be owed an answer.
     if (owed || anyway) return <><Steps key={row.task?.id ?? 'x'} row={row} done={() => { setAnyway(false); after(); }} /><section className="facts"><h2>The booking</h2>{facts}<p className="acts">{alter}</p></section></>;
-    const unpaid = b && b.deposit !== 'received';
     return <Card title={e.day ? `Booked, ${daysLeft(e.day)}` : 'Booked'} why={row.task && `${row.task.why}, ${shortDate(row.task.due)}.`}>{facts}
-      <p className="acts">{unpaid && <button className="btn main" onClick={() => open('deposit', row)}>Record the deposit</button>}<button className={`btn ${unpaid ? '' : 'main'}`} onClick={() => { setAnyway(true); after(); }}>{e.channel === 'phone' ? `Call ${first}` : `Write to ${first}`}</button>{alter}</p></Card>;
+      <p className="acts"><button className="btn main" onClick={() => { setAnyway(true); after(); }}>{e.channel === 'phone' ? `Call ${first}` : `Write to ${first}`}</button>{alter}</p></Card>;
   }
   const acts = actionsFor(state, row);
   if (row.blocked) return <Card title={`You cannot write to ${first}`}><Restriction row={row} /><p>If {first} writes or calls, record it here.</p><p className="acts"><button className="btn main" onClick={() => open('reply', row)}>Record what they said</button>{acts.some((a) => a.id === 'close') && <button className="btn" onClick={() => open('close', row)}>Close this follow-up</button>}</p></Card>;

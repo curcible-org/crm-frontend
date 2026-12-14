@@ -3,13 +3,14 @@ import { formatCents, readAmount, stored } from './money.ts';
 import { longDate, type EventRec } from './model.ts';
 import type { Studio } from './studio.ts';
 import type { Merge } from './customers.ts';
+import type { MoneyExtra } from './payments.ts';
 
 export type Money = 'CAD' | 'USD';
 export interface Package { id: string; name: string; service: string | null; includes: string[]; cents: number; currency: Money; active: boolean }
 export interface QuoteLine { text: string; cents: number }
 /** A full copy of what was sent. It never changes: a correction is a new version. */
-export interface SentQuote { version: number; package: string | null; lines: QuoteLine[]; cents: number; currency: Money; issued: string; expires: string; by?: string }
-export interface Extra { packages?: Package[]; quotes?: Record<string, SentQuote[]>; merges?: Merge[]; notSame?: string[][] }
+export interface SentQuote { version: number; package: string | null; /* its name at that time */ lines: QuoteLine[]; cents: number; currency: Money; issued: string; expires: string; by?: string | null }
+export interface Extra extends MoneyExtra { packages?: Package[]; quotes?: Record<string, SentQuote[]>; merges?: Merge[]; notSame?: string[][] }
 
 /** A line as it is typed. `from` is the package it was taken from. */
 export interface Typed { text: string; amount: string; less: boolean; from?: string }
@@ -17,7 +18,6 @@ export const blankLine = (text = ''): Typed => ({ text, amount: '', less: false 
 
 /** Amounts with a sign. A reduction reads "-100". */
 export const signed = (cents: number) => `${cents < 0 ? '-' : ''}${formatCents(Math.abs(cents))}`;
-export const packageName = (s: Studio, p: string | null) => (p ? s.packages?.find((x) => x.id === p)?.name ?? p : '');
 /** Every quote that was sent, newest first. One from before lines were kept shows only its amount. */
 export function quotesOf(s: Studio, e: Pick<EventRec, 'id' | 'quote'>): SentQuote[] {
   const all = s.quotes?.[e.id]; if (all?.length) return [...all].sort((a, b) => b.version - a.version);

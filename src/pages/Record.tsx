@@ -9,6 +9,7 @@ import { AgentOpen, Also, Empty, Flag, Menu, Owner, Ready, SameDay, Tile } from 
 import { Latest, NextStep } from '../app/NextStep.tsx';
 import { useFound } from '../app/found.ts';
 import { Perhaps } from '../app/people.tsx';
+import { Money } from '../app/payments.tsx';
 import { Quotes } from '../app/quotes.tsx';
 import { web } from '../app/reallead.ts';
 import { BY, focusOn, useStore } from '../app/store.tsx';
@@ -51,7 +52,7 @@ export function Record() {
       <div className="diary"><Also row={row} />{e.contactId && <Perhaps id={e.contactId} />}
         <Diary row={row} />
       </div>
-      <div className="beside"><Latest row={row} /><NextStep row={row} /><Quotes event={e} /><Facts row={row} /></div>
+      <div className="beside"><Latest row={row} /><NextStep row={row} /><Money id={e.id} /><Quotes event={e} /><Facts row={row} /></div>
     </div></Ready>
   </div>;
 }
@@ -61,9 +62,9 @@ function Closed({ a }: { a: Archived }) {
   const { state, href, run, newKey, go } = useStore(), reopen = async () => { if ((await run({ type: 'reopen', key: newKey(), archivedId: a.id })).ok) { go('record', a.id); focusOn('h1'); } }, talk = state.threads[a.id] ?? [];
   return <div className="page record"><nav className="queue" aria-label="Back"><a className="link" href={href('leads')}><ArrowLeft aria-hidden className="i" />Leads</a><AgentOpen /></nav>
     <header className="who"><Tile day={a.event?.day ?? null} note={a.date} size="big" /><div><h1 tabIndex={-1}>{a.name}</h1><p>{a.title} in {a.place}</p></div></header>
-    <Ready what="this record"><div className="closedone"><section className="next"><h2 tabIndex={-1}>This enquiry is closed</h2><dl><div><dt>Why</dt><dd>{a.reason}</dd></div><div><dt>Closed on</dt><dd>{shortDate(a.on)}</dd></div>{a.booking && <div><dt>It was booked for</dt><dd>{a.booking.amount}, deposit {a.booking.deposit}</dd></div>}</dl>
+    <Ready what="this record"><div className="closedone"><section className="next"><h2 tabIndex={-1}>This enquiry is closed</h2><dl><div><dt>Why</dt><dd>{a.reason}</dd></div><div><dt>Closed on</dt><dd>{shortDate(a.on)}</dd></div>{a.booking && <div><dt>It was booked for</dt><dd>{a.booking.amount}{!state.money?.[a.id] && `, deposit ${a.booking.deposit}`}</dd></div>}</dl>
       {a.event && <><p>Opening it again puts {(a.name === 'Name not known' ? 'They' : a.name.split(' ')[0])} on your list for today. {a.booking ? 'The day is not booked again.' : 'Nothing is sent.'}</p><p className="acts"><button className="btn main" onClick={reopen}>Open it again</button></p></>}</section>
-      {a.event && <Quotes event={a.event} />}
+      <Money id={a.id} closed />{a.event && <Quotes event={a.event} />}
       {talk.length > 0 && <section><h2>What was said</h2><ol className="hist">{talk.map((m, i) => <li key={i}><time>{stamp(m.at)}</time><span>{m.from === 'customer' ? (a.name === 'Name not known' ? 'They' : a.name.split(' ')[0]) : 'You'}: {m.text}</span></li>)}</ol></section>}</div></Ready></div>;
 }
 /** Messages, today, and the dates still to come, in one column. */

@@ -2,7 +2,7 @@
 import { useId } from 'react';
 import { Copy, Plus, TriangleAlert, X } from 'lucide-react';
 import { shortDate, type EventRec } from '../core/model.ts';
-import { blankLine, lineOf, packageName, quoteText, quotesOf, signed, type Package, type SentQuote, type Typed } from '../core/stage2.ts';
+import { blankLine, lineOf, quoteText, quotesOf, signed, type Package, type SentQuote, type Typed } from '../core/stage2.ts';
 import { useMe } from './session.ts';
 import { useStore } from './store.tsx';
 
@@ -27,7 +27,7 @@ export function Quotes({ event }: { event: EventRec }) {
   return <section className="quotes"><h2>{older.length ? 'Quotes' : 'Quote'}</h2><One q={newest} title={event.title} now={older.length > 0} />{older.length > 0 && <details className="plainopen"><summary>{older.length} older {older.length === 1 ? 'quote' : 'quotes'}</summary>{older.map((q) => <One key={q.version} q={q} title={event.title} />)}</details>}</section>;
 }
 function One({ q, title, now }: { q: SentQuote; title: string; now?: boolean }) {
-  const { state } = useStore(), { workspace: w } = useMe(), copy = useCopy(), from = packageName(state, q.package);
+  const { workspace: w } = useMe(), copy = useCopy(), from = q.package;
   return <article className="sent"><h3>{now === true ? `Quote ${q.version}, the newest` : `Quote ${q.version}`}</h3><p className="hint">Sent {shortDate(q.issued)}, ends {shortDate(q.expires)}{q.by && `, recorded by ${q.by}`}{from && `. From the package ${from}`}</p>
     {q.lines.length > 0 && <table className="sum"><caption className="sr">Lines of quote {q.version}</caption><tbody>{q.lines.map((l, i) => <tr key={i}><th scope="row">{l.text}</th><td>{signed(l.cents)}</td></tr>)}</tbody></table>}
     <p className="total"><span>Total</span><strong>{q.currency} {signed(q.cents)}</strong></p><button className="btn small" onClick={() => void copy(quoteText({ title, studio: w.name, ...q }))} aria-label={`Copy quote ${q.version}`}><Copy aria-hidden className="i" />Copy the quote</button></article>;

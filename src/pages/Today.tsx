@@ -1,8 +1,10 @@
 // Today: the week across the top, the plan for this day in working order, and the dates that need care beside it.
-import { ArrowRight } from 'lucide-react';
-import { NOW, TODAY, addDays, dayNum, longDate, weekday } from '../core/model.ts';
+import { ArrowRight, ReceiptText } from 'lucide-react';
+import { NOW, TODAY, addDays, dayNum, daysBetween, longDate, weekday } from '../core/model.ts';
 import type { Row } from '../core/rules.ts';
 import { roomOn } from '../core/capacity.ts';
+import { cash, lateMoney } from '../core/payments.ts';
+import { nameOf } from '../core/rules.ts';
 import { shortOf, buildToday, clock, dayUse, daysLeft, leadsFor, promises } from '../core/studio.ts';
 import { AgentOpen, Flag, Nothing, Places, Ready, Tile, Verb, Warnings, contests } from '../app/parts.tsx';
 import { useFound } from '../app/found.ts';
@@ -14,14 +16,15 @@ export function Today() {
   const { leads } = useFound(), { state, href, load } = useStore(), known = load === 'ready', t = buildToday(state), get = (id: string) => t.groups.find((g) => g.id === id)?.rows ?? [];
   const timed = get('today').filter((r) => r.task!.timed), loose = get('today').filter((r) => !r.task!.timed), passed = timed.filter((r) => r.due <= NOW), ahead = timed.filter((r) => r.due > NOW);
   const use = dayUse(leadsFor(state)), week = [...Array(7).keys()].map((i) => addDays(TODAY, i)), clash = contests(state), starts = (d: (typeof use)[number]) => d.leads.filter((x) => x.turn === 'booked' && x.days[0] === d.day), shoots = use.filter((d) => d.day >= TODAY && starts(d).length).slice(0, 4), due = promises(state);
-  const start = t.queue[0], waiting = get('answer').length, late = get('overdue').length;
+  const start = t.queue[0], waiting = get('answer').length, late = get('overdue').length, unpaid = lateMoney(state);
+  const [allMoney, setAllMoney] = useKept('t:money', false);
   return <>
     <Warnings />
     <div className="page today">
       <header className="dayhead">
         {known ? <Tile day={TODAY} size="big" /> : <span className="tile big" aria-hidden />}
         <div><h1 tabIndex={-1}>{known ? `${weekday(TODAY, true)}, ${longDate(TODAY).split(', ')[1]}` : 'Today'}</h1>
-          {known && <p role="status">{t.queue.length === 0 ? 'Nothing is due.' : <>{waiting > 0 && `${waiting} ${waiting === 1 ? 'person is' : 'people are'} waiting. `}{late > 0 && `${late} ${late === 1 ? 'promise is' : 'promises are'} late.`}</>}</p>}</div>
+          {known && <p role="status">{t.queue.length === 0 && !unpaid.length ? 'Nothing is due.' : <>{waiting > 0 && `${waiting} ${waiting === 1 ? 'person is' : 'people are'} waiting. `}{late > 0 && `${late} ${late === 1 ? 'promise is' : 'promises are'} late.`}{unpaid.length > 0 && ` ${unpaid.length} ${unpaid.length === 1 ? 'payment is' : 'payments are'} late.`}</>}</p>}</div>
         {known && start && <a className="btn main" href={href('record', start.id)}>Start with {start.event && !start.event.contactId ? 'the first one' : start.who.split(' ')[0]}<ArrowRight aria-hidden className="i" /></a>}
         <AgentOpen />
       </header>
@@ -31,10 +34,11 @@ export function Today() {
       })}</ol>
       <Ready what="today’s plan"><div className="split">
         <div className="plan">
-          {!t.queue.length && <Nothing />}
+          {!t.queue.length && !unpaid.length && <Nothing />}
           <Group id="answer" title="Waiting for your answer" rows={get('answer')} when={(r) => [r.owed.big, r.owed.small]} />
           <BestNew leads={leads ?? []} />
           <Group id="late" title="Late" rows={get('overdue')} when={(r) => [r.owed.big, r.owed.small]} bad />
+          {unpaid.length > 0 && <section><h2>Money that is late <span className="n">{unpaid.length}</span></h2><ol>{(allMoney ? unpaid : unpaid.slice(0, SHOWN)).map(({ event: e, money: m }) => { const n = m.late_since ? daysBetween(m.late_since, TODAY) : 0; return <li key={e.id}><a className="line" href={href('record', e.id)}><span className="when late">{n} {n === 1 ? 'day' : 'days'}<small>late</small></span><Tile day={e.day} note="No exact date" /><span className="what"><strong>{nameOf(state, e)}</strong><span>{e.title}, {e.place}</span></span><span className="reason">{cash(m.late, m.currency)} late, {cash(m.owed, m.currency)} still owed</span><span className="verb"><ReceiptText aria-hidden className="i" />Open</span></a></li>; })}</ol>{unpaid.length > SHOWN && <button className="btn quiet" aria-expanded={allMoney} onClick={() => setAllMoney(!allMoney)}>{allMoney ? 'Show fewer' : `Show all ${unpaid.length}`}</button>}</section>}
           <Group id="timed" title="At a set time today" rows={[...passed, ...ahead]} when={(r) => [r.owed.big, r.due <= NOW ? 'passed' : '']} nowAfter={passed.length} />
           <Group id="loose" title="Any time today" rows={loose} when={() => ['Today', '']} />
         </div>

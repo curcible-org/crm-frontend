@@ -25,3 +25,11 @@ dialog.finding { width: min(620px, calc(100vw - 24px)); max-width: none; margin:
 @media (max-width: 560px) { .compare { grid-template-columns: minmax(0, 1fr); } dialog.finding { margin: 12px auto auto; } dialog.finding .inner { max-height: calc(100dvh - 24px); } }
 .person .who > div:first-child { flex: 1; min-width: 0; } .person .who > .whoacts { flex: 0 0 auto; } .customers .tools { margin-bottom: 18px; }
 @container stage (max-width: 720px) { .person .who > div:first-child { flex-basis: 100%; } .person .who > .whoacts { flex-basis: 100%; } }
+
+/* ---- payments ---- */
+.money { display: grid; gap: 8px; } .money h3 { font-size: 15px; margin-top: 4px; } .money dd small, .facts dd > small { display: block; font-size: 14px; color: var(--slate); } .latemoney { color: var(--sindoor); font-weight: 600; } .latemoney .i { width: 16px; height: 16px; margin-right: 6px; vertical-align: -3px; }
+.parts li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 15px; overflow-wrap: anywhere; } .parts li > span:last-child { text-align: right; font-variant-numeric: tabular-nums; } .parts small { display: block; font-size: 14px; color: var(--slate); } .parts button { display: block; margin-left: auto; min-height: 26px; font-size: 14px; }
+.part1 { display: grid; grid-template-columns: minmax(0, 1fr) 100px 150px var(--tap); gap: 6px; } .part1 > * { min-width: 0; width: 100%; } .depositnow { display: grid; gap: 14px; }
+.book .dep small { display: block; font-size: 14px; color: var(--slate); } .book .dep .link { display: block; min-height: 26px; } .plain.paytable td:nth-child(2) { width: auto; } .paytable { margin-top: 10px; }
+@media (max-width: 560px) { .part1 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--tap); } .part1 > input:first-child { grid-column: 1 / -1; } .book .dep .link { margin-left: auto; } }
+@media (max-width: 560px) { .book .dep::before { content: 'Still owed: '; color: var(--slate); } }

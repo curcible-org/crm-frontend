@@ -1,0 +1,37 @@
+// Payments that people record by hand. The server works out every sum: the pages only show `money` and never add it up again.
+import { formatCents } from './money.ts';
+import { TODAY } from './model.ts';
+import { openTasks } from './rules.ts';
+import type { Studio } from './studio.ts';
+
+export const HOW = ['Cash', 'E-transfer', 'Cheque', 'Card', 'Bank transfer', 'Other'];
+export interface Payment { id: string; kind: 'payment' | 'refund'; on: string; cents: number; currency: 'CAD' | 'USD'; how: string; note: string; by: string; at: string; crossed?: { by: string; at: string; reason: string } | null }
+export interface Part { id: string; what: string; cents: number; due: string }
+/** In cents. `agreed` is null when it is not a booking any more. */
+export interface Owing { agreed: number | null; paid: number; owed: number; late: number; late_since: string | null; over: number; currency: 'CAD' | 'USD' }
+export interface MoneyExtra { payments?: Record<string, Payment[]>; plans?: Record<string, Part[]>; money?: Record<string, Owing> }
+export interface TypedPart { what: string; amount: string; due: string }
+
+export const cash = (cents: number, currency: string) => `${currency} ${formatCents(cents)}`;
+/** Newest first. One that was crossed out stays in its place. */
+export const paymentsOf = (s: Studio, id: string) => [...(s.payments?.[id] ?? [])].sort((a, b) => b.on.localeCompare(a.on) || b.at.localeCompare(a.at));
+export const planOf = (s: Studio, id: string) => [...(s.plans?.[id] ?? [])].sort((a, b) => a.due.localeCompare(b.due));
+/** What was paid fills the parts in the order of their dates. `missing` is what each part still waits for. */
+export function filled(parts: Part[], paid: number): (Part & { missing: number })[] {
+  let left = paid; return parts.map((p) => { const use = Math.min(Math.max(left, 0), p.cents); left -= use; return { ...p, missing: p.cents - use }; });
+}
+/** Late money for Today, the longest wait first. A reminder for a later day means that somebody has already asked. */
+export const lateMoney = (s: Studio) => s.events.flatMap((e) => { const m = s.money?.[e.id]; return m && m.late > 0 && !openTasks(s, e.id).some((t) => t.due.slice(0, 10) > TODAY) ? [{ event: e, money: m }] : []; }).sort((a, b) => (a.money.late_since ?? '').localeCompare(b.money.late_since ?? ''));
+/** Paid and owed of some events, for each currency. */
+export function sums(s: Studio, ids: string[]): { currency: string; paid: number; owed: number; late: number }[] {
+  const out = new Map<string, { currency: string; paid: number; owed: number; late: number }>();
+  for (const id of ids) { const m = s.money?.[id]; if (!m) continue; const x = out.get(m.currency) ?? { currency: m.currency, paid: 0, owed: 0, late: 0 }; out.set(m.currency, { ...x, paid: x.paid + m.paid, owed: x.owed + m.owed, late: x.late + m.late }); }
+  return [...out.values()].sort((a, b) => a.currency.localeCompare(b.currency));
+}
+export type Period = 'month' | 'year' | 'all';
+/** What came in during this time, less refunds, by the day it was paid. Owed and late are as of now. */
+export function received(s: Studio, ids: string[], period: Period) {
+  const from = period === 'all' ? '' : TODAY.slice(0, period === 'month' ? 7 : 4), now = new Map(sums(s, ids).map((x) => [x.currency, { currency: x.currency, received: 0, owed: x.owed, late: x.late }]));
+  for (const id of ids) for (const p of s.payments?.[id] ?? []) if (!p.crossed && p.on.startsWith(from)) { const x = now.get(p.currency) ?? { currency: p.currency, received: 0, owed: 0, late: 0 }; now.set(p.currency, { ...x, received: x.received + (p.kind === 'refund' ? -p.cents : p.cents) }); }
+  return [...now.values()].sort((a, b) => a.currency.localeCompare(b.currency));
+}
