@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeState, REFERRAL_EXAMPLE } from './sample.ts';
-import { actionsFor, apply, buildToday, consequences, draftFor, openTasks, publicTextProblems } from '../src/core/rules.ts';
+import { actionsFor, apply, askOf, buildToday, consequences, draftFor, openTasks, publicTextProblems } from '../src/core/rules.ts';
 import { NOW } from '../src/core/model.ts';
 import type { State } from '../src/core/model.ts';
 import type { Command } from '../src/core/rules.ts';
@@ -127,4 +127,7 @@ test('reset is deterministic and the stated consequences match what happens', ()
   const s = go(makeState(), { type: 'claim', key: 'c', eventId: 'e1' });
   assert.deepEqual(consequences(s, log('e1', 'text')), ['Finishes the first reply', 'Reminds you Tue, Dec 15', 'Adds one line to the history', 'Sends nothing']);
   assert.deepEqual(consequences(s, log('e1', 'text', { confirmed: false })), []);
+});
+test('a place that is on the record is asked about by its name', () => {
+  const m = { label: 'Venue or place', ask: 'Do you have a place in mind?' }; assert.equal(askOf({ place: 'Niagara-on-the-Lake' }, m), 'Is it still Niagara-on-the-Lake?'); assert.equal(askOf({ place: 'Toronto, ON, Canada' }, m), 'Is it still Toronto?'); assert.equal(askOf({ place: '' }, m), m.ask); assert.equal(askOf({ place: 'Toronto' }, { label: 'Budget', ask: 'B?' }), 'B?');
 });

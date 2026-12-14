@@ -94,9 +94,11 @@ export function actionsFor(s: State, r: Row): Action[] {
 }
 
 // ---- drafts ----
+/** The question for something that is still unknown. A place on the record is asked about by its name, not as if nothing was said. */
+export const askOf = (e: Pick<EventRec, 'place'>, m: { label: string; ask: string }) => { const at = e.place.split(',')[0].trim(); return m.label === ASK.place.label && at ? `Is it still ${at}?` : m.ask; };
 export function draftFor(s: State, e: EventRec): string {
   if (e.channel === 'public') return `Hello, ${STUDIO} here. We photograph celebrations like this one. Could you send us a private message with the date and the hall? We will reply there with a price.`;
-  const hi = hello(s, e), asks = e.missing.map((m) => m.ask).join(' '), what = e.title.toLowerCase();
+  const hi = hello(s, e), asks = e.missing.map((m) => askOf(e, m)).join(' '), what = e.title.toLowerCase();
   if (openTasks(s, e.id).some((t) => t.purpose === 'review-reply')) return `${hi}, this is ${STUDIO}. Thank you for your reply about your ${what}. ${asks}`.trim();
   // They never wrote, so nothing may sound like an answer. The name can be a business, so it is used whole.
   if (openTasks(s, e.id).some((t) => t.purpose === 'introduce')) return `${hello(s, e, 'Hello')}, this is ${STUDIO}. I am writing to introduce us: we are photographers. If you need photographs, may I send you a few examples of our work?`;

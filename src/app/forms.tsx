@@ -2,7 +2,7 @@
 import { cloneElement, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Ban, Copy, Plus, TriangleAlert, X } from 'lucide-react';
 import { NOW, TODAY, addDays, longDate, shortDate, type Channel } from '../core/model.ts';
-import { TOMORROW, consequences, digits, labelOf, type Command, type Row } from '../core/rules.ts';
+import { TOMORROW, askOf, consequences, digits, labelOf, type Command, type Row } from '../core/rules.ts';
 import { daysOf, roomOn } from '../core/capacity.ts';
 import { EXAMPLE, formatCents, readAmount } from '../core/money.ts';
 import { blankLine, quoteText, quotesOf, signed, total, type Typed } from '../core/stage2.ts';
@@ -55,7 +55,7 @@ const first = (row: Row) => (row.event?.contactId ? row.who.split(' ')[0] : 'the
 /** The questions still open for this customer, each with a place for the answer. */
 export function Answers({ row, legend, answers: [v, set] }: { row: Row; legend: string; answers: ReturnType<typeof useAnswers> }) {
   const open = row.event!.missing;
-  return open.length ? <fieldset className="answers"><legend>{legend}</legend>{open.map((m) => <Field key={m.label} label={m.label} hint={m.ask}>{(a) => <input {...a} type={m.label === 'Exact date' ? 'date' : 'text'} min={m.label === 'Exact date' ? TODAY : undefined} value={v[m.label] ?? ''} autoComplete="off" onChange={(x) => set({ ...v, [m.label]: x.target.value })} />}</Field>)}</fieldset> : null;
+  return open.length ? <fieldset className="answers"><legend>{legend}</legend>{open.map((m) => <Field key={m.label} label={m.label} hint={askOf(row.event!, m)}>{(a) => <input {...a} type={m.label === 'Exact date' ? 'date' : 'text'} min={m.label === 'Exact date' ? TODAY : undefined} value={v[m.label] ?? ''} autoComplete="off" onChange={(x) => set({ ...v, [m.label]: x.target.value })} />}</Field>)}</fieldset> : null;
 }
 /** The further days of one event, for example the evening before a wedding. */
 function OtherDays({ days, set, error }: { days: string[]; set: (d: string[]) => void; error?: string }) {
@@ -269,14 +269,16 @@ export function Restriction({ row }: { row: Row }) {
 }
 
 const TITLE: Record<FormId, string> = { reply: 'Record their reply', close: 'Close this follow-up', note: 'Write a note', contact: 'Contact details', message: 'Add a message you received', take: 'Take this lead', deferLead: 'Put this lead off', dismissLead: 'Dismiss this lead', customer: 'Customer', merge: 'Join two records', add: 'New enquiry', book: 'Confirm a booking', quote: 'Record a quote you sent', remind: 'Set a reminder', lose: 'Close this enquiry', restrict: 'Mark do not contact', pay: 'Record a payment', refund: 'Record a refund', crossOut: 'Cross out', plan: 'What is due when', steps: 'Steps after this shoot', change: 'Change this booking', cancel: 'Cancel this booking', details: 'Change the details' };
+/** Where typing starts: the first field that is still empty, or else the first one. The dialog's title is read out with it. */
+export const firstField = (d: HTMLElement) => { const all = [...d.querySelectorAll<HTMLInputElement>('form :is(input, select, textarea)')].filter((x) => !x.disabled && !x.readOnly && x.offsetParent); return all.find((x) => x.type !== 'checkbox' && x.type !== 'radio' && !x.value) ?? all[0]; };
 export function Forms() {
   const { form, shut, go, state } = useStore(), { leads } = useFound(), ref = useRef<HTMLDialogElement>(null), lead = leads?.find((l) => l.id === form?.leadId);
   // The record as it is now, not as it was when the form was opened.
   const row = form?.row && (rowFor(state, form.row.id) ?? form.row), ev = form?.about && state.events.find((e) => e.id === form.about!.id), gone = form?.about && state.archive.find((a) => a.id === form.about!.id), about = ev ? `${labelOf(state, ev)}, ${ev.title.toLowerCase()}` : gone ? `${gone.name}, ${gone.title.toLowerCase()}` : '';
-  useEffect(() => { const d = ref.current; if (form && d && !d.open) d.showModal(); if (!form && d?.open) d.close(); }, [form]);
+  useEffect(() => { const d = ref.current; if (form && d && !d.open) { d.showModal(); firstField(d)?.focus(); } if (!form && d?.open) d.close(); }, [form]);
   const done = (id?: string) => { const was = form!.id; shut(); if ((was === 'add' || was === 'take') && id) go('record', id); else if (was === 'customer' || was === 'merge') { const to = id ?? form!.contactId; if (to) go('customers', to); focusOn('h1'); } else if (was === 'message' && location.hash.startsWith('#/inbox')) go('inbox', id); else if (was === 'dismissLead' || was === 'deferLead') go('leads'); else if ((was === 'lose' || (was === 'cancel' && !id)) && location.hash.startsWith('#/record')) go('leads'); else focusOn('h1'); };
   return (
-    <dialog ref={ref} className="form" aria-labelledby="formtitle" onClose={shut} onClick={(e) => { if (e.target === ref.current) shut(); }}>
+    <dialog ref={ref} className="form" aria-labelledby="formtitle" onClose={() => { if (!ref.current?.open) shut(); }} onClick={(e) => { if (e.target === ref.current) shut(); }}>
       {form && <div className="inner"><header><h2 id="formtitle">{TITLE[form.id]}</h2><button className="btn icon" aria-label="Close this form" onClick={shut}><X aria-hidden className="i" /></button></header>
         {row && <p className="about">{row.who}, {row.title.toLowerCase()}</p>}{lead && <p className="about">{leadName(lead)}</p>}{form.contactId && <p className="about">{customers(state).get(form.contactId)?.name}</p>}
         {about && <p className="about">{about}</p>}{form.about ? form.id === 'steps' ? <StepsForm id={form.about.id} done={done} /> : form.id === 'plan' ? <PlanForm id={form.about.id} done={done} /> : form.id === 'crossOut' ? <CrossOut id={form.about.id} paymentId={form.about.paymentId!} done={done} /> : <PayForm key={form.id} id={form.about.id} kind={form.id === 'refund' ? 'refund' : 'payment'} done={done} /> : form.id === 'add' ? <Add key={form.contactId ?? ''} done={done} contactId={form.contactId} /> : form.id === 'customer' ? <CustomerForm id={form.contactId} done={done} /> : form.id === 'merge' ? <MergeForm id={form.contactId!} done={done} /> : form.id === 'reply' ? <Reply row={row!} done={done} /> : form.id === 'message' ? <Message row={row} done={done} /> : form.leadId ? lead && (form.id === 'take' ? <Take lead={lead} done={done} /> : <LeadReason key={form.id} lead={lead} done={done} later={form.id === 'deferLead'} />) : form.id === 'note' ? <Note row={row!} done={done} /> : form.id === 'contact' ? <ContactForm row={row!} done={done} /> : form.id === 'book' || form.id === 'change' ? <Book key={form.id} row={row!} done={done} change={form.id === 'change'} /> : form.id === 'cancel' ? <Cancel row={row!} done={done} /> : form.id === 'details' ? <Details row={row!} done={done} /> : form.id === 'quote' ? <Quote row={row!} done={done} /> : form.id === 'remind' ? <Remind row={row!} done={done} /> : form.id === 'lose' ? <Lose row={row!} done={done} /> : form.id === 'restrict' ? <Restrict row={row!} done={done} />  : <Close row={row!} done={done} />}</div>}
