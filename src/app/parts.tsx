@@ -101,7 +101,14 @@ export function Menu({ label, children, className = '' }: { label: ReactNode; ch
     document.addEventListener('pointerdown', shut); document.addEventListener('keydown', shut);
     return () => { document.removeEventListener('pointerdown', shut); document.removeEventListener('keydown', shut); };
   }, []);
-  return <details ref={box} className={`menu ${className}`}><summary>{label}</summary><div className="menulist" onClick={(e) => { const at = (e.target as HTMLElement).closest('button, a'); if (!at || !box.current) return; box.current.open = false; if (at.tagName === 'BUTTON') box.current.querySelector('summary')?.focus(); }}>{children}</div></details>;
+  // The list hangs from one side of its button. Near the edge of the page it moves, so that all of it can be read.
+  const place = () => {
+    const list = box.current?.querySelector<HTMLElement>('.menulist'); if (!list || !box.current?.open) return;
+    list.style.left = list.style.right = '';
+    const at = list.getBoundingClientRect(), page = (list.closest('.stage') ?? document.documentElement).getBoundingClientRect(), short = page.left + 12 - at.left, over = at.right - (page.right - 12), hangs = list.offsetParent!.getBoundingClientRect();
+    if (short > 0 || over > 0) { list.style.right = 'auto'; list.style.left = `${at.left - hangs.left + (short > 0 ? short : -over)}px`; }
+  };
+  return <details ref={box} className={`menu ${className}`} onToggle={place}><summary>{label}</summary><div className="menulist" onClick={(e) => { const at = (e.target as HTMLElement).closest('button, a'); if (!at || !box.current) return; box.current.open = false; if (at.tagName === 'BUTTON') box.current.querySelector('summary')?.focus(); }}>{children}</div></details>;
 }
 /** Today with nothing on it. A studio that has nothing at all is told what to do first. */
 export function Nothing() {
