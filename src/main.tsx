@@ -13,11 +13,11 @@ import { Closing, GATES, Gate, Invite } from './pages/Gate.tsx';
 import './app/app.css';
 import './app/stage2.css';
 
-// Three groups: people to answer, days to fill, and looking further.
+// Three groups: people to answer and to find, days to fill, and looking back.
 const NAV: [string, string, LucideIcon][][] = [
-  [['today', 'Today', Sun], ['inbox', 'Inbox', InboxIcon], ['followups', 'Follow-ups', Bell], ['leads', 'Leads', Users], ['customers', 'Customers', ContactRound]],
+  [['today', 'Today', Sun], ['inbox', 'Inbox', InboxIcon], ['followups', 'Follow-ups', Bell], ['finder', 'Lead Finder', Telescope], ['leads', 'Leads', Users], ['customers', 'Customers', ContactRound]],
   [['pipeline', 'Pipeline', SquareKanban], ['calendar', 'Calendar', CalendarDays], ['bookings', 'Bookings', Camera]],
-  [['finder', 'Lead Finder', Telescope], ['reports', 'Reports', ChartNoAxesColumn], ['settings', 'Settings', SettingsIcon]],
+  [['reports', 'Reports', ChartNoAxesColumn], ['settings', 'Settings', SettingsIcon]],
 ];
 // Each page is loaded when it is first opened. The others follow when the browser has nothing else to do.
 const FILES = {
@@ -28,12 +28,15 @@ const FILES = {
 const PAGES: Record<string, ComponentType> = Object.fromEntries(Object.entries(FILES).map(([id, load]) => [id, lazy(() => load().then((page) => ({ default: page })))]));
 /** The page’s own heading and grey lines stay in place while it loads. */
 const Opening = ({ title }: { title: string }) => <div className="page"><Head title={title} /><div className="reading" role="status"><span className="sr">Opening {title}</span><i /><i /><i /><i /></div></div>;
+/** The four that fit at the bottom of a phone. */
+const SHORT = ['today', 'leads', 'inbox', 'calendar'].map((id) => NAV.flat().find((x) => x[0] === id)!);
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
 const TITLES: Record<string, string> = { record: 'Customer record', import: 'Import customers', ...Object.fromEntries(NAV.flat().map(([id, label]) => [id, label])) };
 
 function App() {
   const { route, href, state, open, load, kept } = useStore(), [menu, setMenu] = useState(false), [finding, setFinding] = useState(false), main = useRef<HTMLElement>(null), Page = PAGES[route.page], me = useMe();
   // A record belongs to the page it was opened from, in the menu and in its way back.
-  if (route.page !== 'record') { kept.set('from', route.page); kept.set('fromId', route.page === 'customers' ? route.id : undefined); }
+  if (route.page !== 'record') { kept.set('from', ['settings', 'import'].includes(route.page) ? 'today' : route.page); kept.set('fromId', route.page === 'customers' ? route.id : undefined); }
   const here = route.page === 'record' ? (kept.get('from') as string) ?? 'today' : route.page === 'import' ? 'settings' : route.page;
   const counts: Record<string, number> = load === 'ready' ? { today: todayCount(state), inbox: inbox(state).filter((t) => t.needs).length + state.strays.length } : {};
   const find = () => { setMenu(false); setFinding(true); };
@@ -47,12 +50,12 @@ function App() {
     <div className="app">
       <aside className={`side ${menu ? 'on' : ''}`} id="menu">
         <a className="home" href={href('today')} onClick={() => setMenu(false)}><Seal name={me.workspace.name} /><span>{me.workspace.name}</span></a>
-        <div className="sidetop"><button className="btn add" onClick={() => { setMenu(false); open('add'); }}><Plus aria-hidden className="i" /><span>New enquiry</span></button><button className="finder1" onClick={find}><Search aria-hidden className="i" /><span>Find someone</span><kbd aria-hidden>Ctrl K</kbd></button></div>
+        <div className="sidetop"><button className="btn add" onClick={() => { setMenu(false); open('add'); }}><Plus aria-hidden className="i" /><span>New enquiry</span></button><button className="finder1" onClick={find}><Search aria-hidden className="i" /><span>Find someone</span><kbd aria-hidden>{MAC ? '⌘' : 'Ctrl'} K</kbd></button></div>
         <nav aria-label="Main">{NAV.map((g, i) => <div key={i}>{g.map(link)}</div>)}</nav>
         <Account />
       </aside>
       <main ref={main} key={`${route.page}/${route.page === 'inbox' ? '' : route.id ?? ''}`}>{Page ? <Suspense fallback={<Opening title={TITLES[route.page]} />}><Page /></Suspense> : <div className="page"><h1 tabIndex={-1}>There is no page here</h1><a className="btn" href={href('today')}>Go to Today</a></div>}</main>
-      <nav className="bottom" aria-label="Main, short">{[NAV[0][0], NAV[0][3], NAV[0][1], NAV[1][1]].map(link)}<button aria-expanded={menu} aria-controls="menu" onClick={() => setMenu(!menu)}>{menu ? <X aria-hidden className="i" /> : <MenuIcon aria-hidden className="i" />}<span>{menu ? 'Close' : 'More'}</span></button></nav>
+      <nav className="bottom" aria-label="Main, short">{SHORT.map(link)}<button aria-expanded={menu} aria-controls="menu" onClick={() => setMenu(!menu)}>{menu ? <X aria-hidden className="i" /> : <MenuIcon aria-hidden className="i" />}<span>{menu ? 'Close' : 'More'}</span></button></nav>
     </div>
     <Toast />{finding && <Find shut={() => setFinding(false)} />}
   </div>;

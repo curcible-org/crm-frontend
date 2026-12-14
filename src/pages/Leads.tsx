@@ -1,6 +1,6 @@
 // Leads: enquiries and found leads in one table. Find, narrow, sort, and give work to someone, at 20 or at 500.
 import { useEffect, useRef } from 'react';
-import { ArrowDown, ArrowUp, Copy, Download, Plus, Search, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, Download, Plus, Search, Telescope, X } from 'lucide-react';
 import { TODAY, dayNum, month } from '../core/model.ts';
 import { narrow, originOf } from '../core/crm.ts';
 import { TEAM, VIEWS, leadsFor, pick, type Lead, type Sort, type View } from '../core/studio.ts';
@@ -11,6 +11,8 @@ import { Opportunities, Order, useOrder } from '../app/Opportunities.tsx';
 import { eventOf, first, kept, nameOf, needOf, sourceOf, stageOf, stepOf, toCheck, town } from '../app/reallead.ts';
 import { useMe } from '../app/session.ts';
 import { useKept, useStore } from '../app/store.tsx';
+
+const NOUN: { [view: string]: [string, string] } = { found: ['opportunity', 'opportunities'], enquiries: ['enquiry', 'enquiries'], unassigned: ['unassigned lead', 'unassigned leads'], partners: ['partner', 'partners'], archived: ['archived lead', 'archived leads'] };
 
 const PER_PAGE = 50, short = (d: string) => `${month(d)} ${dayNum(d)}${d.slice(0, 4) === TODAY.slice(0, 4) ? '' : `, ${d.slice(0, 4)}`}`;
 const SORTS: [Sort, string][] = [['next', 'What needs doing first'], ['day', 'Event date'], ['due', 'Reminder date'], ['received', 'Oldest enquiry'], ['name', 'Name']];
@@ -35,7 +37,7 @@ export function Leads() {
   const select = (label: string, value: string, set: (v: string) => void, list2: string[], any: string) => <label className={value ? 'on' : ''}><select aria-label={label} value={value} onChange={(e) => set(e.target.value)}><option value="">{any}</option>{list2.map((x) => <option key={x}>{x}</option>)}</select></label>;
   const name = VIEWS.find((v) => v[0] === view)![1], closed = q.trim() && view !== 'archived' ? pick(all, { view: 'archived', q, stage: '', ...s }).length : 0;
   return <div className="page leads" ref={top}>
-    <Head title="Leads" sub={load !== 'ready' ? ' ' : list.length === inView.length ? `${list.length} in ${name}` : `${list.length} of ${inView.length} in ${name}`}>{view === 'found' && me.workspace.role === 'owner' && found.length > 0 && <button className="btn" onClick={() => { save('/leads/export.csv', 'leads.csv').catch((e) => say(said(e), true)); }}><Download aria-hidden className="i" />Download</button>}<button className="btn main phone" onClick={() => open('add')}><Plus aria-hidden className="i" />New enquiry</button></Head>
+    <Head title="Leads" sub={load !== 'ready' ? ' ' : `${list.length === inView.length ? list.length : `${list.length} of ${inView.length}`} ${NOUN[view]?.[inView.length === 1 ? 0 : 1] ?? (inView.length === 1 ? 'lead' : 'leads')}`}>{view === 'found' && me.workspace.role === 'owner' && found.length > 0 && <button className="btn" onClick={() => { save('/leads/export.csv', 'leads.csv').catch((e) => say(said(e), true)); }}><Download aria-hidden className="i" />Download</button>}{view === 'found' ? <a className="btn main" href={href('finder')}><Telescope aria-hidden className="i" />Find leads</a> : <button className="btn main phone" onClick={() => open('add')}><Plus aria-hidden className="i" />New enquiry</button>}</Head>
     <nav className="tabs" aria-label="Lists">{VIEWS.map(([id, label]) => <button key={id} aria-pressed={view === id} onClick={() => { setView(id); setPage(0); setChosen([]); setF({ owner: '', origin: '', stage: '' }); }}>{label}{load === 'ready' && <span className="n">{all.filter((l) => l.views.includes(id)).length}</span>}</button>)}</nav>
     <div className="tools">
       <div className="find"><Search aria-hidden className="i" /><input type="search" aria-label="Find a person, place or phone number" placeholder="Name, place or phone" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} /></div>
