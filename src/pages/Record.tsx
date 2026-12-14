@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 // One customer’s event: its dates and messages in one column, the next step beside it.
 import { ArrowLeft, ArrowRight, Ban, Bell, CalendarCog, CalendarX2, ChevronDown, Contact, MessageSquarePlus, MessageSquareReply, NotebookPen, PencilLine, ReceiptText, Undo2, XCircle } from 'lucide-react';
 import { TODAY, dayNum, month, shortDate } from '../core/model.ts';
-import { placed, type Row } from '../core/rules.ts';
+import { placed, startWith, type Row } from '../core/rules.ts';
 import { daysOf } from '../core/capacity.ts';
 import { buildToday, clock, daysLeft, historyFor, milestones, rowFor, speaker, stamp, type Archived } from '../core/studio.ts';
 import { AgentOpen, Also, Empty, Flag, Menu, Owner, Ready, SameDay, Tile } from '../app/parts.tsx';
@@ -25,10 +25,10 @@ export function Record() {
   const e = row.event!, i = queue.findIndex((r) => r.id === row.id), name = (r: Row) => r.who, lead = e.stage !== 'booked', mine = lead && e.owner, days = daysOf(state, e), from = kept.get('from') as string, person = from === 'customers' ? state.contacts.find((c) => c.id === kept.get('fromId')) : undefined;
   // Whoever was opened from today’s list keeps their place in it, so the next person is one press away after saving.
   if (i >= 0) kept.set('run', { id: row.id, at: i });
-  const run = kept.get('run') as { id: string; at: number } | undefined, finished = i < 0 && run?.id === row.id, next = finished ? queue[Math.min(run.at, queue.length - 1)] : undefined;
+  const run = kept.get('run') as { id: string; at: number } | undefined, finished = i < 0 && run?.id === row.id, next = finished ? startWith(queue, run.at) ?? startWith(queue) : i >= 0 ? startWith(queue, i + 1) : undefined;
   return <div className="page record">
-    {i >= 0 && queue.length > 1 && <nav className="queue" aria-label="Today’s list"><a className="link" href={href('today')}><ArrowLeft aria-hidden className="i" />Today</a><span>{i + 1} of {queue.length}</span>{i > 0 && <a className="btn quiet" href={href('record', queue[i - 1].id)}><ArrowLeft aria-hidden className="i" /><span>Back to {name(queue[i - 1])}</span></a>}{queue[i + 1] && <a className="btn quiet fwd" href={href('record', queue[i + 1].id)}><span>Next, {name(queue[i + 1])}</span><ArrowRight aria-hidden className="i" /></a>}<AgentOpen /></nav>}
-    {finished && <nav className="queue" aria-label="Today’s list"><a className="link" href={href('today')}><ArrowLeft aria-hidden className="i" />Today</a><span>{next ? `${queue.length} left` : 'That was the last one for today'}</span>{next && <a className="btn quiet fwd" href={href('record', next.id)}><span>Next, {name(next)}</span><ArrowRight aria-hidden className="i" /></a>}<AgentOpen /></nav>}
+    {i >= 0 && queue.length > 1 && <nav className="queue" aria-label="Today’s list"><a className="link" href={href('today')}><ArrowLeft aria-hidden className="i" />Today</a><span>{i + 1} of {queue.length}</span>{i > 0 && <a className="btn quiet" href={href('record', queue[i - 1].id)}><ArrowLeft aria-hidden className="i" /><span>Back to {name(queue[i - 1])}</span></a>}{next && <a className="btn quiet fwd" href={href('record', next.id)}><span>Next, {name(next)}</span><ArrowRight aria-hidden className="i" /></a>}<AgentOpen /></nav>}
+    {finished && <nav className="queue" aria-label="Today’s list"><a className="link" href={href('today')}><ArrowLeft aria-hidden className="i" />Today</a><span>{queue.length > 0 ? `${queue.length} left` : 'That was the last one for today'}</span>{next && <a className="btn quiet fwd" href={href('record', next.id)}><span>Next, {name(next)}</span><ArrowRight aria-hidden className="i" /></a>}<AgentOpen /></nav>}
     {i < 0 && !finished && <nav className="queue" aria-label="Back"><a className="link" href={href(PLACES[from] ? from : 'leads', person?.id)}><ArrowLeft aria-hidden className="i" />{person?.name ?? PLACES[from] ?? 'Leads'}</a><AgentOpen /></nav>}
     <header className="who">
       <Tile day={row.day} note={row.date} size="big" />
