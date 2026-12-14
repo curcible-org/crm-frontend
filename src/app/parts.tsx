@@ -22,9 +22,15 @@ const ICONS: Record<Channel, LucideIcon> = { text: MessageSquare, email: Mail, p
 export const ChannelIcon = ({ channel }: { channel: Channel }) => { const I = ICONS[channel]; return <I aria-hidden className="i" />; };
 
 /** Title, one line that says where things stand, and what can be done here. Every page starts with it. */
-/** Opens Agent from a page’s own header. It hides while Agent is open, which has its own close button. */
-export const AgentOpen = () => <button className="agentopen" aria-label="Open Agent" title="Open Agent" onClick={() => dispatchEvent(new Event('agent-open'))}><Bot aria-hidden className="i" /></button>;
-export const Head = ({ title, sub, quiet, children }: { title: string; sub?: ReactNode; /** already on the page in another form, so only a screen reader gets it */ quiet?: boolean; children?: ReactNode }) => <header className="head"><div><h1 tabIndex={-1}>{title}</h1>{sub && <p role="status" className={quiet ? 'sr' : undefined}>{sub}</p>}</div><div className="acts">{children}<AgentOpen /></div></header>;
+/** Opens Agent from the bar. It hides while Agent is open, which has its own close button. */
+export const AgentOpen = () => <button className="agentopen" aria-label="Open Agent" title="Open Agent" onClick={() => dispatchEvent(new Event('agent-open'))}><Bot aria-hidden className="i" /><span>Agent</span></button>;
+export const Head = ({ title, sub, quiet, children }: { title: string; sub?: ReactNode; /** already on the page in another form, so only a screen reader gets it */ quiet?: boolean; children?: ReactNode }) => <header className="head"><div><h1 tabIndex={-1}>{title}</h1>{sub && <p role="status" className={quiet ? 'sr' : undefined}>{sub}</p>}</div>{children && <div className="acts">{children}</div>}</header>;
+/** The figures a page starts with. Each opens the records behind it. Currencies stand apart and are never added together. */
+export interface Stat { label: string; value: ReactNode; note?: ReactNode; to?: string; late?: boolean }
+export const Stats = ({ of }: { of: Stat[] }) => <div className="stats">{of.map((s) => { const inner = <><span>{s.label}</span><strong className={s.late ? 'late' : undefined}>{s.value}</strong>{s.note && <em>{s.note}</em>}</>; return s.to ? <a key={s.label} href={s.to}>{inner}</a> : <div key={s.label}>{inner}</div>; })}</div>;
+/** One amount for each currency, on its own line. */
+export const Sum = ({ of }: { of: [string, string][] }) => <>{of.length ? of.map(([c, n]) => <span key={c} className="sum1"><small>{c}</small>{n}</span>) : '0'}</>;
+export const initials = (name: string) => name.trim().split(/\s+/).map((x) => x[0]).filter((_, i, a) => i === 0 || i === a.length - 1).join('').toUpperCase();
 
 /** The event date as it is written in a paper diary. */
 /** Beyond the next ten months a day and a month could be read as the nearer one, so the year is written out. */

@@ -1,11 +1,11 @@
 import { Suspense, lazy, useEffect, useRef, useState, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Bell, Camera, ContactRound, CalendarDays, ChartNoAxesColumn, Inbox as InboxIcon, Menu as MenuIcon, Plus, Search, Settings as SettingsIcon, SquareKanban, Sun, Telescope, Users, X, type LucideIcon } from 'lucide-react';
+import { Bell, Camera, ContactRound, CalendarDays, ChartNoAxesColumn, Inbox as InboxIcon, LayoutDashboard, Menu as MenuIcon, Plus, Search, Settings as SettingsIcon, SquareKanban, Telescope, Users, X, type LucideIcon } from 'lucide-react';
 import { ChatPanel } from './app/ChatPanel.tsx';
 import { Find } from './app/Find.tsx';
 import { Forms } from './app/forms.tsx';
-import { Failsafe, Head, Seal, Toast, todayCount } from './app/parts.tsx';
-import { Account } from './app/Account.tsx';
+import { AgentOpen, Failsafe, Head, Seal, Toast, todayCount } from './app/parts.tsx';
+import { Account, UserMenu } from './app/Account.tsx';
 import { loadMe, spaceOf, useMe, useSession } from './app/session.ts';
 import { StoreProvider, focusOn, useStore, type Route } from './app/store.tsx';
 import { inbox } from './core/crm.ts';
@@ -13,13 +13,15 @@ import { Closing, GATES, Gate, Invite } from './pages/Gate.tsx';
 import './app/app.css';
 import './app/stage2.css';
 import './app/work.css';
+import './app/frame.css';
 
-// Three groups: people to answer and to find, days to fill, and looking back.
+// Four groups: what to do now, finding and winning work, the days, and the studio itself.
 const NAV: [string, string, LucideIcon][][] = [
-  [['today', 'Today', Sun], ['inbox', 'Inbox', InboxIcon], ['followups', 'Follow-ups', Bell], ['finder', 'Lead Finder', Telescope], ['leads', 'Leads', Users], ['customers', 'Customers', ContactRound]],
-  [['pipeline', 'Pipeline', SquareKanban], ['calendar', 'Calendar', CalendarDays], ['bookings', 'Bookings', Camera]],
+  [['today', 'Today', LayoutDashboard], ['inbox', 'Inbox', InboxIcon], ['followups', 'Follow-ups', Bell]],
+  [['finder', 'Lead Finder', Telescope], ['leads', 'Leads', Users], ['pipeline', 'Pipeline', SquareKanban], ['customers', 'Customers', ContactRound]],
+  [['calendar', 'Calendar', CalendarDays], ['bookings', 'Bookings', Camera]],
   [['reports', 'Reports', ChartNoAxesColumn], ['settings', 'Settings', SettingsIcon]],
-];
+], GROUPS = ['', 'Sales', 'Schedule', 'Studio'];
 // Each page is loaded when it is first opened. The others follow when the browser has nothing else to do.
 const FILES = {
   today: () => import('./pages/Today.tsx').then((m) => m.Today), inbox: () => import('./pages/Inbox.tsx').then((m) => m.Inbox), followups: () => import('./pages/FollowUps.tsx').then((m) => m.FollowUps), leads: () => import('./pages/Leads.tsx').then((m) => m.Leads),
@@ -45,16 +47,22 @@ function App() {
     const f = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!document.querySelector('dialog[open]')) find(); } if (e.key === 'Escape') setMenu(false); };
     document.addEventListener('keydown', f); return () => document.removeEventListener('keydown', f);
   }, []);
-  const link = ([id, label, I]: [string, string, LucideIcon]) => <a key={id} href={href(id)} aria-current={here === id ? 'page' : undefined} onClick={() => { setMenu(false); if (route.page === id && !route.id) focusOn('h1'); }}><I aria-hidden className="i" /><span>{label}</span>{counts[id] > 0 && <b aria-label={`${counts[id]} waiting`}>{counts[id]}</b>}</a>;
+  const link = ([id, label, I]: [string, string, LucideIcon]) => <a key={id} href={href(id)} title={label} aria-current={here === id ? 'page' : undefined} onClick={() => { setMenu(false); if (route.page === id && !route.id) focusOn('h1'); }}><I aria-hidden className="i" /><span>{label}</span>{counts[id] > 0 && <b aria-label={`${counts[id]} waiting`}>{counts[id]}</b>}</a>;
   return <div className="stage">
     <button className="skip" onClick={() => focusOn('h1')}>Skip to the page</button>
     <div className="app">
       <aside className={`side ${menu ? 'on' : ''}`} id="menu">
         <a className="home" href={href('today')} onClick={() => setMenu(false)}><Seal name={me.workspace.name} /><span>{me.workspace.name}</span></a>
-        <div className="sidetop"><button className="btn add" onClick={() => { setMenu(false); open('add'); }}><Plus aria-hidden className="i" /><span>New enquiry</span></button><button className="finder1" onClick={find}><Search aria-hidden className="i" /><span>Find someone</span><kbd aria-hidden>{MAC ? '⌘' : 'Ctrl'} K</kbd></button></div>
-        <nav aria-label="Main">{NAV.map((g, i) => <div key={i}>{g.map(link)}</div>)}</nav>
+        <nav aria-label="Main">{NAV.map((g, i) => <div key={i} role="group" aria-label={GROUPS[i] || undefined}>{GROUPS[i] && <p aria-hidden>{GROUPS[i]}</p>}{g.map(link)}</div>)}</nav>
         <Account />
       </aside>
+      <div className="veil" onClick={() => setMenu(false)} />
+      <div className="topbar">
+        <button className="barbtn menuopen" aria-label="Menu" title="Menu" aria-expanded={menu} aria-controls="menu" onClick={() => setMenu(!menu)}><MenuIcon aria-hidden className="i" /></button>
+        <a className="home" href={href('today')} onClick={() => setMenu(false)}><Seal name={me.workspace.name} /><span>{me.workspace.name}</span></a>
+        <button className="finder1" onClick={find}><Search aria-hidden className="i" /><span>Find someone</span><kbd aria-hidden>{MAC ? '⌘' : 'Ctrl'} K</kbd></button>
+        <button className="btn add" onClick={() => { setMenu(false); open('add'); }}><Plus aria-hidden className="i" /><span>New enquiry</span></button><AgentOpen /><UserMenu />
+      </div>
       <main ref={main} key={`${route.page}/${['inbox', 'settings'].includes(route.page) ? '' : route.id ?? ''}`}>{Page ? <Suspense fallback={<Opening title={TITLES[route.page]} />}><Page /></Suspense> : <div className="page"><h1 tabIndex={-1}>There is no page here</h1><a className="btn" href={href('today')}>Go to Today</a></div>}</main>
       <nav className="bottom" aria-label="Main, short">{SHORT.map(link)}<button aria-expanded={menu} aria-controls="menu" onClick={() => setMenu(!menu)}>{menu ? <X aria-hidden className="i" /> : <MenuIcon aria-hidden className="i" />}<span>{menu ? 'Close' : 'More'}</span></button></nav>
     </div>

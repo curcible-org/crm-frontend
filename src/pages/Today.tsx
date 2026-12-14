@@ -1,12 +1,15 @@
 // Today: the week across the top, the plan for this day in working order, and the dates that need care beside it.
 import { ArrowRight, ReceiptText } from 'lucide-react';
-import { NOW, TODAY, addDays, dayNum, daysBetween, longDate, weekday } from '../core/model.ts';
+import { report } from '../core/crm.ts';
+import { formatCents } from '../core/money.ts';
+import { toCheck } from '../app/reallead.ts';
+import { NOW, TODAY, addDays, counted, dayNum, daysBetween, longDate, weekday } from '../core/model.ts';
 import { startWith, type Row } from '../core/rules.ts';
 import { roomOn } from '../core/capacity.ts';
-import { cash, lateMoney, owedText } from '../core/payments.ts';
+import { cash, lateMoney, owedText, sums } from '../core/payments.ts';
 import { nameOf, placed } from '../core/rules.ts';
 import { shortOf, buildToday, clock, dayUse, daysLeft, leadsFor } from '../core/studio.ts';
-import { AgentOpen, Flag, Nothing, Places, Ready, Tile, Verb, Warnings, contests } from '../app/parts.tsx';
+import { Flag, Nothing, Places, Ready, Stats, Sum, Tile, Verb, Warnings, contests } from '../app/parts.tsx';
 import { useFound } from '../app/found.ts';
 import { AfterToday, afterToday } from '../app/after.tsx';
 import { allDue } from '../core/after.ts';
@@ -19,17 +22,22 @@ export function Today() {
   const timed = get('today').filter((r) => r.task!.timed), loose = get('today').filter((r) => !r.task!.timed), passed = timed.filter((r) => r.due <= NOW), ahead = timed.filter((r) => r.due > NOW);
   const use = dayUse(leadsFor(state)), week = [...Array(7).keys()].map((i) => addDays(TODAY, i)), clash = contests(state), starts = (d: (typeof use)[number]) => d.leads.filter((x) => x.turn === 'booked' && x.days[0] === d.day), shoots = use.filter((d) => d.day >= TODAY && starts(d).length).slice(0, 4), due = allDue(state);
   const start = startWith(t.queue), waiting = get('answer').length, late = get('overdue').length, unpaid = lateMoney(state), shot = afterToday(state);
+  const money = known ? report(state, { owner: '', origin: '' }).money : [], owing = known ? sums(state, state.events.map((e) => e.id)) : [], fresh = (leads ?? []).filter((l) => toCheck(l) && !l.blocked).length;
   const [allMoney, setAllMoney] = useKept('t:money', false);
   return <>
     <Warnings />
     <div className="page today">
-      <header className="dayhead">
-        {known ? <Tile day={TODAY} size="big" /> : <span className="tile big" aria-hidden />}
-        <div><h1 tabIndex={-1}>{known ? `${weekday(TODAY, true)}, ${longDate(TODAY).split(', ')[1]}` : 'Today'}</h1>
-          {known && <p role="status">{t.queue.length === 0 && !unpaid.length && !shot.length ? 'Nothing is due.' : <>{[waiting > 0 && `${waiting} to answer`, late > 0 && `${late} late`, unpaid.length > 0 && `${unpaid.length} late ${unpaid.length === 1 ? 'payment' : 'payments'}`, shot.length > 0 && `${shot.length} after a shoot`].filter(Boolean).join(', ')}</>}</p>}</div>
+      <header className="head"><div><h1 tabIndex={-1}>Today</h1>
+          {known && <p role="status">{weekday(TODAY, true)}, {longDate(TODAY).split(', ')[1]}<span className="sr">. {t.queue.length === 0 && !unpaid.length && !shot.length ? 'Nothing is due.' : <>{[waiting > 0 && `${waiting} to answer`, late > 0 && `${late} late`, unpaid.length > 0 && `${unpaid.length} late ${unpaid.length === 1 ? 'payment' : 'payments'}`, shot.length > 0 && `${shot.length} after a shoot`].filter(Boolean).join(', ')}</>}</span></p>}</div>
         {known && start && <a className="btn main" href={href('record', start.id)}>Start with {start.event && !start.event.contactId ? 'the first one' : start.who.split(' ')[0]}<ArrowRight aria-hidden className="i" /></a>}
-        <AgentOpen />
       </header>
+      {known && (state.events.length > 0 || !!leads?.length) && <Stats of={[
+        { label: 'To answer', value: waiting, note: late ? `${late} late` : undefined, to: href('inbox') },
+        { label: 'Leads to check', value: fresh, to: href('finder') },
+        { label: 'Open quotes', value: <Sum of={money.filter((m) => m.quotes).map((m) => [m.currency, formatCents(m.quoted)])} />, note: counted(money.reduce((a, m) => a + m.quotes, 0), 'quote', 'quotes'), to: href('pipeline') },
+        { label: 'Booked', value: <Sum of={money.filter((m) => m.bookings).map((m) => [m.currency, formatCents(m.booked)])} />, note: counted(money.reduce((a, m) => a + m.bookings, 0), 'booking', 'bookings'), to: href('bookings') },
+        ...(state.money ? [{ label: 'Still owed', value: <Sum of={owing.filter((m) => m.owed).map((m) => [m.currency, formatCents(m.owed)])} />, note: unpaid.length ? `${unpaid.length} late` : undefined, to: href('reports') }] : []),
+      ]} />}
       <ol className="week" aria-label="This week">{!known ? week.map((d) => <li key={d}><span>&nbsp;</span></li>) : week.map((d) => {
         const n = known ? due.filter((p) => p.day === d).length : 0, on = known ? roomOn(state, d).booked : [];
         return <li key={d} className={d === TODAY ? 'is' : ''}><span>{d === TODAY ? <b>Today</b> : <>{weekday(d)} <b>{dayNum(d)}</b></>}</span>{known && d === TODAY && t.queue.length > 0 && <strong>{t.queue.length} to do</strong>}{n > 0 && d !== TODAY && <a href={href('followups')}>{n} due</a>}{on.map((e) => <a key={e.id} className="ent booked" href={href('record', e.id)}>{state.contacts.find((c) => c.id === e.contactId)?.name}</a>)}</li>;

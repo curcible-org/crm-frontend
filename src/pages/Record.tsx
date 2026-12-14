@@ -5,7 +5,7 @@ import { TODAY, dayNum, month, shortDate } from '../core/model.ts';
 import { placed, startWith, type Row } from '../core/rules.ts';
 import { daysOf } from '../core/capacity.ts';
 import { buildToday, clock, daysLeft, historyFor, milestones, rowFor, speaker, stamp, topRow, type Archived } from '../core/studio.ts';
-import { AgentOpen, Also, Empty, Flag, Menu, Owner, Ready, SameDay, Tile } from '../app/parts.tsx';
+import { Also, Empty, Flag, Menu, Owner, Ready, SameDay, Tile } from '../app/parts.tsx';
 import { Latest, NextStep } from '../app/NextStep.tsx';
 import { useFound } from '../app/found.ts';
 import { Perhaps } from '../app/people.tsx';
@@ -28,9 +28,9 @@ export function Record() {
   if (i >= 0) kept.set('run', { id: row.id, at: i });
   const run = kept.get('run') as { id: string; at: number } | undefined, finished = i < 0 && run?.id === row.id, next = finished ? startWith(queue, run.at) ?? startWith(queue) : i >= 0 ? startWith(queue, i + 1) : undefined, back = PLACES[from] ? from : i >= 0 ? 'today' : 'leads', top = back === 'today' ? topRow(i, queue.length, finished) : 'back'; // the way back leads to where they came from
   return <div className="page record">
-    {top === 'list' && <nav className="queue" aria-label="Today’s list"><a className="link" href={href('today')}><ArrowLeft aria-hidden className="i" />Today</a><span>{i + 1} of {queue.length}</span>{i > 0 && <a className="btn quiet" href={href('record', queue[i - 1].id)}><ArrowLeft aria-hidden className="i" /><span>Back to {name(queue[i - 1])}</span></a>}{next && <a className="btn quiet fwd" href={href('record', next.id)}><span>Next, {name(next)}</span><ArrowRight aria-hidden className="i" /></a>}<AgentOpen /></nav>}
-    {top === 'finished' && <nav className="queue" aria-label="Today’s list"><a className="link" href={href('today')}><ArrowLeft aria-hidden className="i" />Today</a><span>{queue.length > 0 ? `${queue.length} left` : 'That was the last one for today'}</span>{next && <a className="btn quiet fwd" href={href('record', next.id)}><span>Next, {name(next)}</span><ArrowRight aria-hidden className="i" /></a>}<AgentOpen /></nav>}
-    {top === 'back' && <nav className="queue" aria-label="Back"><a className="link" href={href(back, person?.id)}><ArrowLeft aria-hidden className="i" />{person?.name ?? PLACES[back]}</a><AgentOpen /></nav>}
+    {top === 'list' && <nav className="queue" aria-label="Today’s list"><a className="link" href={href('today')}><ArrowLeft aria-hidden className="i" />Today</a><span>{i + 1} of {queue.length}</span>{i > 0 && <a className="btn quiet" href={href('record', queue[i - 1].id)}><ArrowLeft aria-hidden className="i" /><span>Back to {name(queue[i - 1])}</span></a>}{next && <a className="btn quiet fwd" href={href('record', next.id)}><span>Next, {name(next)}</span><ArrowRight aria-hidden className="i" /></a>}</nav>}
+    {top === 'finished' && <nav className="queue" aria-label="Today’s list"><a className="link" href={href('today')}><ArrowLeft aria-hidden className="i" />Today</a><span>{queue.length > 0 ? `${queue.length} left` : 'That was the last one for today'}</span>{next && <a className="btn quiet fwd" href={href('record', next.id)}><span>Next, {name(next)}</span><ArrowRight aria-hidden className="i" /></a>}</nav>}
+    {top === 'back' && <nav className="queue" aria-label="Back"><a className="link" href={href(back, person?.id)}><ArrowLeft aria-hidden className="i" />{person?.name ?? PLACES[back]}</a></nav>}
     <header className="who">
       <Tile day={row.day} note={row.date} size="big" />
       <div><h1 tabIndex={-1}>{e.contactId ? <a href={href('customers', e.contactId)}>{name(row)}</a> : name(row)}</h1><p>{placed(row.title, row.place, ' in ')}{row.day && `, ${daysLeft(row.day)}`}</p>{e.headline && <p className="headline">{e.contactId ? `Their post: ${e.headline}` : 'Name not known yet'}</p>}{days.length > 1 && <p>{days.length} days: {days.map(shortDate).join(' and ')}</p>}<Flag row={row} /></div>
@@ -63,7 +63,7 @@ export function Record() {
 /** A closed enquiry keeps its words and can be opened again, because people change their minds and people make mistakes. */
 function Closed({ a }: { a: Archived }) {
   const owner = useMe().workspace.role === 'owner', { state, href, run, newKey, go, open } = useStore(), reopen = async () => { if ((await run({ type: 'reopen', key: newKey(), archivedId: a.id })).ok) { go('record', a.id); focusOn('h1'); } }, talk = state.threads[a.id] ?? [];
-  return <div className="page record"><nav className="queue" aria-label="Back"><a className="link" href={href('leads')}><ArrowLeft aria-hidden className="i" />Leads</a><AgentOpen /></nav>
+  return <div className="page record"><nav className="queue" aria-label="Back"><a className="link" href={href('leads')}><ArrowLeft aria-hidden className="i" />Leads</a></nav>
     <header className="who"><Tile day={a.event?.day ?? null} note={a.date} size="big" /><div><h1 tabIndex={-1}>{a.name}</h1><p>{a.title} in {a.place}</p></div></header>
     <Ready what="this record"><div className="closedone"><section className="next"><h2 tabIndex={-1}>This enquiry is closed</h2><dl><div><dt>Why</dt><dd>{a.reason}</dd></div><div><dt>Closed on</dt><dd>{shortDate(a.on)}</dd></div>{a.booking && <div><dt>It was booked for</dt><dd>{a.booking.amount}{!state.money?.[a.id] && `, deposit ${a.booking.deposit}`}</dd></div>}</dl>
       {a.event && <><p>Opening it again puts {(a.name === 'Name not known' ? 'They' : a.name.split(' ')[0])} on your list for today. {a.booking ? 'The day is not booked again.' : 'Nothing is sent.'}</p><p className="acts"><button className="btn main" onClick={reopen}>Open it again</button>{owner && !a.event.contactId && <button className="btn" onClick={() => open('eraseRecord', undefined, undefined, undefined, { id: a.id })}>Delete this record</button>}</p></>}</section>
