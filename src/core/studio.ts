@@ -43,13 +43,15 @@ const WILL: [RegExp, string][] = [[/^Finishes/, 'This task is done'], [/^Cancels
 /** What saving will change, as one sentence. */
 export const willSay = (will: string[]) => { const out = [...new Set(will.map((w) => WILL.find(([re]) => re.test(w))?.[1] ?? w.replace('Reminds you', 'We remind you')).filter(Boolean))]; return out.length ? `${out.join('. ')}.` : ''; };
 
-export interface Msg { at: string; from: 'customer' | 'studio'; channel: Channel; text: string; via?: string }  // via: it came from an address that is not on the record
+export interface Msg { at: string; from: 'customer' | 'studio'; channel: Channel; text: string; via?: string; by?: string }  // via: it came from an address that is not on the record. by: who in the studio, a team member's id
 export interface Booking { amount: string; evidence: string; deposit: 'received' | 'not recorded'; by?: string }  // by is a team member's id
 export interface Member { id: string; name: string; role: 'owner' | 'member'; role_title: string; shoots: boolean; signs_in: boolean }
 /** Who works here. The person looking at the screen always has the id "you". The server sends the list. */
 export let TEAM: Member[] = [];
 export const setTeam = (team: Member[]) => { TEAM = team; };
 /** Records can name somebody who has left since. */
+/** Who in the studio said it. A server that does not tell yet cannot be read as "you" when more than one person signs in. */
+export const speaker = (m: Pick<Msg, 'by'>) => (m.by ? memberName(m.by) : TEAM.filter((x) => x.signs_in).length > 1 ? 'The studio' : 'You');
 export const memberName = (id = 'you') => TEAM.find((m) => m.id === id)?.name ?? (id === 'you' ? 'You' : 'Someone who left');
 export interface Archived { id: string; name: string; title: string; place: string; date: string; reason: string; on: string; origin?: string; event?: EventRec; booking?: Booking }
 /** A message that could not be tied to one customer. It waits for a person, it is never guessed. */
@@ -76,7 +78,7 @@ export function act(prev: Studio, cmd: StudioCommand, sent = ''): StudioResult {
   if (cmd.learned && 'eventId' in cmd) learn(r.state, cmd.eventId, cmd.learned);
   if (cmd.type === 'logContact' && cmd.channel === 'phone') for (const t of r.state.tasks) if (t.eventId === cmd.eventId && t.state === 'open' && t.purpose === 'check-back') t.why = 'Follow up on your call';
   const add = (id: string, m: Msg) => { (r.state.threads[id] ??= []).push(m); };
-  if (cmd.type === 'logContact') add(cmd.eventId, { at: cmd.at, from: 'studio', channel: cmd.channel, text: sent.trim() || (cmd.channel === 'phone' ? 'Phone call' : 'Sent outside the app. The words were not kept') });
+  if (cmd.type === 'logContact') add(cmd.eventId, { at: cmd.at, from: 'studio', by: 'you', channel: cmd.channel, text: sent.trim() || (cmd.channel === 'phone' ? 'Phone call' : 'Sent outside the app. The words were not kept') });
   if (cmd.type === 'recordReply' && cmd.note.trim()) add(cmd.eventId, { at: cmd.at, from: 'customer', channel: prev.events.find((e) => e.id === cmd.eventId)!.channel, text: cmd.note.trim() });
   if (cmd.type === 'addEnquiry' && cmd.words.trim()) add(r.subjectId!, { at: NOW, from: 'customer', channel: cmd.via, text: cmd.words.trim() });
   if (cmd.type === 'verify') { const e = r.state.events.find((x) => x.id === r.subjectId)!; add(e.id, { at: e.receivedAt, from: 'customer', channel: 'public', text: e.words ?? '' }); }
@@ -213,11 +215,12 @@ function due(s: Studio): Due[] {
   return s.tasks.filter((x) => x.state === 'open' && rows.get(x.eventId)?.event).map((x) => ({ id: x.id, day: x.due.slice(0, 10), time: x.timed ? clock(x.due) : '', sort: x.due.slice(0, 10) + (x.timed ? x.due.slice(11, 16) : '99'), row: rows.get(x.eventId)!, why: x.why, late: x.due.slice(0, 10) < TODAY }))
     .sort((a, b) => a.sort.localeCompare(b.sort));
 }
-export interface Mark { day: string; label: string; kind: 'past' | 'due' | 'quote' | 'event' | 'today' }
+export interface Mark { day: string; label: string; kind: 'past' | 'due' | 'quote' | 'event' | 'booked' | 'today' }
 /** The dates that matter on one record, kept apart: the follow-up, the end of the quote and the event itself. */
 export function milestones(s: Studio, e: EventRec): Mark[] {
   const due = openTasks(s, e.id)[0]?.due.slice(0, 10), out: Mark[] = [{ day: e.receivedAt.slice(0, 10), label: 'Enquiry', kind: 'past' }];
-  if (e.quote) out.push({ day: e.quote.issued, label: 'Quote sent', kind: 'past' }, { day: e.quote.expires, label: 'Quote ends', kind: 'quote' });
+  if (e.quote) out.push({ day: e.quote.issued, label: 'Quote sent', kind: 'past' }, ...(e.stage === 'booked' ? [] : [{ day: e.quote.expires, label: 'Quote ends', kind: 'quote' as const }]));
+  const booked = e.stage === 'booked' && s.history.filter((h) => h.subjectId === e.id && h.text.startsWith('Booking confirmed')).map((h) => h.at.slice(0, 10)).sort().at(-1); if (booked) out.push({ day: booked, label: 'Booked', kind: 'booked' });
   if (due && due < TODAY) out.push({ day: due, label: 'Was due', kind: 'due' });
   out.push({ day: TODAY, label: 'Today', kind: 'today' });
   if (due && due > TODAY) out.push({ day: due, label: 'Check again', kind: 'due' });

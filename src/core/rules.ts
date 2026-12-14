@@ -96,8 +96,10 @@ export function actionsFor(s: State, r: Row): Action[] {
 // ---- drafts ----
 /** The question for something that is still unknown. A place on the record is asked about by its name, not as if nothing was said. */
 export const askOf = (e: Pick<EventRec, 'place'>, m: { label: string; ask: string }) => { const at = e.place.split(',')[0].trim(); return m.label === ASK.place.label && at ? `Is it still ${at}?` : m.ask; };
+/** What a public reply still asks for. Nobody is asked again for what they already said. */
+const openOnes = (e: EventRec) => { const x = [!e.day && 'the date', e.missing.some((m) => m.label === ASK.place.label) && 'the place'].filter(Boolean); return x.length ? ` with ${x.join(' and ')}` : ''; };
 export function draftFor(s: State, e: EventRec): string {
-  if (e.channel === 'public') return `Hello, ${STUDIO} here. We photograph celebrations like this one. Could you send us a private message with the date and the hall? We will reply there with a price.`;
+  if (e.channel === 'public') return `Hello, ${STUDIO} here. We photograph celebrations like this one. Could you send us a private message${openOnes(e)}? We will reply there with a price.`;
   const hi = hello(s, e), asks = e.missing.map((m) => askOf(e, m)).join(' '), what = e.title.toLowerCase();
   if (openTasks(s, e.id).some((t) => t.purpose === 'review-reply')) return `${hi}, this is ${STUDIO}. Thank you for your reply about your ${what}. ${asks}`.trim();
   // They never wrote, so nothing may sound like an answer. The name can be a business, so it is used whole.
@@ -105,12 +107,15 @@ export function draftFor(s: State, e: EventRec): string {
   if (e.quote) return `${hi}, this is ${STUDIO}. I am checking in on the quote we sent on ${longDate(e.quote.issued)} for your ${what}. Would you like anything changed? It is valid until ${longDate(e.quote.expires)}. ${asks}`.trim();
   return `${hi}, this is ${STUDIO}. ${e.headline ? 'I saw your post about' : 'Thank you for writing about'} your ${what}${e.day ? ` on ${longDate(e.day)}` : ''}. ${asks && `${asks} `}We will check the calendar and reply with a price.`;
 }
+/** A price as people write it: "$900", "2500 CAD", "2000 dollars", "1.8k", "From 1,800 for a full day". A year, a count of guests or a number of hours is not one. */
+const COUNT = String.raw`(?![\d,]|\s*(?:guests?|people|persons|photos?|pictures|images|hours?|minutes?|weddings?|events?|shoots?|miles|km|square|sq|st\b|rd\b|th\b))`;
+const PRICE = [/(?:[$€£]|\b(?:CAD|USD))\s?\d/i, /\d\s?(?:[$€£]|k\b|(?:CAD|USD|dollars?|bucks|euros?)\b)/i, /\b(?:dollars?|bucks)\b/i, new RegExp(String.raw`(?<![\d,])\d{1,3}(?:,\d{3})+${COUNT}`, 'i'), new RegExp(String.raw`\b(?:from|at|for|is|only|about|around|under|pric\w+|costs?|charges?|rates?|fees?|budget)\W{1,3}(?!(?:19|20)\d\d\b)\d{3,}${COUNT}`, 'i')];
 /** A public reply must not carry private details. Returns the reasons it cannot be copied yet. */
 export function publicTextProblems(s: State, text: string): string[] {
   const out: string[] = [];
   if (/[\w.+-]+@[\w-]+\.\w+/.test(text)) out.push('an email address');
   if (/(?:\d[\s().-]*){7,}/.test(text)) out.push('a phone number');
-  if (/(?:[$€£]|CAD|USD)\s?\d/i.test(text)) out.push('a price');
+  if (PRICE.some((p) => p.test(text))) out.push('a price');
   if (s.contacts.some((c) => text.toLowerCase().includes(c.name.toLowerCase()))) out.push('a customer’s name');
   return out;
 }

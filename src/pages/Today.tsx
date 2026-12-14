@@ -55,7 +55,7 @@ function Group({ id, title, rows, when, bad, nowAfter }: { id: string; title: st
   return <section><h2>{title} <span className="n">{rows.length}</span></h2><ol>
     {nowAfter === 0 && now}
     {shown.flatMap((r, i) => { const [big, small] = when(r); return [<li key={r.id}><a className="line" href={href('record', r.id)}>
-      <span className={`when ${bad || small === 'passed' ? 'late' : ''}`}>{big}{small && <small>{small}</small>}</span>
+      <span className={`when ${bad || small === 'passed' ? 'late' : ''}`}>{big}{small && <> <small>{small}</small></>}</span>
       <Tile day={r.day} note="No exact date" />
       <span className="what"><strong>{r.who}</strong><span>{r.title}, {r.place}</span></span>
       <span className="reason">{r.why}<Flag row={r} /></span><Verb row={r} /></a></li>, ...(nowAfter === i + 1 ? [now] : [])]; })}

@@ -5,22 +5,22 @@ import { Seg } from './parts.tsx';
 import { loadFound, useFound } from './found.ts';
 import { useKept, useStore } from './store.tsx';
 import { SOURCES, ask, begin, clients, decline, edit, full, loadChat, over, restart, service, useLeadChat, words, type FoundLead, type Item, type Run, type Search as Wanted } from './leadchat.ts';
-import { town, web } from './reallead.ts';
+import { saidIt, town, web } from './reallead.ts';
 
 const TIPS: [string, string, LucideIcon][] = [['What needs me today?', 'Who is waiting, and what is late', Star], ['Which leads should I call first?', 'A short call list, with reasons', Phone], ['Draft a message to my top lead', 'Ready to copy and send yourself', PenLine], ['Find new clients for me', 'A new search, only when you press Start', Search]];
 const STEPS: [string, string][] = [['load_profile', 'Read your profile'], ['planner', 'Plan the searches'], ['collect', 'Search each source'], ['enrich', 'Look for email addresses'], ['dedupe', 'Remove repeats'], ['score', 'Score each lead']];
 
-const strength = (n: number) => (n >= 7 ? ['strong', 'Strong match'] : n >= 5 ? ['fair', 'Possible match'] : ['low', 'Weak match']);
+const strength = (n: number) => (n >= 0.7 ? ['strong', 'Strong match'] : n >= 0.5 ? ['fair', 'Possible match'] : ['low', 'Weak match']);
 function LeadCard({ l, busy }: { l: FoundLead; busy: boolean }) {
-  const [more, setMore] = useState(false), [level, meaning] = strength(l.score), phone = l.phone?.replace(/[^\d+]/g, ''), post = web(l.source_ref);
+  const [more, setMore] = useState(false), o = l.opportunity, score = o?.score ?? l.score, of = o ? 100 : 10, [level, meaning] = strength(score / of), phone = l.phone?.replace(/[^\d+]/g, ''), post = web(l.source_ref);
   const [name, ...rest] = l.name.split(' | '), links = ([[web(l.website), 'Website', Globe], [web(l.social_url), 'Profile', User], [post === l.social_url ? null : post, 'Original post', ExternalLink]] as const).filter(([u]) => u);
   return <li className={`lead1 ${more ? 'full' : ''}`}>
-    <span className={`leadscore ${level}`} title={`${meaning}, ${l.score} out of 10`}><b aria-hidden>{l.score}</b><span className="sr">Score {l.score} of 10</span></span>
+    <span className={`leadscore ${level}`} title={`${meaning}, ${score} out of ${of}`}><b aria-hidden>{score}</b><span className="sr">Score {score} of {of}</span></span>
     <div className="leadwho"><h3>{name}</h3><small>{[l.matched_service && service(l.matched_service), town(l.location)].filter(Boolean).join(' in ')}</small></div>
     <button className="leadmore" aria-expanded={more} aria-label={`${more ? 'Less' : 'More'} about ${name}`} onClick={() => setMore(!more)}><ChevronDown aria-hidden className="i" /></button>
-    <div className={`need ${l.intent ?? 'unknown'}`}><strong>{l.intent === 'asked' ? 'Asked for this' : l.intent === 'likely' ? 'May need this' : l.intent === 'cold' ? 'Hasn’t asked' : 'Not checked'}</strong>{l.proof && !l.name.includes(l.proof) && <q>{l.proof}</q>}</div>
+    <div className={`need ${l.intent ?? 'unknown'}`}><strong>{l.intent === 'asked' ? 'Asked for this' : l.intent === 'likely' ? 'May need this' : l.intent === 'cold' ? 'Hasn’t asked' : 'Not checked'}</strong>{l.proof && saidIt(l) && !l.name.includes(l.proof) && <q>{l.proof}</q>}</div>
     {l.reason && <p>{l.reason}</p>}
-    {more && <dl>{rest.length > 0 && <div><dt>Company</dt><dd>{rest.join(', ')}</dd></div>}{l.location && <div><dt>Address</dt><dd>{l.location}</dd></div>}{l.email && <div><dt>Email</dt><dd>{l.email}</dd></div>}<div><dt>Match</dt><dd>{meaning}, {l.score} out of 10</dd></div><div><dt>Found on</dt><dd>{SOURCES[l.source] ?? l.source}</dd></div></dl>}
+    {more && <dl>{rest.length > 0 && <div><dt>Company</dt><dd>{rest.join(', ')}</dd></div>}{l.location && <div><dt>Address</dt><dd>{l.location}</dd></div>}{l.email && <div><dt>Email</dt><dd>{l.email}</dd></div>}<div><dt>Match</dt><dd>{meaning}, {score} out of {of}</dd></div><div><dt>Found on</dt><dd>{SOURCES[l.source] ?? l.source}</dd></div></dl>}
     <div className="ways">{!l.blocked && phone && <a href={`tel:${phone}`}><Phone aria-hidden className="i" />{l.phone}</a>}{!l.blocked && l.email && <a href={`mailto:${encodeURIComponent(l.email)}`} title={l.email}><Mail aria-hidden className="i" />Email</a>}{!l.blocked && <button disabled={busy} onClick={() => ask(`Draft a message to ${name}`)}><PenLine aria-hidden className="i" />Draft</button>}<a href={`#/record/${l.event_id ?? l.id}`}><User aria-hidden className="i" />Open</a>{links.map(([u, t, I]) => <a key={t} className="only" href={u!} title={t} aria-label={`${t} of ${name}`} target="_blank" rel="noopener noreferrer"><I aria-hidden className="i" /></a>)}</div></li>;
 }
 function LeadCards({ leads, busy }: { leads: FoundLead[]; busy: boolean }) {
@@ -64,7 +64,7 @@ export function Progress({ search, run }: { search: Wanted; run: Run }) {
       return <li key={node} className={state}><I aria-hidden className={`i ${going ? 'spin' : ''}`} /><div>{title}<span className="sr">, {state}</span>{note && <small>{note}</small>}</div></li>;
     })}</ul>{run.status === 'failed' ? <p className="err">{run.errors[0] ?? 'The search stopped.'}</p> : run.errors.map((x) => <p key={x} className="hint">{x}</p>)}</section>;
 }
-const Row = ({ x, busy }: { x: Item; busy: boolean }) => x.kind === 'me' ? <p className="me">{x.text}</p> : x.kind === 'bot' ? <div className="bot">{x.bad ? <p className="problem"><CircleAlert aria-hidden className="i" />{x.text}</p> : x.text && <p>{x.text}</p>}{x.draft && <Draft text={x.draft} />}{!!x.open?.length && <Opens ids={x.open} />}<Shown x={x} busy={busy} /></div> : x.kind === 'offer' ? <Offer {...x} /> : x.kind === 'run' ? <Progress {...x} /> : null;
+const Row = ({ x, busy, again }: { x: Item; busy: boolean; again?: () => void }) => x.kind === 'me' ? <p className="me">{x.text}</p> : x.kind === 'bot' ? <div className="bot">{x.bad ? <p className="problem"><CircleAlert aria-hidden className="i" />{x.text}</p> : x.text && <p>{x.text}</p>}{again && <p><button className="btn small" disabled={busy} onClick={again}>Try again</button></p>}{x.draft && <Draft text={x.draft} />}{!!x.open?.length && <Opens ids={x.open} />}<Shown x={x} busy={busy} /></div> : x.kind === 'offer' ? <Offer {...x} /> : x.kind === 'run' ? <Progress {...x} /> : null;
 
 // The panel is never too narrow to read, and always leaves room for the page beside it.
 const MIN = 320, PAGE = 480, WIDTH = 'leadchat.width';
@@ -81,7 +81,7 @@ function Edge({ width, set }: { width: number | null; set: (w: number | null) =>
 
 /** The assistant, beside every page. */
 export function ChatPanel({ shut }: { shut: () => void }) {
-  const { items, thinking, offline: cut } = useLeadChat(), { leads, offline: unread } = useFound(), saved = leads?.length ?? null, offline = cut || unread, [text, type] = useKept('chat:draft', ''), log = useRef<HTMLDivElement>(null), last = items.at(-1);
+  const { items, thinking, offline: cut } = useLeadChat(), { leads, offline: unread } = useFound(), saved = leads?.length ?? null, offline = cut || unread, [text, type] = useKept('chat:draft', ''), log = useRef<HTMLDivElement>(null), last = items.at(-1), before = items.at(-2), asked = before?.kind === 'me' ? before.text : '';
   const [width, setWidth] = useState<number | null>(() => Number(localStorage.getItem(WIDTH)) || null);
   useEffect(() => { if (width) localStorage.setItem(WIDTH, String(width)); else localStorage.removeItem(WIDTH); }, [width]);
   const send = (t: string) => { if (thinking || !t.trim()) return; type(''); void ask(t); };
@@ -93,7 +93,7 @@ export function ChatPanel({ shut }: { shut: () => void }) {
     <div className="chatlog" ref={log} role="log" aria-label="Conversation" tabIndex={0}>
       {!items.length && <div className="hello"><h3>Who should we find today?</h3><p>{saved ? `Ask about your ${saved} saved leads, or describe the clients you want next.` : 'Tell me what you photograph and where, and I’ll look for people who might hire you.'}</p>
         <ul>{TIPS.map(([t, about, I]) => <li key={t}><button disabled={thinking} onClick={() => send(t)}><I aria-hidden className="i" /><span><strong>{t}</strong><small>{about}</small></span></button></li>)}</ul></div>}
-      {items.map((x) => <Row key={x.id} x={x} busy={thinking} />)}
+      {items.map((x) => <Row key={x.id} x={x} busy={thinking} again={x === last && x.kind === 'bot' && x.bad && asked ? () => void ask(asked) : undefined} />)}
       {thinking && <p className="dots" role="status"><i /><i /><i /><span className="sr">Agent is thinking</span></p>}
       {!thinking && last?.kind === 'bot' && <div className="nexts">{TIPS.filter(([t]) => !items.some((x) => x.kind === 'me' && x.text === t)).slice(0, 2).map(([t]) => <button key={t} onClick={() => send(t)}>{t}</button>)}</div>}
     </div>

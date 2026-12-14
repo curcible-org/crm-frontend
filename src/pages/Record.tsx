@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight, Ban, Bell, CalendarCog, CalendarX2, ChevronDown,
 import { TODAY, dayNum, month, shortDate } from '../core/model.ts';
 import type { Row } from '../core/rules.ts';
 import { daysOf } from '../core/capacity.ts';
-import { buildToday, clock, daysLeft, historyFor, milestones, rowFor, stamp, type Archived } from '../core/studio.ts';
+import { buildToday, clock, daysLeft, historyFor, milestones, rowFor, speaker, stamp, type Archived } from '../core/studio.ts';
 import { AgentOpen, Also, Empty, Flag, Menu, Owner, Ready, SameDay, Tile } from '../app/parts.tsx';
 import { Latest, NextStep } from '../app/NextStep.tsx';
 import { useFound } from '../app/found.ts';
@@ -61,14 +61,14 @@ function Closed({ a }: { a: Archived }) {
     <header className="who"><Tile day={a.event?.day ?? null} note={a.date} size="big" /><div><h1 tabIndex={-1}>{a.name}</h1><p>{a.title} in {a.place}</p></div></header>
     <Ready what="this record"><div className="closedone"><section className="next"><h2 tabIndex={-1}>This enquiry is closed</h2><dl><div><dt>Why</dt><dd>{a.reason}</dd></div><div><dt>Closed on</dt><dd>{shortDate(a.on)}</dd></div>{a.booking && <div><dt>It was booked for</dt><dd>{a.booking.amount}, deposit {a.booking.deposit}</dd></div>}</dl>
       {a.event && <><p>Opening it again puts {(a.name === 'Name not known' ? 'They' : a.name.split(' ')[0])} on your list for today. {a.booking ? 'The day is not booked again.' : 'Nothing is sent.'}</p><p className="acts"><button className="btn main" onClick={reopen}>Open it again</button></p></>}</section>
-      {talk.length > 0 && <section><h2>What was said</h2><ol className="hist">{talk.map((m, i) => <li key={i}><time>{stamp(m.at)}</time><span>{m.from === 'customer' ? (a.name === 'Name not known' ? 'They' : a.name.split(' ')[0]) : 'You'}: {m.text}</span></li>)}</ol></section>}</div></Ready></div>;
+      {talk.length > 0 && <section><h2>What was said</h2><ol className="hist">{talk.map((m, i) => <li key={i}><time>{stamp(m.at)}</time><span>{m.from === 'customer' ? (a.name === 'Name not known' ? 'They' : a.name.split(' ')[0]) : speaker(m)}: {m.text}</span></li>)}</ol></section>}</div></Ready></div>;
 }
 /** Messages, today, and the dates still to come, in one column. */
 function Diary({ row }: { row: Row }) {
   const { state } = useStore(), e = row.event!, talk = state.threads[e.id] ?? [], marks = milestones(state, e);
   const spine = [...talk.map((m) => ({ at: m.at, m, k: null })), ...marks.filter((k) => k.kind !== 'today' && !(k.kind === 'past' && talk.some((m) => m.at.slice(0, 10) === k.day))).map((k) => ({ at: `${k.day}T${k.day > TODAY ? '23:59' : '00:00'}`, m: null, k })), { at: `${TODAY}T23:58`, m: null, k: null }].sort((x, y) => x.at.localeCompare(y.at));
   return <section><h2>Day by day</h2><ol className="spine">{spine.map(({ m, k }, n) => m
-    ? <li key={n} className={m.from}><time>{month(m.at)} {dayNum(m.at)}<small>{clock(m.at)}</small></time><div><p className="by">{m.from === 'customer' ? (e.contactId ? row.who : 'They') : 'You'}, by {BY[m.channel].toLowerCase()}{m.via && `, from ${m.via}`}</p><p>{m.text}</p></div></li>
+    ? <li key={n} className={m.from}><time>{month(m.at)} {dayNum(m.at)}<small>{clock(m.at)}</small></time><div><p className="by">{m.from === 'customer' ? (e.contactId ? row.who : 'They') : speaker(m)}, by {BY[m.channel].toLowerCase()}{m.via && `, from ${m.via}`}</p><p>{m.text}</p></div></li>
     : k ? <li key={n} className={`mark ${k.kind}`}><time>{month(k.day)} {dayNum(k.day)}</time><p><strong>{k.label === 'Was due' ? 'Your reminder was due' : k.label}</strong>{k.day > TODAY && ` ${daysLeft(k.day)}`}</p></li>
     : <li key={n} className="now"><span>Today, {month(TODAY)} {dayNum(TODAY)}</span></li>)}</ol>
     {!talk.length && <p className="hint">No messages are kept for this event.</p>}</section>;

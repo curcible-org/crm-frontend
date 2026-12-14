@@ -100,7 +100,7 @@ export function act(prev: Studio, c: CrmCommand, sent = ''): StudioResult {
       e!.quote = { version: (e!.quote?.version ?? 0) + 1, amount: `${c.currency} ${formatCents(price.cents!)}`, issued: TODAY, expires: c.expires };
       e!.stage = 'quoted'; e!.waitingOn = 'Waiting for an answer to the quote'; endTasks(e!.id, 'done');
       s.tasks.push({ id: id('t'), eventId: e!.id, purpose: 'quote-review', state: 'open', due: `${c.next}T23:59`, timed: false, why: 'Ask what they think of the quote' });
-      (s.threads[e!.id] ??= []).push({ at: NOW, from: 'studio', channel: e!.channel, text: `Quote sent: ${e!.quote.amount}, valid until ${shortDate(c.expires)}.` });
+      (s.threads[e!.id] ??= []).push({ at: NOW, from: 'studio', by: 'you', channel: e!.channel, text: `Quote sent: ${e!.quote.amount}, valid until ${shortDate(c.expires)}.` });
       note(e!.id, `Quote version ${e!.quote.version} sent: ${e!.quote.amount}. Reported by staff`);
       return done(`Quote saved. We will remind you ${shortDate(c.next)}. This app sent nothing.`, e!.id);
     }

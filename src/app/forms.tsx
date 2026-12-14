@@ -261,11 +261,13 @@ export function Restriction({ row }: { row: Row }) {
 const TITLE: Record<FormId, string> = { reply: 'Record their reply', close: 'Close this follow-up', note: 'Write a note', contact: 'Contact details', message: 'Add a message you received', take: 'Take this lead', deferLead: 'Put this lead off', dismissLead: 'Dismiss this lead', add: 'New enquiry', book: 'Confirm a booking', quote: 'Record a quote you sent', remind: 'Set a reminder', lose: 'Close this enquiry', restrict: 'Mark do not contact', deposit: 'Record the deposit', change: 'Change this booking', cancel: 'Cancel this booking', details: 'Change the details' };
 /** Where typing starts: the first field that is still empty, or else the first one. The dialog's title is read out with it. */
 export const firstField = (d: HTMLElement) => { const all = [...d.querySelectorAll<HTMLInputElement>('form :is(input, select, textarea)')].filter((x) => !x.disabled && !x.readOnly && x.offsetParent); return all.find((x) => x.type !== 'checkbox' && x.type !== 'radio' && !x.value) ?? all[0]; };
+/** A form always opens at its top. When its first empty field is further down, typing starts at the first field instead. */
+const start = (d: HTMLDialogElement) => { const box = d.getBoundingClientRect(), first = firstField(d), seen = !first || first.getBoundingClientRect().bottom <= box.bottom; (seen ? first : d.querySelector<HTMLElement>('form :is(input, select, textarea):not(:disabled)'))?.focus({ preventScroll: true }); d.scrollTop = 0; };
 export function Forms() {
   const { form, shut, go, state } = useStore(), { leads } = useFound(), ref = useRef<HTMLDialogElement>(null), lead = leads?.find((l) => l.id === form?.leadId);
   // The record as it is now, not as it was when the form was opened.
   const row = form?.row && (rowFor(state, form.row.id) ?? form.row);
-  useEffect(() => { const d = ref.current; if (form && d && !d.open) { d.showModal(); firstField(d)?.focus(); } if (!form && d?.open) d.close(); }, [form]);
+  useEffect(() => { const d = ref.current; if (form && d && !d.open) { d.showModal(); start(d); } if (!form && d?.open) d.close(); }, [form]);
   const done = (id?: string) => { const was = form!.id; shut(); if ((was === 'add' || was === 'take') && id) go('record', id); else if (was === 'message' && location.hash.startsWith('#/inbox')) go('inbox', id); else if (was === 'dismissLead' || was === 'deferLead') go('leads'); else if ((was === 'lose' || (was === 'cancel' && !id)) && location.hash.startsWith('#/record')) go('leads'); else focusOn('h1'); };
   return (
     <dialog ref={ref} className="form" aria-labelledby="formtitle" onClose={() => { if (!ref.current?.open) shut(); }} onClick={(e) => { if (e.target === ref.current) shut(); }}>

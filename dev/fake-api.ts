@@ -167,6 +167,7 @@ function swap(s: Studio, from: string, to: string): Studio {
   const x = structuredClone(s), f = (v: string) => (v === from ? to : v);
   for (const k of Object.keys(x.looksAfter)) x.looksAfter[k] = f(x.looksAfter[k]);
   for (const b of Object.values(x.bookings)) if (b.by || from === 'you') b.by = f(b.by ?? 'you');
+  for (const t of Object.values(x.threads)) for (const m of t) if (m.by) m.by = f(m.by);
   return x;
 }
 if (process.argv[1]?.endsWith('fake-api.ts')) { const { server, api } = makeApi(), many = Number(process.env.LEADS ?? 0);

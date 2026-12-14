@@ -4,8 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { daysOf, roomOn } from '../src/core/capacity.ts';
 import { act, inbox, type CrmCommand } from '../src/core/crm.ts';
-import { leadsFor, promises, rowFor, sameDay, type Studio } from '../src/core/studio.ts';
-import { openTasks } from '../src/core/rules.ts';
+import { ASK } from '../src/core/asks.ts';
+import { TEAM, leadsFor, milestones, promises, rowFor, sameDay, setTeam, speaker, type Studio } from '../src/core/studio.ts';
+import { draftFor, openTasks, publicTextProblems } from '../src/core/rules.ts';
 
 const DAY = '2027-06-12';
 let k = 0;
@@ -149,4 +150,23 @@ test('a reminder on a booking shows in Leads, and one left after the event is po
 test('closing a booking says when a question was never answered', () => {
   const s = yes(yes(makeStudio(), book('e2')), { type: 'recordReply', eventId: 'e2', at: '2026-12-14T09:55', note: 'Is the deposit due now?' });
   assert.match(go(s, { type: 'cancel', eventId: 'e2', reason: 'Other', keep: false }).message, /last message was not answered/);
+});
+
+// ---- acceptance check, round 2 ----
+test('2.8: a price is seen however it is written, and ordinary numbers are not prices', () => {
+  const s = makeStudio(), price = (x: string) => publicTextProblems(s, x).includes('a price');
+  for (const x of ['2500 CAD', '2000 dollars', 'From 1,800 for a full day', '$2,000', 'CAD 900', 'about 1.8k', 'packages at 1500', '900$', 'prices from 950', '1,200-1,500']) assert.ok(price(x), x);
+  for (const x of ['We photograph for 200 guests', 'We have 15 years behind us, since 2010', 'in 2027', 'June 12, 2027', 'for 8 hours', 'from 2 pm', 'over 1,200 photos', 'We shot 300 weddings', 'about 150 people']) assert.ok(!price(x), x);
+});
+test('a public reply does not ask again for what is known', () => {
+  const s = makeStudio(), e = { ...s.events[0], channel: 'public' as const, contactId: null }, place = { label: ASK.place.label, ask: '' };
+  assert.match(draftFor(s, { ...e, day: null, missing: [place] }), /message with the date and the place\?/); assert.match(draftFor(s, { ...e, day: '2027-06-12', missing: [place] }), /message with the place\?/); assert.match(draftFor(s, { ...e, day: '2027-06-12', missing: [] }), /private message\?/);
+});
+test('7.6: a line in a conversation names who in the studio said it', () => {
+  makeStudio(); const was = TEAM; setTeam([{ id: 'you', name: 'You', role: 'owner', role_title: '', shoots: true, signs_in: true }, { id: 'm2', name: 'Asha Raman', role: 'owner', role_title: '', shoots: true, signs_in: true }]);
+  assert.deepEqual([speaker({ by: 'you' }), speaker({ by: 'm2' }), speaker({})], ['You', 'Asha Raman', 'The studio']); setTeam([{ id: 'you', name: 'You', role: 'owner', role_title: '', shoots: true, signs_in: true }]); assert.equal(speaker({}), 'You'); setTeam(was);
+});
+test('a booked customer shows the booking, and no end of a quote', () => {
+  const s = makeStudio(), e = s.events.find((x) => x.stage === 'booked')!, quote = { version: 1, amount: 'CAD 900', issued: '2026-12-01', expires: '2026-12-28' }, marks = milestones(s, { ...e, quote }).map((m) => m.label);
+  assert.ok(marks.includes('Quote sent') && marks.includes('Booked') && !marks.includes('Quote ends'), marks.join());
 });
