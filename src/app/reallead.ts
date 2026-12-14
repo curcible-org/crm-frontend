@@ -10,8 +10,12 @@ export const eventOf = (l: FoundLead) => (l.matched_service ? service(l.matched_
 export const sourceOf = (l: FoundLead) => SOURCES[l.source] ?? l.source;
 export const isPost = (l: FoundLead) => POSTS.includes(sourceOf(l));
 export const stageOf = (l: FoundLead) => ({ new: 'Found', taken: 'Taken', deferred: 'Put off', dismissed: 'Dismissed' })[l.status ?? 'new'] ?? 'Found';
-/** A full address is read as its city and state. */
-export const town = (a: string | null) => a?.split(',').map((x) => x.trim()).filter((x) => x && !/^(USA|United States)$/i.test(x)).slice(-2).join(', ').replace(/\s+\d{5}(-\d{4})?$/, '') ?? '';
+const STATES = /^(AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|AB|BC|MB|NB|NL|NS|NT|NU|ON|PE|QC|SK|YT)$/;
+/** An address is read as its city and state. One without them is shown as it was written. */
+export const town = (a: string | null) => {
+  const parts = (a ?? '').split(',').map((x) => x.trim().replace(/\s+(\d{5}(-\d{4})?|[A-Z]\d[A-Z] ?\d[A-Z]\d)$/, '')).filter(Boolean), i = parts.findLastIndex((x) => STATES.test(x));
+  return i > 0 ? `${parts[i - 1]}, ${parts[i]}` : parts.filter((x) => !/^(USA|United States|Canada)$/i.test(x)).slice(-2).join(', ');
+};
 export const web = (u: string | null) => (u && /^https?:\/\//i.test(u) ? u : null);
 export const needOf = (l: FoundLead) => (l.intent === 'asked' ? 'Asked for a photographer' : l.intent === 'likely' ? 'May need a photographer' : l.intent === 'cold' ? 'Hasn’t asked yet' : 'Not checked yet');
 export const stepOf = (l: FoundLead) => (l.phone ? 'Call' : l.email ? 'Email' : isPost(l) && postOf(l) ? 'Read the post' : web(l.website) ? 'Visit their website' : web(l.social_url) ? 'See their profile' : 'Find a contact');

@@ -1,4 +1,4 @@
-// The data model. Times are studio-local strings ("2026-12-14T09:18"), so the time zone of this computer changes nothing.
+// The data model. Times are studio-local strings ("YYYY-MM-DDTHH:MM"), so the time zone of this computer changes nothing.
 // The server says what time it is in the studio and what the studio is called. Importers always read the latest value.
 export let NOW = '2026-01-01T00:00';
 export let TODAY = '2026-01-01';

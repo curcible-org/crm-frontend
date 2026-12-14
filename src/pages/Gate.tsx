@@ -1,11 +1,15 @@
 // Before the app: sign in, sign up, a forgotten password, a new password, and an invitation to a studio.
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError, get, post, said } from '../app/api.ts';
 import { Field, FormError, useErrorFocus } from '../app/forms.tsx';
 import { enter, loadMe, signOut, signedIn, useSession, type Me } from '../app/session.ts';
 
 export const GATES = ['sign-in', 'sign-up', 'reset', 'new-password', 'invite'];
-const Card = ({ title, children }: { title: string; children: ReactNode }) => <main className="gate"><section><h1 tabIndex={-1} ref={(h) => h?.focus()}>{title}</h1>{children}</section></main>;
+function Card({ title, children }: { title: string; children: ReactNode }) {
+  const h = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { document.title = title; h.current?.focus(); }, [title]);
+  return <main className="gate"><section><h1 tabIndex={-1} ref={h}>{title}</h1>{children}</section></main>;
+}
 type E = Record<string, string> | undefined;
 const mail = (x: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(x.trim());
 const LONG = 'Use at least 8 characters.';

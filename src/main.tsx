@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Bell, Camera, CalendarDays, ChartNoAxesColumn, Inbox as InboxIcon, Menu as MenuIcon, Plus, Search, Settings as SettingsIcon, LogOut, SquareKanban, Sun, Telescope, Users, X, type LucideIcon } from 'lucide-react';
+import { Bell, Camera, CalendarDays, ChartNoAxesColumn, Inbox as InboxIcon, Menu as MenuIcon, Plus, Search, Settings as SettingsIcon, SquareKanban, Sun, Telescope, Users, X, type LucideIcon } from 'lucide-react';
 import { ChatPanel } from './app/ChatPanel.tsx';
 import { Forms } from './app/forms.tsx';
 import { Failsafe, Seal, Toast, todayCount } from './app/parts.tsx';
-import { loadMe, signOut, spaceOf, switchTo, useMe, useSession } from './app/session.ts';
-import { said } from './app/api.ts';
+import { Account } from './app/Account.tsx';
+import { loadMe, spaceOf, useMe, useSession } from './app/session.ts';
 import { StoreProvider, focusOn, useStore, type Route } from './app/store.tsx';
 import { inbox } from './core/crm.ts';
 import { Bookings } from './pages/Bookings.tsx';
@@ -59,14 +59,6 @@ function App() {
   </div>;
 }
 
-/** Who is signed in, and the way to another studio or out. */
-function Account() {
-  const me = useMe(), { say } = useStore(), [busy, setBusy] = useState(false);
-  const to = async (f: () => Promise<void>) => { setBusy(true); try { await f(); } catch (e) { say(said(e), true); setBusy(false); } };
-  return <div className="account"><p><strong>{me.user.name}</strong><small>{me.user.email}</small></p>
-    {me.workspaces.length > 1 && <label>Studio<select value={me.workspace.id} disabled={busy} onChange={(e) => { const id = e.target.value; void to(() => switchTo(id)); }}>{me.workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}
-    <button className="finder1" disabled={busy} onClick={() => void to(signOut)}><LogOut aria-hidden className="i" /><span>Sign out</span></button></div>;
-}
 
 // An emailed link comes back with a secret in the address. It is read once and taken out at once, so it is not kept in the history.
 const letter = (() => {
@@ -101,7 +93,7 @@ function Root() {
     return () => { removeEventListener('hashchange', f); document.removeEventListener('scroll', scrolled, true); document.removeEventListener('click', clicked, true); };
   }, []);
   // A new page puts the cursor on its heading, except while someone is typing in a search box.
-  useEffect(() => { document.title = `${TITLES[route.page] ?? 'Not found'}${me ? `, ${me.workspace.name}` : ''}`; if (first.current) first.current = false; else if ((document.activeElement as HTMLInputElement)?.type !== 'search') focusOn(route.page === 'inbox' && route.id ? '.thread h2' : 'h1'); }, [route.page, route.id, me?.workspace.name]);
+  useEffect(() => { if (!me || route.page === 'invite') return; document.title = `${TITLES[route.page] ?? 'Not found'}${me ? `, ${me.workspace.name}` : ''}`; if (first.current) first.current = false; else if ((document.activeElement as HTMLInputElement)?.type !== 'search') focusOn(route.page === 'inbox' && route.id ? '.thread h2' : 'h1'); }, [route.page, route.id, me?.workspace.name]);
   useEffect(() => { const f = () => show(true); addEventListener('agent-open', f); return () => removeEventListener('agent-open', f); }, []);
   useEffect(() => { void loadMe(); }, []);
   if (status === 'in' && me && route.page === 'invite' && route.id) return <Invite token={route.id} />;
