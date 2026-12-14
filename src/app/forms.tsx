@@ -10,6 +10,8 @@ import { CANCELLED, LOST, isRemote, type AnyCommand, type CrmCommand } from '../
 import { TEAM, rowFor, sameDay, stamp, willSay, type BookCommand } from '../core/studio.ts';
 import { Places } from './parts.tsx';
 import { Lines, useCopy } from './quotes.tsx';
+import { CustomerForm, MergeForm } from './people.tsx';
+import { customers } from '../core/customers.ts';
 import { useMe } from './session.ts';
 import { useFound, type FoundLead } from './found.ts';
 import { nameOf as leadName } from './reallead.ts';
@@ -33,7 +35,7 @@ export function useErrorFocus(errors: Errors) {
 export const FormError = ({ text }: { text?: string }) => (text ? <p className="formerr" tabIndex={-1} role="alert"><TriangleAlert aria-hidden className="i" />{text}</p> : null);
 
 const RULES = new Set(['receiveForm', 'claim', 'logContact', 'recordReply', 'closeFollowUp', 'addEnquiry']);
-function Shell({ name, errors, command, submit, onSubmit, after, onCancel, back = 'Cancel', busy, row, children }: { name: string; errors: Errors; command: AnyCommand; busy: boolean; row?: Row; submit: string | null; onSubmit: () => void; after?: string; onCancel?: () => void; back?: string; children: ReactNode }) {
+export function Shell({ name, errors, command, submit, onSubmit, after, onCancel, back = 'Cancel', busy, row, children }: { name: string; errors: Errors; command: AnyCommand; busy: boolean; row?: Row; submit: string | null; onSubmit: () => void; after?: string; onCancel?: () => void; back?: string; children: ReactNode }) {
   const { state, shut } = useStore(), ref = useErrorFocus(errors), will = after ?? (!isRemote(command) && RULES.has(command.type) ? willSay(consequences(state, command as Command)) : '');
   return (
     <form ref={ref} data-form={name} noValidate onSubmit={(e: FormEvent) => { e.preventDefault(); if (submit) onSubmit(); }}>
@@ -80,7 +82,7 @@ function Changed({ id }: { id: string }) {
   return last.length ? <div className="note care"><div><strong>Latest on this record</strong><ul>{last.map((h) => <li key={h.id}>{h.text}. {h.by}, {stamp(h.at)}</li>)}</ul></div></div> : null;
 }
 /** The server found somebody with the same number or email. Nothing is joined without an answer. */
-function Who({ matches, who, set, error }: { matches: Same[]; who: string; set: (id: string) => void; error?: string }) {
+export function Who({ matches, who, set, error }: { matches: Same[]; who: string; set: (id: string) => void; error?: string }) {
   const { state } = useStore();
   return <fieldset className="when" aria-label="Is this the same person?"><legend>Is this the same person?</legend>
     {matches.map((m) => <label key={m.contactId}><input type="radio" name="same" checked={who === m.contactId} aria-invalid={error ? true : undefined} onChange={() => set(m.contactId)} /><span><strong>Yes, {m.name}</strong> {m.eventIds.map((id) => state.events.find((e) => e.id === id)?.title).filter(Boolean).join(', ')}</span></label>)}
@@ -245,14 +247,15 @@ function Deposit({ row, done }: P) {
     <Tick label="I have seen this payment myself" checked={confirmed} set={setConfirmed} error={f.errors?.confirmed} />
   </Shell>;
 }
-function Add({ done }: { done: P['done'] }) {
-  const { state } = useStore(), f = useForm('add:', done), keep = (k: string, d = '') => useKept(`add:${k}`, d), e = f.errors;
-  const [name, setName] = keep('name'), [via, setVia] = keep('via', 'phone'), [address, setAddress] = keep('address'), [celebration, setCelebration] = keep('celebration'), [city, setCity] = keep('city'), [day, setDay] = keep('day'), [referral, setReferral] = keep('referral'), [words, setWords] = keep('words'), [stray] = keep('stray'), [who, setWho] = keep('who');
-  const cmd: CrmCommand = { type: 'addEnquiry', key: f.key, name, via: via as Channel, address, celebration, city, day, referral, words, ...(stray && { strayId: stray }), ...answer(who) };
+/** With `contactId` the enquiry belongs to a customer who is on file. It keeps its own draft, so it never mixes with a new person's. */
+function Add({ done, contactId }: { done: P['done']; contactId?: string }) {
+  const { state } = useStore(), them = contactId ? customers(state).get(contactId) : undefined, p = contactId ? `add-${contactId}:` : 'add:', way = them?.ways[0], f = useForm(p, done), keep = (k: string, d = '') => useKept(`${p}${k}`, d), e = f.errors;
+  const [name, setName] = keep('name', them?.name), [via, setVia] = keep('via', way?.kind ?? 'phone'), [address, setAddress] = keep('address', way?.address), [celebration, setCelebration] = keep('celebration'), [city, setCity] = keep('city'), [day, setDay] = keep('day'), [referral, setReferral] = keep('referral'), [words, setWords] = keep('words'), [stray] = keep('stray'), [who, setWho] = keep('who');
+  const cmd: CrmCommand = { type: 'addEnquiry', key: f.key, name, via: via as Channel, address, celebration, city, day, referral, words, ...(stray && { strayId: stray }), ...(contactId ? { contactId } : answer(who)) };
   const text = (label: string, value: string, set: (v: string) => void, error?: string, type = 'text') => <Field label={label} error={error}>{(x) => <input {...x} type={type} value={value} autoComplete="off" onChange={(v) => set(v.target.value)} />}</Field>;
   return <Shell name="add" busy={f.busy} errors={e} command={cmd} submit="Add enquiry" onSubmit={() => f.send(cmd)}>
     {!!f.matches?.length && <Who matches={f.matches} who={who} set={setWho} error={e?.match} />}
-    <div className="pair">{text('Customer’s name', name, setName, e?.name)}{text('What they are celebrating', celebration, setCelebration, e?.celebration)}</div>
+    <div className="pair">{!contactId && text('Customer’s name', name, setName, e?.name)}{text('What they are celebrating', celebration, setCelebration, e?.celebration)}</div>
     <Ways legend="They want a reply by" value={via as Way} set={setVia} />
     <div className="pair">{text(via === 'email' ? 'Email address' : 'Phone number', address, setAddress, e?.address, via === 'email' ? 'email' : 'tel')}{text('City', city, setCity, e?.city)}</div>
     <div className="pair"><Field label="Event date" error={e?.day} hint="Leave empty if they do not know yet">{(x) => <input {...x} type="date" value={day} min={TODAY} onChange={(v) => setDay(v.target.value)} />}</Field>
@@ -265,18 +268,18 @@ export function Restriction({ row }: { row: Row }) {
   return <div className="blocked" role="group" data-form="restriction" aria-label="Contact restriction"><p><strong><Ban aria-hidden className="i" />Do not contact</strong></p><p>{r.reason}. Set by {r.by.toLowerCase()} on {shortDate(r.on)} for {r.address}.</p>{file && <p>There is a {file.channel} number on file too. Please do not use it instead.</p>}</div>;
 }
 
-const TITLE: Record<FormId, string> = { reply: 'Record their reply', close: 'Close this follow-up', note: 'Write a note', contact: 'Contact details', message: 'Add a message you received', take: 'Take this lead', deferLead: 'Put this lead off', dismissLead: 'Dismiss this lead', add: 'New enquiry', book: 'Confirm a booking', quote: 'Record a quote you sent', remind: 'Set a reminder', lose: 'Close this enquiry', restrict: 'Mark do not contact', deposit: 'Record the deposit', change: 'Change this booking', cancel: 'Cancel this booking', details: 'Change the details' };
+const TITLE: Record<FormId, string> = { reply: 'Record their reply', close: 'Close this follow-up', note: 'Write a note', contact: 'Contact details', message: 'Add a message you received', take: 'Take this lead', deferLead: 'Put this lead off', dismissLead: 'Dismiss this lead', customer: 'Customer', merge: 'Join two records', add: 'New enquiry', book: 'Confirm a booking', quote: 'Record a quote you sent', remind: 'Set a reminder', lose: 'Close this enquiry', restrict: 'Mark do not contact', deposit: 'Record the deposit', change: 'Change this booking', cancel: 'Cancel this booking', details: 'Change the details' };
 export function Forms() {
   const { form, shut, go, state } = useStore(), { leads } = useFound(), ref = useRef<HTMLDialogElement>(null), lead = leads?.find((l) => l.id === form?.leadId);
   // The record as it is now, not as it was when the form was opened.
   const row = form?.row && (rowFor(state, form.row.id) ?? form.row);
   useEffect(() => { const d = ref.current; if (form && d && !d.open) d.showModal(); if (!form && d?.open) d.close(); }, [form]);
-  const done = (id?: string) => { const was = form!.id; shut(); if ((was === 'add' || was === 'take') && id) go('record', id); else if (was === 'message' && location.hash.startsWith('#/inbox')) go('inbox', id); else if (was === 'dismissLead' || was === 'deferLead') go('leads'); else if ((was === 'lose' || (was === 'cancel' && !id)) && location.hash.startsWith('#/record')) go('leads'); else focusOn('h1'); };
+  const done = (id?: string) => { const was = form!.id; shut(); if ((was === 'add' || was === 'take') && id) go('record', id); else if (was === 'customer' || was === 'merge') { const to = id ?? form!.contactId; if (to) go('customers', to); focusOn('h1'); } else if (was === 'message' && location.hash.startsWith('#/inbox')) go('inbox', id); else if (was === 'dismissLead' || was === 'deferLead') go('leads'); else if ((was === 'lose' || (was === 'cancel' && !id)) && location.hash.startsWith('#/record')) go('leads'); else focusOn('h1'); };
   return (
     <dialog ref={ref} className="form" aria-labelledby="formtitle" onClose={shut} onClick={(e) => { if (e.target === ref.current) shut(); }}>
       {form && <div className="inner"><header><h2 id="formtitle">{TITLE[form.id]}</h2><button className="btn icon" aria-label="Close this form" onClick={shut}><X aria-hidden className="i" /></button></header>
-        {row && <p className="about">{row.who}, {row.title.toLowerCase()}</p>}{lead && <p className="about">{leadName(lead)}</p>}
-        {form.id === 'add' ? <Add done={done} /> : form.id === 'reply' ? <Reply row={row!} done={done} /> : form.id === 'message' ? <Message row={row} done={done} /> : form.leadId ? lead && (form.id === 'take' ? <Take lead={lead} done={done} /> : <LeadReason key={form.id} lead={lead} done={done} later={form.id === 'deferLead'} />) : form.id === 'note' ? <Note row={row!} done={done} /> : form.id === 'contact' ? <ContactForm row={row!} done={done} /> : form.id === 'book' || form.id === 'change' ? <Book key={form.id} row={row!} done={done} change={form.id === 'change'} /> : form.id === 'cancel' ? <Cancel row={row!} done={done} /> : form.id === 'details' ? <Details row={row!} done={done} /> : form.id === 'quote' ? <Quote row={row!} done={done} /> : form.id === 'remind' ? <Remind row={row!} done={done} /> : form.id === 'lose' ? <Lose row={row!} done={done} /> : form.id === 'restrict' ? <Restrict row={row!} done={done} /> : form.id === 'deposit' ? <Deposit row={row!} done={done} /> : <Close row={row!} done={done} />}</div>}
+        {row && <p className="about">{row.who}, {row.title.toLowerCase()}</p>}{lead && <p className="about">{leadName(lead)}</p>}{form.contactId && <p className="about">{customers(state).get(form.contactId)?.name}</p>}
+        {form.id === 'add' ? <Add key={form.contactId ?? ''} done={done} contactId={form.contactId} /> : form.id === 'customer' ? <CustomerForm id={form.contactId} done={done} /> : form.id === 'merge' ? <MergeForm id={form.contactId!} done={done} /> : form.id === 'reply' ? <Reply row={row!} done={done} /> : form.id === 'message' ? <Message row={row} done={done} /> : form.leadId ? lead && (form.id === 'take' ? <Take lead={lead} done={done} /> : <LeadReason key={form.id} lead={lead} done={done} later={form.id === 'deferLead'} />) : form.id === 'note' ? <Note row={row!} done={done} /> : form.id === 'contact' ? <ContactForm row={row!} done={done} /> : form.id === 'book' || form.id === 'change' ? <Book key={form.id} row={row!} done={done} change={form.id === 'change'} /> : form.id === 'cancel' ? <Cancel row={row!} done={done} /> : form.id === 'details' ? <Details row={row!} done={done} /> : form.id === 'quote' ? <Quote row={row!} done={done} /> : form.id === 'remind' ? <Remind row={row!} done={done} /> : form.id === 'lose' ? <Lose row={row!} done={done} /> : form.id === 'restrict' ? <Restrict row={row!} done={done} /> : form.id === 'deposit' ? <Deposit row={row!} done={done} /> : <Close row={row!} done={done} />}</div>}
     </dialog>
   );
 }

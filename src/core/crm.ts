@@ -35,9 +35,14 @@ export type ServerCommand =
   | (K & { type: 'addMessage'; eventId?: string; channel: Channel; from: string; at: string; text: string })
   | (K & { type: 'addPartner' | 'removePartner'; name: string })
   | (K & { type: 'package'; id?: string; name: string; service: string | null; includes: string[]; amount: string; currency: 'CAD' | 'USD' | '' })
-  | (K & { type: 'packageOff'; id: string; off: boolean });
+  | (K & { type: 'packageOff'; id: string; off: boolean })
+  | (K & { type: 'unrestrict'; channel: Channel; address: string; reason: string; confirmed: boolean })
+  | (K & { type: 'customer'; contactId?: string; name: string; ways: { id?: string; kind: 'phone' | 'email'; address: string }[]; note: string; sure?: boolean })
+  | (K & { type: 'merge'; keepId: string; otherId: string; name: string; confirmed: boolean })
+  | (K & { type: 'unmerge'; mergeId: string })
+  | (K & { type: 'notSame'; contactIds: string[] });
 export type AnyCommand = CrmCommand | ServerCommand;
-const REMOTE = new Set(['takeLead', 'dismissLead', 'deferLead', 'restoreLead', 'untakeLead', 'note', 'contact', 'addMessage', 'addPartner', 'removePartner', 'package', 'packageOff']);
+const REMOTE = new Set(['takeLead', 'dismissLead', 'deferLead', 'restoreLead', 'untakeLead', 'note', 'contact', 'addMessage', 'addPartner', 'removePartner', 'package', 'packageOff', 'unrestrict', 'customer', 'merge', 'unmerge', 'notSame']);
 export const isRemote = (c: AnyCommand): c is ServerCommand => REMOTE.has(c.type);
 const OURS = new Set(['assign', 'remind', 'quote', 'lose', 'restrict', 'deposit', 'settle', 'discard', 'capacity', 'day', 'signOff', 'learn', 'cancel', 'reopen']);
 const isOurs = (c: CrmCommand): c is Ours => OURS.has(c.type);

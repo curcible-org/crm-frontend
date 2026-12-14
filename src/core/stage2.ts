@@ -2,13 +2,14 @@
 import { formatCents, readAmount, stored } from './money.ts';
 import { longDate, type EventRec } from './model.ts';
 import type { Studio } from './studio.ts';
+import type { Merge } from './customers.ts';
 
 export type Money = 'CAD' | 'USD';
 export interface Package { id: string; name: string; service: string | null; includes: string[]; cents: number; currency: Money; active: boolean }
 export interface QuoteLine { text: string; cents: number }
 /** A full copy of what was sent. It never changes: a correction is a new version. */
 export interface SentQuote { version: number; package: string | null; lines: QuoteLine[]; cents: number; currency: Money; issued: string; expires: string; by?: string }
-export interface Extra { packages?: Package[]; quotes?: Record<string, SentQuote[]> }
+export interface Extra { packages?: Package[]; quotes?: Record<string, SentQuote[]>; merges?: Merge[]; notSame?: string[][] }
 
 /** A line as it is typed. `from` is the package it was taken from. */
 export interface Typed { text: string; amount: string; less: boolean; from?: string }

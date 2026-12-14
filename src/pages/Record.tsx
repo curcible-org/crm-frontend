@@ -8,27 +8,28 @@ import { buildToday, clock, daysLeft, historyFor, milestones, rowFor, stamp, typ
 import { AgentOpen, Also, Empty, Flag, Menu, Owner, Ready, SameDay, Tile } from '../app/parts.tsx';
 import { Latest, NextStep } from '../app/NextStep.tsx';
 import { useFound } from '../app/found.ts';
+import { Perhaps } from '../app/people.tsx';
 import { Quotes } from '../app/quotes.tsx';
 import { web } from '../app/reallead.ts';
 import { BY, focusOn, useStore } from '../app/store.tsx';
 import { FoundRecord } from './FoundRecord.tsx';
 
-const PLACES: { [page: string]: string } = { today: 'Today', inbox: 'Inbox', followups: 'Follow-ups', pipeline: 'Pipeline', calendar: 'Calendar', bookings: 'Bookings', finder: 'Lead Finder', reports: 'Reports', leads: 'Leads' };
+const PLACES: { [page: string]: string } = { today: 'Today', inbox: 'Inbox', followups: 'Follow-ups', pipeline: 'Pipeline', calendar: 'Calendar', bookings: 'Bookings', finder: 'Lead Finder', reports: 'Reports', leads: 'Leads', customers: 'Customers' };
 export function Record() {
   const { state, route, href, open, kept, load } = useStore(), row = rowFor(state, route.id ?? ''), queue = buildToday(state).queue, { leads, offline: unread } = useFound(), lost = leads?.find((l) => l.id === route.id), moved = lost?.status === 'taken' ? lost.event_id : undefined;
   useEffect(() => { if (!row && moved) location.replace(href('record', moved)); }, [moved, !!row]);
   if (!row) { const gone = state.archive.find((a) => a.id === route.id); return gone ? <Closed a={gone} /> : lost ? <FoundRecord key={lost.id} lead={lost} /> : load !== 'ready' || (!leads && !unread) ? <div className="page record"><h1 className="sr" tabIndex={-1}>Customer record</h1><Ready what="this record"><div className="reading" role="status"><span className="sr">Reading this record</span><i /><i /><i /></div></Ready></div> : <div className="page"><h1 tabIndex={-1}>This record is no longer here</h1><Empty title="It may have been removed, or it belongs to another studio." action={<a className="btn" href={href('leads')}>Go to Leads</a>} /></div>; }
-  const e = row.event!, i = queue.findIndex((r) => r.id === row.id), name = (r: Row) => r.who, lead = e.stage !== 'booked', mine = lead && e.owner, days = daysOf(state, e), from = kept.get('from') as string;
+  const e = row.event!, i = queue.findIndex((r) => r.id === row.id), name = (r: Row) => r.who, lead = e.stage !== 'booked', mine = lead && e.owner, days = daysOf(state, e), from = kept.get('from') as string, person = from === 'customers' ? state.contacts.find((c) => c.id === kept.get('fromId')) : undefined;
   // Whoever was opened from today’s list keeps their place in it, so the next person is one press away after saving.
   if (i >= 0) kept.set('run', { id: row.id, at: i });
   const run = kept.get('run') as { id: string; at: number } | undefined, finished = i < 0 && run?.id === row.id, next = finished ? queue[Math.min(run.at, queue.length - 1)] : undefined;
   return <div className="page record">
     {i >= 0 && queue.length > 1 && <nav className="queue" aria-label="Today’s list"><a className="link" href={href('today')}><ArrowLeft aria-hidden className="i" />Today</a><span>{i + 1} of {queue.length}</span>{i > 0 && <a className="btn quiet" href={href('record', queue[i - 1].id)}><ArrowLeft aria-hidden className="i" /><span>Back to {name(queue[i - 1])}</span></a>}{queue[i + 1] && <a className="btn quiet fwd" href={href('record', queue[i + 1].id)}><span>Next, {name(queue[i + 1])}</span><ArrowRight aria-hidden className="i" /></a>}<AgentOpen /></nav>}
     {finished && <nav className="queue" aria-label="Today’s list"><a className="link" href={href('today')}><ArrowLeft aria-hidden className="i" />Today</a><span>{next ? `${queue.length} left` : 'That was the last one for today'}</span>{next && <a className="btn quiet fwd" href={href('record', next.id)}><span>Next, {name(next)}</span><ArrowRight aria-hidden className="i" /></a>}<AgentOpen /></nav>}
-    {i < 0 && !finished && <nav className="queue" aria-label="Back"><a className="link" href={href(PLACES[from] ? from : 'leads')}><ArrowLeft aria-hidden className="i" />{PLACES[from] ?? 'Leads'}</a><AgentOpen /></nav>}
+    {i < 0 && !finished && <nav className="queue" aria-label="Back"><a className="link" href={href(PLACES[from] ? from : 'leads', person?.id)}><ArrowLeft aria-hidden className="i" />{person?.name ?? PLACES[from] ?? 'Leads'}</a><AgentOpen /></nav>}
     <header className="who">
       <Tile day={row.day} note={row.date} size="big" />
-      <div><h1 tabIndex={-1}>{name(row)}</h1><p>{row.title} in {row.place}{row.day && `, ${daysLeft(row.day)}`}</p>{e.headline && <p className="headline">{e.contactId ? `Their post: ${e.headline}` : 'Name not known yet'}</p>}{days.length > 1 && <p>{days.length} days: {days.map(shortDate).join(' and ')}</p>}<Flag row={row} /></div>
+      <div><h1 tabIndex={-1}>{e.contactId ? <a href={href('customers', e.contactId)}>{name(row)}</a> : name(row)}</h1><p>{row.title} in {row.place}{row.day && `, ${daysLeft(row.day)}`}</p>{e.headline && <p className="headline">{e.contactId ? `Their post: ${e.headline}` : 'Name not known yet'}</p>}{days.length > 1 && <p>{days.length} days: {days.map(shortDate).join(' and ')}</p>}<Flag row={row} /></div>
       {<div className="whoacts"><Owner row={row} />
         {mine && <button className="btn" onClick={() => open('book', row)}>Confirm a booking</button>}
         {!lead && <Menu label={<>More<ChevronDown aria-hidden className="i" /></>}>
@@ -47,7 +48,7 @@ export function Record() {
           <button onClick={() => open('lose', row)}><XCircle aria-hidden className="i" />Close this enquiry</button></Menu>}</div>}
     </header>
     <Ready what="this record"><SameDay row={row} /><div className="split wide">
-      <div className="diary"><Also row={row} />
+      <div className="diary"><Also row={row} />{e.contactId && <Perhaps id={e.contactId} />}
         <Diary row={row} />
       </div>
       <div className="beside"><Latest row={row} /><NextStep row={row} /><Quotes event={e} /><Facts row={row} /></div>

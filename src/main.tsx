@@ -1,7 +1,8 @@
 import { Suspense, lazy, useEffect, useRef, useState, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Bell, Camera, CalendarDays, ChartNoAxesColumn, Inbox as InboxIcon, Menu as MenuIcon, Plus, Search, Settings as SettingsIcon, SquareKanban, Sun, Telescope, Users, X, type LucideIcon } from 'lucide-react';
+import { Bell, Camera, ContactRound, CalendarDays, ChartNoAxesColumn, Inbox as InboxIcon, Menu as MenuIcon, Plus, Search, Settings as SettingsIcon, SquareKanban, Sun, Telescope, Users, X, type LucideIcon } from 'lucide-react';
 import { ChatPanel } from './app/ChatPanel.tsx';
+import { Find } from './app/Find.tsx';
 import { Forms } from './app/forms.tsx';
 import { Failsafe, Head, Seal, Toast, todayCount } from './app/parts.tsx';
 import { Account } from './app/Account.tsx';
@@ -14,14 +15,14 @@ import './app/stage2.css';
 
 // Three groups: people to answer, days to fill, and looking further.
 const NAV: [string, string, LucideIcon][][] = [
-  [['today', 'Today', Sun], ['inbox', 'Inbox', InboxIcon], ['followups', 'Follow-ups', Bell], ['leads', 'Leads', Users]],
+  [['today', 'Today', Sun], ['inbox', 'Inbox', InboxIcon], ['followups', 'Follow-ups', Bell], ['leads', 'Leads', Users], ['customers', 'Customers', ContactRound]],
   [['pipeline', 'Pipeline', SquareKanban], ['calendar', 'Calendar', CalendarDays], ['bookings', 'Bookings', Camera]],
   [['finder', 'Lead Finder', Telescope], ['reports', 'Reports', ChartNoAxesColumn], ['settings', 'Settings', SettingsIcon]],
 ];
 // Each page is loaded when it is first opened. The others follow when the browser has nothing else to do.
 const FILES = {
   today: () => import('./pages/Today.tsx').then((m) => m.Today), inbox: () => import('./pages/Inbox.tsx').then((m) => m.Inbox), followups: () => import('./pages/FollowUps.tsx').then((m) => m.FollowUps), leads: () => import('./pages/Leads.tsx').then((m) => m.Leads),
-  record: () => import('./pages/Record.tsx').then((m) => m.Record), pipeline: () => import('./pages/Pipeline.tsx').then((m) => m.Pipeline), calendar: () => import('./pages/Calendar.tsx').then((m) => m.Calendar), bookings: () => import('./pages/Bookings.tsx').then((m) => m.Bookings),
+  customers: () => import('./pages/Customers.tsx').then((m) => m.Customers), record: () => import('./pages/Record.tsx').then((m) => m.Record), pipeline: () => import('./pages/Pipeline.tsx').then((m) => m.Pipeline), calendar: () => import('./pages/Calendar.tsx').then((m) => m.Calendar), bookings: () => import('./pages/Bookings.tsx').then((m) => m.Bookings),
   finder: () => import('./pages/Finder.tsx').then((m) => m.Finder), reports: () => import('./pages/Reports.tsx').then((m) => m.Reports), settings: () => import('./pages/Settings.tsx').then((m) => m.Settings),
 };
 const PAGES: Record<string, ComponentType> = Object.fromEntries(Object.entries(FILES).map(([id, load]) => [id, lazy(() => load().then((page) => ({ default: page })))]));
@@ -30,12 +31,12 @@ const Opening = ({ title }: { title: string }) => <div className="page"><Head ti
 const TITLES: Record<string, string> = { record: 'Customer record', ...Object.fromEntries(NAV.flat().map(([id, label]) => [id, label])) };
 
 function App() {
-  const { route, href, state, open, load, go, kept } = useStore(), [menu, setMenu] = useState(false), main = useRef<HTMLElement>(null), Page = PAGES[route.page], me = useMe();
+  const { route, href, state, open, load, kept } = useStore(), [menu, setMenu] = useState(false), [finding, setFinding] = useState(false), main = useRef<HTMLElement>(null), Page = PAGES[route.page], me = useMe();
   // A record belongs to the page it was opened from, in the menu and in its way back.
-  if (route.page !== 'record') kept.set('from', route.page);
+  if (route.page !== 'record') { kept.set('from', route.page); kept.set('fromId', route.page === 'customers' ? route.id : undefined); }
   const here = route.page === 'record' ? (kept.get('from') as string) ?? 'today' : route.page;
   const counts: Record<string, number> = load === 'ready' ? { today: todayCount(state), inbox: inbox(state).filter((t) => t.needs).length + state.strays.length } : {};
-  const find = () => { setMenu(false); kept.set('l:view', 'all'); go('leads'); focusOn('.find input'); };
+  const find = () => { setMenu(false); setFinding(true); };
   useEffect(() => {
     const f = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!document.querySelector('dialog[open]')) find(); } if (e.key === 'Escape') setMenu(false); };
     document.addEventListener('keydown', f); return () => document.removeEventListener('keydown', f);
@@ -53,7 +54,7 @@ function App() {
       <main ref={main} key={`${route.page}/${route.page === 'inbox' ? '' : route.id ?? ''}`}>{Page ? <Suspense fallback={<Opening title={TITLES[route.page]} />}><Page /></Suspense> : <div className="page"><h1 tabIndex={-1}>There is no page here</h1><a className="btn" href={href('today')}>Go to Today</a></div>}</main>
       <nav className="bottom" aria-label="Main, short">{[NAV[0][0], NAV[0][3], NAV[0][1], NAV[1][1]].map(link)}<button aria-expanded={menu} aria-controls="menu" onClick={() => setMenu(!menu)}>{menu ? <X aria-hidden className="i" /> : <MenuIcon aria-hidden className="i" />}<span>{menu ? 'Close' : 'More'}</span></button></nav>
     </div>
-    <Toast />
+    <Toast />{finding && <Find shut={() => setFinding(false)} />}
   </div>;
 }
 

@@ -9,13 +9,13 @@ import { Sync, type Same, type Saved } from './sync.ts';
 
 export interface Route { page: string; id?: string }
 export type Load = 'ready' | 'loading' | 'failed';
-export type FormId = 'reply' | 'close' | 'add' | 'book' | 'quote' | 'remind' | 'lose' | 'restrict' | 'deposit' | 'change' | 'cancel' | 'details' | 'note' | 'contact' | 'message' | 'take' | 'deferLead' | 'dismissLead';
+export type FormId = 'reply' | 'close' | 'add' | 'book' | 'quote' | 'remind' | 'lose' | 'restrict' | 'deposit' | 'change' | 'cancel' | 'details' | 'note' | 'contact' | 'message' | 'take' | 'deferLead' | 'dismissLead' | 'customer' | 'merge';
 let n = 0;
 interface Store {
   state: Studio; run: (c: AnyCommand, inForm?: boolean, sent?: string) => Promise<Saved>; newKey: () => string; kept: Map<string, unknown>;
   message: { text: string; bad: boolean; n: number; undo?: () => void } | null; say: (text: string, bad?: boolean, undo?: () => void) => void; hush: () => void;
   load: Load; offline: boolean; again: () => void;
-  form: { id: FormId; row?: Row; leadId?: string } | null; open: (id: FormId, row?: Row, leadId?: string) => void; shut: () => void;
+  form: { id: FormId; row?: Row; leadId?: string; contactId?: string } | null; open: (id: FormId, row?: Row, leadId?: string, contactId?: string) => void; shut: () => void;
   route: Route; go: (page: string, id?: string) => void; href: (page: string, id?: string) => string;
 }
 const Ctx = createContext<Store>(null!);
@@ -47,7 +47,7 @@ export function StoreProvider({ route, children }: { route: Route; children: Rea
   };
   return <Ctx value={{
     state: sync.state ?? EMPTY, kept, message, say, run, hush: () => setMessage(null), newKey: () => crypto.randomUUID(), load: sync.load, offline: sync.offline, again: () => { void sync.again(); loadFound(); },
-    form, open: (id, row, leadId) => setForm({ id, row, leadId }), shut: () => setForm(null), route, href, go: (page, id) => { location.hash = href(page, id); },
+    form, open: (id, row, leadId, contactId) => setForm({ id, row, leadId, contactId }), shut: () => setForm(null), route, href, go: (page, id) => { location.hash = href(page, id); },
   }}>{children}</Ctx>;
 }
 /** useState that remembers its value while the page is open, so closing a form, going back or a failed save never loses what was typed or chosen. */
