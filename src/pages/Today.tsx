@@ -6,12 +6,12 @@ import { roomOn } from '../core/capacity.ts';
 import { buildToday, clock, dayUse, daysLeft, leadsFor, promises } from '../core/studio.ts';
 import { AgentOpen, Flag, Nothing, Places, Ready, Tile, Verb, Warnings, contests } from '../app/parts.tsx';
 import { useFound } from '../app/found.ts';
-import { eventOf, first, nameOf, needOf, on, sourceOf, stepOf, toCheck, town } from '../app/reallead.ts';
+import { BestNew } from '../app/Opportunities.tsx';
 import { useKept, useStore } from '../app/store.tsx';
 
 const SHOWN = 6;
 export function Today() {
-  const { state, href, load } = useStore(), known = load === 'ready', t = buildToday(state), get = (id: string) => t.groups.find((g) => g.id === id)?.rows ?? [];
+  const { leads } = useFound(), { state, href, load } = useStore(), known = load === 'ready', t = buildToday(state), get = (id: string) => t.groups.find((g) => g.id === id)?.rows ?? [];
   const timed = get('today').filter((r) => r.task!.timed), loose = get('today').filter((r) => !r.task!.timed), passed = timed.filter((r) => r.due <= NOW), ahead = timed.filter((r) => r.due > NOW);
   const use = dayUse(leadsFor(state)), week = [...Array(7).keys()].map((i) => addDays(TODAY, i)), clash = contests(state), starts = (d: (typeof use)[number]) => d.leads.filter((x) => x.turn === 'booked' && x.days[0] === d.day), shoots = use.filter((d) => d.day >= TODAY && starts(d).length).slice(0, 4), due = promises(state);
   const start = t.queue[0], waiting = get('answer').length, late = get('overdue').length;
@@ -33,10 +33,10 @@ export function Today() {
         <div className="plan">
           {!t.queue.length && <Nothing />}
           <Group id="answer" title="Waiting for your answer" rows={get('answer')} when={(r) => [r.owed.big, r.owed.small]} />
+          <BestNew leads={leads ?? []} />
           <Group id="late" title="Late" rows={get('overdue')} when={(r) => [r.owed.big, r.owed.small]} bad />
           <Group id="timed" title="At a set time today" rows={[...passed, ...ahead]} when={(r) => [r.owed.big, r.due <= NOW ? 'passed' : '']} nowAfter={passed.length} />
           <Group id="loose" title="Any time today" rows={loose} when={() => ['Today', '']} />
-          <Check />
         </div>
         <aside className="near" aria-label="Dates to know about">
           {clash.length > 0 && <section><h2>Multiple enquiries for the same date</h2><ul>{clash.slice(0, 4).map((c) => <li key={c.day}><a href={href('calendar', c.day)} className="care"><Tile day={c.day} /><span><strong>{c.use.leads.slice(0, 3).map((l) => l.name.split(' ')[0]).join(', ')}{c.use.leads.length > 3 && ` and ${c.use.leads.length - 3} more`}</strong><Places room={c.room} /></span></a></li>)}</ul>{clash.length > 4 && <a className="link" href={href('calendar')}>All {clash.length} in Calendar</a>}</section>}
@@ -47,14 +47,6 @@ export function Today() {
   </>;
 }
 
-/** Found leads nobody has decided about, the strongest first. */
-function Check() {
-  const { href } = useStore(), { leads } = useFound(), list = (leads ?? []).filter(toCheck).sort(first);
-  return list.length ? <section><h2>Found leads to check <span className="n">{list.length}</span></h2><ol>{list.slice(0, SHOWN).map((l) => <li key={l.id}><a className="line" href={href('record', l.id)}>
-    <span className="when">{on(l.created_at).split(',')[0]}<small>found</small></span><Tile day={null} note="No date known" />
-    <span className="what"><strong>{nameOf(l)}</strong><span>{[eventOf(l), town(l.location)].filter(Boolean).join(', ')}</span></span><span className="reason">{needOf(l)}, from {sourceOf(l)}</span><span className="verb">{stepOf(l)}</span></a></li>)}</ol>
-    {list.length > SHOWN && <a className="link" href={href('finder')}>See them all in Lead Finder</a>}</section> : null;
-}
 /** One block of the plan. Long blocks show the first few, because the order already says which come first. */
 function Group({ id, title, rows, when, bad, nowAfter }: { id: string; title: string; rows: Row[]; when: (r: Row) => [string, string]; bad?: boolean; nowAfter?: number }) {
   const { href } = useStore(), [all, setAll] = useKept(`t:${id}`, false);

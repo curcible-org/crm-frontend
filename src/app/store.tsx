@@ -42,6 +42,7 @@ export function StoreProvider({ route, children }: { route: Route; children: Rea
     const r = await sync.run(c, sent);
     if (r.ok && c.type.endsWith('Lead')) await loadLeads();
     const back = r.ok && undoes(c); if (r.ok || !inForm) say(r.message, !r.ok, back ? () => void run({ ...back, key: crypto.randomUUID() } as AnyCommand) : undefined); else setMessage(null);
+    if (r.ok && c.type === 'untakeLead' && route.page === 'record') location.hash = href('record', c.leadId);
     return r;
   };
   return <Ctx value={{
@@ -71,7 +72,7 @@ export function useForm(prefix: string, onDone: (subjectId?: string) => void) {
   return { key, errors, setErrors, busy, matches, send };
 }
 /** What takes an action back, for those where that is safe. Everything else asks before it saves. */
-const undoes = (c: AnyCommand) => c.type === 'dismissLead' || c.type === 'deferLead' ? { type: 'restoreLead', leadId: c.leadId } : c.type === 'removePartner' ? { type: 'addPartner', name: c.name } : null;
+const undoes = (c: AnyCommand) => c.type === 'dismissLead' || c.type === 'deferLead' ? { type: 'restoreLead', leadId: c.leadId } : c.type === 'takeLead' ? { type: 'untakeLead', leadId: c.leadId } : c.type === 'removePartner' ? { type: 'addPartner', name: c.name } : null;
 export const focusOn = (selector: string) => setTimeout(() => (document.querySelector<HTMLElement>(`.stage ${selector}`) ?? document.querySelector<HTMLElement>('.stage h1'))?.focus(), 40);
 
 // ---- contacting a customer, as logic only ----

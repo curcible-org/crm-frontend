@@ -34,7 +34,7 @@ function App() {
   if (route.page !== 'record') kept.set('from', route.page);
   const here = route.page === 'record' ? (kept.get('from') as string) ?? 'today' : route.page;
   const counts: Record<string, number> = load === 'ready' ? { today: todayCount(state), inbox: inbox(state).filter((t) => t.needs).length + state.strays.length } : {};
-  const find = () => { setMenu(false); go('leads'); focusOn('.find input'); };
+  const find = () => { setMenu(false); kept.set('l:view', 'all'); go('leads'); focusOn('.find input'); };
   useEffect(() => {
     const f = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!document.querySelector('dialog[open]')) find(); } if (e.key === 'Escape') setMenu(false); };
     document.addEventListener('keydown', f); return () => document.removeEventListener('keydown', f);

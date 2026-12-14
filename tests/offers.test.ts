@@ -1,0 +1,39 @@
+// The order of opportunities, what is said about money, and a list that stays still while somebody reads it.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import './sample.ts';
+import type { FoundLead, Opportunity } from '../src/app/found.ts';
+import { age, first, paidBy, pays, settle, town, whyOf } from '../src/app/reallead.ts';
+
+const worth = (x: Partial<Opportunity>): Opportunity => ({ score: 50, value_low: null, value_high: null, currency: null, basis: 'unknown', reasons: [], ...x });
+const lead = (id: string, x: Partial<FoundLead> = {}): FoundLead => ({ id, name: id, score: 5, reason: null, matched_service: null, source: 'x', source_ref: '', location: null, phone: null, email: null, website: null, social_url: null, created_at: '2026-12-14T10:00:00Z', ...x });
+const ids = (l: FoundLead[]) => l.map((x) => x.id).join('');
+
+test('the server’s order counts, and a lead without one comes after, people who asked first', () => {
+  const list = [lead('a', { intent: 'cold', score: 10 }), lead('b', { intent: 'asked', score: 1 }), lead('c', { opportunity: worth({ score: 20 }) }), lead('d', { opportunity: worth({ score: 90 }) })];
+  assert.equal(ids(list.sort(first)), 'dcba');
+});
+test('an amount is shown only with where it comes from', () => {
+  assert.equal(pays(lead('a')), ''); assert.equal(pays(lead('a', { opportunity: worth({ value_low: 900, currency: 'USD' }) })), '');
+  const l = lead('a', { opportunity: worth({ value_low: 120000, value_high: 200000, currency: 'CAD', basis: 'studio' }) }); assert.equal(pays(l), 'CAD 1,200 to 2,000'); assert.match(paidBy(l), /your own/);
+  assert.equal(pays(lead('a', { opportunity: worth({ value_low: 4500, value_high: 4500, per: 'hour', currency: 'USD', basis: 'stated' }) })), 'USD 45 an hour');
+});
+test('new leads wait, the rest stays in place, and one that is gone leaves no hole', () => {
+  const a = lead('a', { opportunity: worth({ score: 40 }) }), b = lead('b', { opportunity: worth({ score: 30 }) }), n = lead('n', { opportunity: worth({ score: 99 }) });
+  assert.deepEqual([ids(settle([b, a, n], ['a', 'b'], 'best').list), settle([b, a, n], ['a', 'b'], 'best').waiting], ['ab', 1]);
+  assert.equal(ids(settle([b, n], ['a', 'b'], 'best').list), 'b'); assert.equal(ids(settle([b, a, n], [], 'best').list), 'nab');
+});
+test('sorting by pay keeps currencies apart and unknown amounts last', () => {
+  const m = (id: string, high: number | null, currency: string | null) => lead(id, { opportunity: worth({ value_low: high, value_high: high, currency, basis: high ? 'stated' : 'unknown' }) });
+  assert.equal(ids(settle([m('x', null, null), m('u', 900, 'USD'), m('c', 100, 'CAD'), m('d', 500, 'CAD')], [], 'pays').list), 'dcux');
+});
+test('an hourly rate never ranks as if it were the whole job', () => {
+  const m = (id: string, value: number, per: 'job' | 'hour') => lead(id, { opportunity: worth({ value_low: value, value_high: value, currency: 'CAD', basis: 'stated', per }) });
+  assert.equal(ids(settle([m('h', 90000, 'hour'), m('j', 50000, 'job')], [], 'pays').list), 'jh');
+});
+test('age, place and reason read plainly', () => {
+  const now = Date.parse('2026-12-14T12:00:00Z'); assert.equal(age(lead('a'), now), '2 hours ago'); assert.equal(age(lead('a', { posted_at: '2026-12-13T11:00:00Z' }), now), '1 day ago'); assert.equal(age(lead('a', { created_at: undefined }), now), 'Not known');
+  assert.equal(town('Toronto, ON, Canada'), 'Toronto, ON'); assert.equal(town('12 King St, Austin, TX 78701, USA'), 'Austin, TX'); assert.equal(town('Lisbon, Portugal'), 'Lisbon, Portugal'); assert.equal(town(null), '');
+  assert.equal(whyOf(lead('a', { opportunity: worth({ reasons: ['Near you'] }) })), 'Near you');
+});
+test('a thousand leads are put in order quickly', () => { const many = Array.from({ length: 1000 }, (_, i) => lead(String(i), { opportunity: worth({ score: (i * 37) % 100 }) })), t = performance.now(); settle(many, [], 'best'); assert.ok(performance.now() - t < 100); });

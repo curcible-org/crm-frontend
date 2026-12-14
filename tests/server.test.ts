@@ -76,3 +76,7 @@ test('nothing new means nothing is sent again', async (t) => { const { sync } = 
 test('reading again keeps the page on screen, so a link that is shown once is not lost', async (t) => {
   const { sync } = await start(t), seen: string[] = []; sync.subscribe(() => seen.push(sync.load)); await sync.again(); assert.deepEqual([...new Set(seen)], ['ready']);
 });
+test('a taken lead can be given back, until something was done on it', async (t) => {
+  const { sync } = await start(t), a = await sync.run({ type: 'takeLead', key: 'k1', leadId: 'f2' }); assert.equal((await sync.run({ type: 'untakeLead', key: 'k2', leadId: 'f2' })).ok, true); assert.ok(!sync.state!.events.some((e) => e.id === a.subjectId));
+  const b = await sync.run({ type: 'takeLead', key: 'k3', leadId: 'f2' }); await sync.run({ type: 'note', key: 'k4', eventId: b.subjectId!, text: 'Called' }); assert.equal((await sync.run({ type: 'untakeLead', key: 'k5', leadId: 'f2' })).ok, false);
+});

@@ -1,38 +1,38 @@
 // Lead Finder: look for people who may want a photographer, then decide about each one by hand.
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { LoaderCircle, Search as Glass, TriangleAlert } from 'lucide-react';
-import { over, startSearch, useFound, type FoundLead, type Run, type Search } from '../app/found.ts';
-import { full, service, serviceCode, SERVICES } from '../app/leadchat.ts';
+import { del, patch, post, said } from '../app/api.ts';
+import { loadSearches, over, startSearch, useFound, type FoundLead, type Run, type Saved, type Search } from '../app/found.ts';
+import { full, service, words, serviceCode, SERVICES } from '../app/leadchat.ts';
 import { Progress } from '../app/ChatPanel.tsx';
-import { Empty, Flag, Head, Pager, Ready, Seg } from '../app/parts.tsx';
+import { Opportunities } from '../app/Opportunities.tsx';
+import { Empty, Head, Ready, Seg } from '../app/parts.tsx';
 import { Field, FormError, useErrorFocus } from '../app/forms.tsx';
-import { eventOf, first, nameOf, needOf, on, sourceOf, toCheck, town } from '../app/reallead.ts';
+import { sourceOf, toCheck } from '../app/reallead.ts';
 import { useMe, whenAt } from '../app/session.ts';
 import { useKept, useStore } from '../app/store.tsx';
 
-const PER_PAGE = 25, STATES: [string, (l: FoundLead) => boolean][] = [['To check', toCheck], ['Put off', (l) => l.status === 'deferred' && !toCheck(l)], ['Became an enquiry', (l) => l.status === 'taken'], ['Dismissed', (l) => l.status === 'dismissed']];
+const STATES: [string, (l: FoundLead) => boolean][] = [['To check', toCheck], ['Put off', (l) => l.status === 'deferred' && !toCheck(l)], ['Became an enquiry', (l) => l.status === 'taken'], ['Dismissed', (l) => l.status === 'dismissed']];
 const stateOf = (l: FoundLead) => STATES.find(([, f]) => f(l))?.[0] ?? '';
 const usd = (n: number) => `US$${n.toFixed(2)}`;
 const result = (r: Run) => (!over(r) ? 'Looking now' : r.status === 'failed' ? `Failed. ${r.errors[0] ?? 'Leads may have been missed.'}` : r.new_leads === undefined ? 'Finished' : r.new_leads === 0 ? 'Finished, nothing new found' : `Finished, ${r.new_leads} new`);
 
 export function Finder() {
-  const { href, go, open } = useStore(), { leads, searches, offline } = useFound(), me = useMe(), w = me.workspace, area = w.service_areas?.[0], usual: Search | null = w.services?.length || area ? { type: 'individual', city: area?.city ?? '', radius_miles: area?.radius_miles ?? 25, min_budget_usd: w.min_budget_usd ?? 0, services: w.services ?? [], portfolio_url: w.portfolio_url } : null, all = leads ?? [], runs = searches?.runs ?? [], running = runs.find((r) => !over(r));
-  const [tab, setTab] = useKept<'leads' | 'runs'>('d:tab', 'leads'), [show, setShow] = useKept('d:show', 'To check'), [source, setSource] = useKept('d:in', ''), [page, setPage] = useKept('d:page', 0);
-  const list = all.filter((l) => (!show || stateOf(l) === show) && (!source || sourceOf(l) === source)).sort(first), n = (x: string) => all.filter((l) => stateOf(l) === x).length, left = n('To check'), pages = Math.ceil(list.length / PER_PAGE), at = Math.min(page, Math.max(0, pages - 1)), sources = [...new Set(all.map(sourceOf))].sort();
+  const { href } = useStore(), { leads, searches, offline } = useFound(), me = useMe(), w = me.workspace, area = w.service_areas?.[0], usual: Search | null = w.services?.length || area ? { type: 'individual', city: area?.city ?? '', radius_miles: area?.radius_miles ?? 25, min_budget_usd: w.min_budget_usd ?? 0, services: w.services ?? [], portfolio_url: w.portfolio_url } : null, all = leads ?? [], runs = searches?.runs ?? [], running = runs.find((r) => !over(r));
+  const [tab, setTab] = useKept<'leads' | 'runs'>('d:tab', 'leads'), [show, setShow] = useKept('d:show', 'To check'), [source, setSource] = useKept('d:in', '');
+  const list = all.filter((l) => (!show || stateOf(l) === show) && (!source || sourceOf(l) === source)), n = (x: string) => all.filter((l) => stateOf(l) === x).length, left = n('To check'), sources = [...new Set(all.map(sourceOf))].sort();
   return <div className="page finder">
     <Head title="Lead Finder" sub={leads ? `${left} ${left === 1 ? 'lead' : 'leads'} to check` : ' '} />
     {searches ? <Ask last={runs.find((r) => r.search)?.search ?? usual} busy={!!running} /> : !offline && <div className="reading" role="status"><span className="sr">Reading your searches</span><i /></div>}
     {searches && <p className="meter"><strong>{usd(searches.spent_usd)} of {usd(searches.allowance_usd)}</strong> used this month, shared by every search.{searches.unknown_cost_runs > 0 && ` ${searches.unknown_cost_runs} ${searches.unknown_cost_runs === 1 ? 'search' : 'searches'} did not report a cost, so the real amount may be higher.`}{me.workspace.role === 'owner' && <> <a className="link" href={href('settings')}>Change the allowance</a></>}</p>}
     {!running && runs[0]?.status === 'failed' && <p className="note care"><TriangleAlert aria-hidden className="i" /><span>The last search{runs[0].search && `, in ${runs[0].search.city},`} failed. Leads may have been missed. <button className="link" onClick={() => setTab('runs')}>See searches</button></span></p>}
-    {running && <><p className="running" role="status"><LoaderCircle aria-hidden className="i spin" />Looking{running.search && ` in ${running.search.city}`}. You can keep working.</p>{running.search && <Progress search={running.search} run={running} />}</>}
+    {searches?.saved && <SavedSearches saved={searches.saved} owner={me.workspace.role === 'owner'} last={runs.find((r) => r.search)?.search ?? null} />}
+    {running && <><p className="running" role="status"><LoaderCircle aria-hidden className="i spin" />Looking{running.search && ` in ${running.search.city}`}. Leads appear below as they are found. You can keep working.</p>{running.search && <Progress search={running.search} run={running} />}</>}
     <nav className="tabs" aria-label="Show"><button aria-pressed={tab === 'leads'} onClick={() => setTab('leads')}>Leads<span className="n">{all.length}</span></button><button aria-pressed={tab === 'runs'} onClick={() => setTab('runs')}>Searches<span className="n">{runs.length}</span></button></nav>
     <Ready what="found leads">{offline && (!leads || !searches) ? <Empty title="Could not read found leads">The server is not answering. It is tried again when you come back to this page.</Empty> : tab === 'leads' ? <>
-      <div className="tools"><label><select aria-label="State" value={show} onChange={(e) => { setShow(e.target.value); setPage(0); }}><option value="">Every state</option>{STATES.map(([x]) => <option key={x} value={x}>{x} ({n(x)})</option>)}</select></label>{sources.length > 1 && <label><select aria-label="Found on" value={source} onChange={(e) => { setSource(e.target.value); setPage(0); }}><option value="">Found anywhere</option>{sources.map((x) => <option key={x}>{x}</option>)}</select></label>}</div>
-      {!list.length ? <Empty title={!all.length ? 'No leads found yet' : show === 'To check' && !source ? 'Every lead has been checked' : 'No leads here'} action={all.length && (show || source) ? <button className="btn" onClick={() => { setShow(''); setSource(''); }}>Show every lead</button> : undefined}>{!all.length ? 'Say what you photograph and where, then press Find leads. A search takes about four minutes.' : show === 'To check' && !source ? 'New ones appear here after a search.' : ''}</Empty>
-        : <><table className="grid posts"><caption className="sr">Leads found, the strongest first</caption><thead><tr><th scope="col">Who</th><th scope="col">Where</th><th scope="col">Found</th><th scope="col">On</th><th scope="col">State</th><th scope="col"><span className="sr">What you can do</span></th></tr></thead>
-          <tbody>{list.slice(at * PER_PAGE, (at + 1) * PER_PAGE).map((l) => { const to = l.status === 'taken' && l.event_id ? l.event_id : l.id; return <tr key={l.id} onClick={(e) => { if (!(e.target as HTMLElement).closest('a, button')) go('record', to); }}>
-            <th scope="row"><a href={href('record', to)}>{nameOf(l)}</a><small>{eventOf(l)}. {l.proof || `${needOf(l)}.`}</small></th><td className="ev">{town(l.location) || 'Not known'}</td><td className="dt">{on(l.created_at)}</td><td className="evd">{sourceOf(l)}{l.blocked && <Flag row={{ blocked: {} } as never} />}</td><td className="stg">{stateOf(l)}</td>
-            <td className="act">{l.status === 'taken' ? <a className="btn small" href={href('record', to)}>Open enquiry</a> : l.status === 'dismissed' ? <a className="btn small" href={href('record', to)}>Look again</a> : <button className="btn small" onClick={() => open('take', undefined, l.id)} aria-label={`Make an enquiry of ${nameOf(l)}`}>Take it</button>}</td></tr>; })}</tbody></table><Pager page={at} pages={pages} set={setPage} label="Pages of leads" /></>}
+      <div className="tools"><label><select aria-label="State" value={show} onChange={(e) => { setShow(e.target.value); }}><option value="">Every state</option>{STATES.map(([x]) => <option key={x} value={x}>{x} ({n(x)})</option>)}</select></label>{sources.length > 1 && <label><select aria-label="Found on" value={source} onChange={(e) => { setSource(e.target.value); }}><option value="">Found anywhere</option>{sources.map((x) => <option key={x}>{x}</option>)}</select></label>}</div>
+      {!list.length ? <Empty title={!all.length ? 'No leads found yet' : show === 'To check' && !source ? 'Every lead has been checked' : 'No leads here'} action={all.length && (show || source) ? <button className="btn" onClick={() => { setShow(''); setSource(''); }}>Show every lead</button> : undefined}>{!all.length ? 'Say what you photograph and where, then press Find leads. The best paying ones come first.' : show === 'To check' && !source ? 'New ones appear here after a search.' : ''}</Empty>
+        : <Opportunities key={`${show}|${source}`} leads={list} kept="d:opps" label="leads" />}
     </> : !runs.length ? <Empty title="No searches yet">Each search is listed here with what it found and what it cost.</Empty> : <table className="grid runs"><caption className="sr">Searches, newest first</caption><thead><tr><th scope="col">Where</th><th scope="col">Looking for</th><th scope="col">Started</th><th scope="col">Result</th><th scope="col" className="num">Cost</th></tr></thead>
       <tbody>{runs.map((r) => <tr key={r.run_id} className="still"><th scope="row">{r.search?.city ?? 'Not recorded'}{r.search && <small>within {r.search.radius_miles} miles</small>}</th><td className="ev">{r.search ? r.search.services.map(service).join(', ') : 'Not recorded'}</td><td className="dt">{whenAt(r.created_at)}</td><td className={`nx ${r.status}`}>{r.status === 'failed' && <TriangleAlert aria-hidden className="i" />}{result(r)}{r.status === 'completed' && r.errors.map((x) => <small key={x}>{x}</small>)}</td><td className="num">{r.cost_usd == null ? (over(r) ? 'Not reported' : '') : usd(r.cost_usd)}</td></tr>)}</tbody></table>}
     </Ready>
@@ -40,6 +40,18 @@ export function Finder() {
 }
 
 const LEVELS = [['', 'Not said'], ['beginner', 'Starting out'], ['intermediate', 'Some experience'], ['expert', 'Very experienced']] as const;
+const EVERY = [['off', 'Only when I ask'], ['day', 'Every day'], ['week', 'Every week']] as const;
+/** Searches that can run by themselves. They are off until an owner turns one on, and stay within the allowance. */
+function SavedSearches({ saved, owner, last }: { saved: Saved[]; owner: boolean; last: Search | null }) {
+  const { say } = useStore(), [busy, setBusy] = useState(false);
+  const act = async (f: () => Promise<unknown>, text: string) => { setBusy(true); try { await f(); await loadSearches(); say(text); } catch (e) { say(said(e), true); } finally { setBusy(false); } };
+  if (!saved.length && !(owner && last)) return null;
+  return <details className="plainopen savedones"><summary>Saved searches{saved.length > 0 && ` (${saved.length})`}</summary>
+    {saved.length > 0 && <ul className="people">{saved.map((s) => <li key={s.id}><strong>{words(s.search)}</strong><span>{[s.every !== 'off' && s.next_at && `Next ${whenAt(s.next_at)}`, s.spent_usd != null && `${usd(s.spent_usd)} this month`].filter(Boolean).join('. ')}</span>
+      {owner ? <span className="rowacts"><select aria-label={`When to run: ${words(s.search)}`} disabled={busy} value={s.every} onChange={(e) => { const every = e.target.value; void act(() => patch(`/saved-searches/${encodeURIComponent(s.id)}`, { every }), every === 'off' ? 'It runs only when you ask.' : 'Saved. It stays within the allowance.'); }}>{EVERY.map(([id, t]) => <option key={id} value={id}>{t}</option>)}</select><button className="btn small" disabled={busy} aria-label={`Remove: ${words(s.search)}`} onClick={() => void act(() => del(`/saved-searches/${encodeURIComponent(s.id)}`), 'Saved search removed. The leads it found stay.')}>Remove</button></span> : <span>{EVERY.find(([id]) => id === s.every)?.[1]}</span>}</li>)}</ul>}
+    {owner && last && !saved.some((s) => words(s.search) === words(last)) && <p className="acts"><button className="btn small" disabled={busy} onClick={() => void act(() => post('/saved-searches', { search: last, every: 'off' }), 'Saved. Choose how often it runs.')}>Save the last search</button></p>}
+  </details>;
+}
 /** What to look for. It starts from the last search of this studio, or from what Settings says it does. */
 function Ask({ last, busy }: { last: Search | null; busy: boolean }) {
   const { say } = useStore(), [errors, setErrors] = useKept<Record<string, string> | undefined>('find:errors', undefined), [sending, setSending] = useKept('find:sending', false), ref = useErrorFocus(errors);
@@ -60,9 +72,11 @@ function Ask({ last, busy }: { last: Search | null; busy: boolean }) {
     setSending(false);
     if ('problem' in a) setErrors({ form: a.problem }); else { setErrors(undefined); say(`Looking for ${full(s)}`); }
   };
+  const [wide, setWide] = useKept('find:wide', !last?.city || !last.services.length), plain = !wide && !errors;
   return <form ref={ref} className="ask" data-form="search" noValidate onSubmit={(e) => { e.preventDefault(); if (!busy && !sending) void send(); }}>
     <FormError text={errors?.form} />
-    <Field label="City" error={errors?.city}>{(a) => <input {...a} value={city} placeholder="One city at a time" autoComplete="off" onChange={(e) => setCity(e.target.value)} />}</Field>
+    {plain && <p className="brief"><strong>{services.map(service).join(' and ')} in {city}</strong>, within {miles} miles, jobs from US${from || 0} <button type="button" className="link" onClick={() => setWide(true)}>Change</button></p>}
+    {!plain && <><Field label="City" error={errors?.city}>{(a) => <input {...a} value={city} placeholder="One city at a time" autoComplete="off" onChange={(e) => setCity(e.target.value)} />}</Field>
     <Field label="Within, miles" error={errors?.miles}>{(a) => <input {...a} type="number" min={1} max={500} inputMode="numeric" value={miles} onChange={(e) => setMiles(e.target.value)} />}</Field>
     <Field label="Jobs from, US$" error={errors?.from}>{(a) => <input {...a} type="number" min={0} inputMode="decimal" value={from} onChange={(e) => setFrom(e.target.value)} />}</Field>
     <fieldset className="opts kinds"><legend>Looking for</legend>{choices.map((k) => <label key={k}><input type="checkbox" checked={kinds.includes(k)} aria-invalid={errors?.services ? true : undefined} onChange={(e) => setKinds(e.target.checked ? [...kinds, k] : kinds.filter((x) => x !== k))} /><span>{service(k)}</span></label>)}{errors?.services && <p className="err"><TriangleAlert aria-hidden className="i" />{errors.services}</p>}</fieldset>
@@ -72,8 +86,8 @@ function Ask({ last, busy }: { last: Search | null; busy: boolean }) {
       <Field label="Your experience">{(a) => <select {...a} value={level} onChange={(e) => setLevel(e.target.value)}>{LEVELS.map(([id, t]) => <option key={id} value={id}>{t}</option>)}</select>}</Field>
       <Field label="Your portfolio" error={errors?.site}>{(a) => <input {...a} type="url" placeholder="https://" value={site} onChange={(e) => setSite(e.target.value)} />}</Field></div>
       <Field label="Details to look for">{(a) => <textarea {...a} rows={2} maxLength={500} value={details} onChange={(e) => setDetails(e.target.value)} />}</Field>
-      <div className="workas"><span>You work as</span><Seg label="You work as" value={type} set={setType} options={[['individual', 'Individual'], ['business', 'Company']]} /></div></details>
+      <div className="workas"><span>You work as</span><Seg label="You work as" value={type} set={setType} options={[['individual', 'Individual'], ['business', 'Company']]} /></div></details></>}
     <button className="btn main" type="submit" disabled={busy || sending}><Glass aria-hidden className="i" />{sending ? 'Starting' : 'Find leads'}</button>
-    <p className="hint">A search takes about four minutes and uses some of this month’s allowance. Nobody is contacted.</p>
+    <p className="hint">The first leads come while it looks. A search uses some of this month’s allowance. Nobody is contacted.</p>
   </form>;
 }

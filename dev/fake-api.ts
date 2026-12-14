@@ -7,15 +7,16 @@ import { setTeam, type Member, type Studio } from '../src/core/studio.ts';
 import { SAMPLE_NOW, makeStudio } from '../tests/sample.ts';
 
 type Any = Record<string, any>;
-interface Space { w: Any; state: Studio; version: number; team: Any[]; invites: Any[]; leads: Any[]; runs: Any[]; talk: Record<string, Any[]>; spent: number; touched: Record<string, number>; receipts: Record<string, Any> }
+interface Space { w: Any; state: Studio; version: number; team: Any[]; invites: Any[]; leads: Any[]; runs: Any[]; talk: Record<string, Any[]>; spent: number; saved: Any[]; touched: Record<string, number>; receipts: Record<string, Any> }
 const CLASH = 'Someone else changed this while you were working. Check it, then save again.';
 export const PASSWORD = 'practice-only-1';
 const digits = (x: string) => x.replace(/\D/g, '').slice(-10), same = (a = '', b = '') => !!a && !!b && (a.includes('@') ? a.toLowerCase() === b.toLowerCase() : digits(a) === digits(b));
 const blank = (): Studio => { const s = makeStudio(); return { ...s, contacts: [], events: [], tasks: [], sources: [], restrictions: [], jobs: [], history: [], threads: {}, bookings: {}, archive: [], moreDays: {}, known: {}, looksAfter: {}, strays: [], partners: [], signOff: '', capacity: { ...s.capacity, days: {} } }; };
-const lead = (id: string, name: string, x: Any = {}) => ({ id, name, score: 6, reason: 'They hold events in the area.', matched_service: 'events', source: 'apify_maps', source_ref: `https://example.com/${id}`, location: 'Toronto, ON, Canada', phone: null, email: null, website: null, social_url: null, intent: 'cold', proof: null, status: 'new', revisit_on: null, blocked: false, event_id: null, link: `https://example.com/${id}`, posted_at: null, created_at: '2026-12-13T15:00:00Z', their_words: null, facts: null, ...x });
+const lead = (id: string, name: string, x: Any = {}) => ({ id, name, score: 6, reason: 'They hold events in the area.', matched_service: 'events', source: 'apify_maps', source_ref: `https://example.com/${id}`, location: 'Toronto, ON, Canada', phone: null, email: null, website: null, social_url: null, intent: 'cold', proof: null, status: 'new', revisit_on: null, blocked: false, event_id: null, link: `https://example.com/${id}`, posted_at: null, created_at: '2026-12-13T15:00:00Z', their_words: null, facts: null, opportunity: null, wanted_on: null, ...x });
+const worth = (score: number, basis: string, low: number | null, high: number | null, ...reasons: string[]) => ({ opportunity: { score, value_low: low && low * 100, value_high: high && high * 100, per: 'job', currency: low == null ? null : 'CAD', basis, reasons } });
 
 export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
-  const space = (id: string, w: Any, state: Studio, team: Any[]): Space => ({ w: { id, timezone: 'America/Toronto', country: 'CA', currency: 'CAD', allowance_usd: 5, services: [], service_areas: [], portfolio_url: null, min_budget_usd: 0, ...w }, state: { ...state, receipts: {} }, version: 1, team, invites: [], leads: [], runs: [], talk: {}, spent: 0, touched: {}, receipts: {} });
+  const space = (id: string, w: Any, state: Studio, team: Any[]): Space => ({ w: { id, timezone: 'America/Toronto', country: 'CA', currency: 'CAD', allowance_usd: 5, services: [], service_areas: [], portfolio_url: null, min_budget_usd: 0, ...w }, state: { ...state, receipts: {} }, version: 1, team, invites: [], leads: [], runs: [], talk: {}, spent: 0, saved: [], touched: {}, receipts: {} });
   const member = (id: string, user: string | null, name: string, role: string, role_title: string) => ({ id, user, name, role, role_title, shoots: true, signs_in: !!user });
   const users: Any[] = [{ id: 'u1', name: 'Asha Raman', email: 'owner@example.com', password: PASSWORD, at: 's1' }, { id: 'u2', name: 'Kiran Dsouza', email: 'member@example.com', password: PASSWORD, at: 's1' }, { id: 'u3', name: 'Omar Haddad', email: 'empty@example.com', password: PASSWORD, at: 's2' }];
   // In the store nobody is "you": the owner is m1.
@@ -28,9 +29,9 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
   };
   spaces.s1.state.sources = []; spaces.s1.state.jobs = [];
   spaces.s1.leads = [
-    lead('f1', 'Looking for a wedding photographer', { score: 9, source: 'reddit_requests', intent: 'asked', proof: 'We marry in August and still need a photographer.', matched_service: 'wedding', posted_at: '2026-12-13T14:00:00Z', reason: 'They asked for a photographer.', their_words: 'We marry in August and still need a photographer. About 80 guests, small garden. Any advice?' }),
-    lead('f2', 'Maple Hall | Hannah Cole', { score: 8, email: 'hannah@example.com', phone: '(416) 555-0110', website: 'https://example.com/maple', intent: 'likely', matched_service: 'wedding', facts: 'A hall for 200 people. Open every day.' }),
-    lead('f3', 'Birch Events', { phone: '(416) 555-0142', score: 7 }), lead('f4', 'Cedar Realty', { email: 'old@example.com', matched_service: 'real_estate', status: 'deferred', revisit_on: '2027-01-11' }),
+    lead('f1', 'Looking for a wedding photographer', { score: 9, source: 'reddit_requests', intent: 'asked', proof: 'We marry in August and still need a photographer.', matched_service: 'wedding', posted_at: '2026-12-13T14:00:00Z', wanted_on: 'August', ...worth(88, 'stated', 3000, 3500, 'They asked today, name a price, and only two people answered.'), reason: 'They asked for a photographer.', their_words: 'We marry in August and still need a photographer. About 80 guests, small garden. Any advice?' }),
+    lead('f2', 'Maple Hall | Hannah Cole', { score: 8, email: 'hannah@example.com', phone: '(416) 555-0110', website: 'https://example.com/maple', intent: 'likely', matched_service: 'wedding', ...worth(61, 'studio', 2800, 4200, 'A wedding hall in your area without a photographer on its page.'), facts: 'A hall for 200 people. Open every day.' }),
+    lead('f3', 'Birch Events', { phone: '(416) 555-0142', score: 7, ...worth(34, 'unknown', null, null, 'Holds events near you. Nobody asked for a photographer.') }), lead('f4', 'Cedar Realty', { email: 'old@example.com', matched_service: 'real_estate', status: 'deferred', revisit_on: '2027-01-11' }),
     lead('f5', 'Lakeside Club', { phone: '(647) 555-0111', blocked: true }), lead('f6', 'Pine Studio Rentals', { status: 'dismissed' }),
   ];
   const ask = { type: 'individual', city: 'Toronto', radius_miles: 25, min_budget_usd: 500, services: ['wedding', 'events'], details: '', target_clients: [], experience_level: null, portfolio_url: null };
@@ -61,8 +62,9 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
       const ev = id('e'), who = c.contactId ?? id('c'), name = found.name.split(' | ').pop(); if (!c.contactId) next.contacts.push({ id: who, name });
       next.events.push({ id: ev, title: found.matched_service === 'wedding' ? 'Wedding' : 'Event', place: found.location, contactId: who, day: null, owner: 'you', channel: found.email ? 'email' : found.phone ? 'phone' : 'public', address: found.email ?? found.phone ?? null, stage: 'new', receivedAt: api.now, origin: found.source === 'reddit_requests' ? 'Reddit' : 'Google Maps', words: found.their_words ?? undefined, missing: [] });
       next.tasks.push({ id: id('t'), eventId: ev, purpose: found.email || found.phone ? 'respond' : 'public-reply', state: 'open', due: api.now, timed: false, why: found.intent === 'asked' ? 'They asked for a photographer' : 'Make a first introduction' }); next.looksAfter[ev] = 'you'; note(ev, 'Taken from a search'); Object.assign(found, { status: 'taken', event_id: ev }); subject = ev; message = `${name} is now an enquiry.`;
-    } else if (c.type === 'dismissLead') { if (!c.reason) return no({ reason: 'Choose a reason.' }); Object.assign(found!, { status: 'dismissed' }); message = 'Dismissed. You can bring it back.'; }
+    } else if (c.type === 'dismissLead') { Object.assign(found!, { status: 'dismissed' }); message = 'Dismissed. You can bring it back.'; }
     else if (c.type === 'deferLead') { if (!c.on) return no({ on: 'Choose a day.' }); Object.assign(found!, { status: 'deferred', revisit_on: c.on }); message = 'Put off.'; }
+    else if (c.type === 'untakeLead') { const ev = found!.event_id; if (next.history.some((h) => h.subjectId === ev && h.text !== 'Taken from a search')) return no({ form: 'Something was already done on this enquiry, so it stays.' }); next.events = next.events.filter((e) => e.id !== ev); next.tasks = next.tasks.filter((t) => t.eventId !== ev); next.history = next.history.filter((h) => h.subjectId !== ev); delete next.looksAfter[ev]; Object.assign(found!, { status: 'new', event_id: null }); message = 'It is back in your leads.'; }
     else if (c.type === 'restoreLead') { Object.assign(found!, { status: 'new', revisit_on: null }); message = 'It is back in your leads.'; }
     else if (c.type === 'note') { if (!c.text.trim()) return no({ text: 'Write something first.' }); note(c.eventId, c.text); message = 'Note saved.'; }
     else if (c.type === 'contact') { const e = next.events.find((x) => x.id === c.eventId)!; Object.assign(e, { channel: c.channel as Channel, address: c.address }); if (e.contactId) next.contacts.find((x) => x.id === e.contactId)!.name = c.name; else { e.contactId = id('c'); next.contacts.push({ id: e.contactId, name: c.name }); } note(e.id, 'Contact details changed'); message = 'Contact details saved.'; }
@@ -92,7 +94,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     if (path === '/invites/accept') { const s = given(), i = s.invites.find((x) => x.token === body.token)!; if (i.email !== user.email) refuse(403, 'This invitation is for another email address.'); s.team.push({ ...member(id('m'), user.id, user.name, i.role, ''), shoots: i.shoots }); s.invites = s.invites.filter((x) => x !== i); user.at = s.w.id; s.version++; }
     const s = mine().find((x) => x.w.id === user.at) ?? mine()[0]; if (!s) return refuse(403, 'You are not in a studio.');
     const me = s.team.find((m) => m.user === user.id)!, owner = () => { if (me.role !== 'owner') refuse(403, 'Only an owner can do this.'); }, who = () => ({ user: { id: user.id, name: user.name, email: user.email }, workspace: { ...s.w, role: me.role }, workspaces: mine().map((x) => ({ id: x.w.id, name: x.w.name, role: x.team.find((m) => m.user === user.id)!.role })) });
-    const real = (x: string) => (x === 'you' ? me.id : x), searches = () => ({ runs: s.runs, spent_usd: s.spent, allowance_usd: s.w.allowance_usd, unknown_cost_runs: s.runs.filter((r) => r.cost_usd == null && r.finished_at).length }), shown = (l: Any) => { const { their_words: _t, facts: _f, ...x } = l; return x; };
+    const real = (x: string) => (x === 'you' ? me.id : x), searches = () => ({ runs: s.runs, spent_usd: s.spent, allowance_usd: s.w.allowance_usd, unknown_cost_runs: s.runs.filter((r) => r.cost_usd == null && r.finished_at).length, saved: s.saved }), shown = (l: Any) => { const { their_words: _t, facts: _f, ...x } = l; return x; };
     const [, a, b] = path.split('/');
     switch (`${method} /${a}${b ? '/:id' : ''}`) {
       case 'POST /auth/:id': for (const t of Object.keys(sessions)) if (sessions[t] === user.id) delete sessions[t]; cookie(''); return {};
@@ -115,8 +117,13 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
       case 'POST /searches': {
         if (s.runs.some((r) => !r.finished_at)) refuse(409, 'A search is already running. Wait until it is done.'); if (s.spent + 0.6 > s.w.allowance_usd) refuse(402, 'This month’s allowance is used up. An owner can raise it in Settings.');
         const r: Any = { run_id: id('r'), status: 'running', errors: [], steps: [{ id: 'a', node: 'discover', source: 'apify_maps', status: 'running', summary: '' }], created_at: new Date().toISOString(), finished_at: null, search: body, cost_usd: null, new_leads: 0 }; s.runs.unshift(r);
-        setTimeout(() => { s.leads.push(lead(id('f'), 'Willow House', { run: r.run_id, score: 8, email: 'willow@example.com' })); Object.assign(r, { status: 'completed', finished_at: new Date().toISOString(), cost_usd: 0.22, new_leads: 1 }); r.steps[0].status = 'completed'; s.spent += 0.22; }, 3000).unref(); return { run_id: r.run_id };
+        const add = (name: string, x: Any) => { s.leads.push(lead(id('f'), name, { run: r.run_id, created_at: new Date().toISOString(), ...x })); };
+        setTimeout(() => add('Garden party in June', { score: 9, intent: 'asked', source: 'reddit_requests', ...worth(93, 'stated', 1800, 1800, 'They asked an hour ago and name a price.') }), 1500).unref();
+        setTimeout(() => { add('Willow House', { score: 8, email: 'willow@example.com' }); Object.assign(r, { status: 'completed', finished_at: new Date().toISOString(), cost_usd: 0.22, new_leads: 2 }); r.steps[0].status = 'completed'; s.spent += 0.22; }, 9000).unref(); return { run_id: r.run_id };
       }
+      case 'POST /saved-searches': owner(); s.saved.push({ id: id('w'), search: body.search, every: body.every, next_at: null, spent_usd: 0 }); return {};
+      case 'PATCH /saved-searches/:id': owner(); Object.assign(s.saved.find((x) => x.id === b)!, { every: body.every, next_at: body.every === 'off' ? null : '2026-12-15T12:00:00Z' }); return {};
+      case 'DELETE /saved-searches/:id': owner(); s.saved = s.saved.filter((x) => x.id !== b); return {};
       case 'GET /conversation': return { messages: s.talk[user.id] ?? [] };
       case 'DELETE /conversation': s.talk[user.id] = []; return {};
       case 'POST /chat': {

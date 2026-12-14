@@ -148,7 +148,7 @@ function book(prev: Studio, c: BookCommand): StudioResult {
 }
 
 // ---- leads: one row type for events, posts, unfinished forms, partners and the archive ----
-export const VIEWS = [['all', 'All'], ['enquiries', 'Enquiries'], ['found', 'Found'], ['unassigned', 'Unassigned'], ['partners', 'Partners'], ['archived', 'Archived']] as const;
+export const VIEWS = [['found', 'Opportunities'], ['enquiries', 'Enquiries'], ['all', 'All'], ['unassigned', 'Unassigned'], ['partners', 'Partners'], ['archived', 'Archived']] as const;
 export type View = (typeof VIEWS)[number][0] | 'website' | 'requests' | 'review';
 export const STAGE: Record<EventRec['stage'], string> = { new: 'New', contacted: 'Contacted', replied: 'Replied', quoted: 'Quoted', booked: 'Booked' };
 export interface Lead {

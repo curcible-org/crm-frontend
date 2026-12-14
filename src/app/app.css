@@ -248,3 +248,12 @@ button:disabled { cursor: default; }
 @container stage (max-width: 720px) { .leads .head:has(.acts > :nth-child(3)) { flex-wrap: wrap; } .leads .head:has(.acts > :nth-child(3)) .acts { width: 100%; } .leads .head:not(:has(.acts > :nth-child(3))) { position: static; } .leads .head:not(:has(.acts > :nth-child(3))) > div:first-child { padding-right: 0; } .leads .head:not(:has(.acts > :nth-child(3))) .acts > .agentopen { position: static; } .leads .head .acts { flex-wrap: nowrap; } }
 .diary > section + section { margin-top: 18px; }
 .toast .btn.undo { background: transparent; border-color: rgb(255 255 255 / .6); color: #fff; min-height: 36px; } .toast .btn.undo:hover { background: rgb(255 255 255 / .15); }
+
+/* ---- opportunities ---- */
+.offers th { max-width: 420px; } .grid.offers tbody th { white-space: normal; } .offers th small { margin-top: 2px; line-height: 1.42; } .offers .dt { white-space: normal; } .offers .pay { font-weight: 600; } .offers .pay small { font-weight: 400; } .offers td small { display: block; color: var(--slate); } .offers .fresh { white-space: nowrap; } .offers .act { text-align: right; padding-right: 0; } .decide { display: inline-flex; gap: 6px; } .opps > .tools { justify-content: flex-start; min-height: 44px; }
+.best { display: grid; } .best li { display: flex; gap: 12px; justify-content: space-between; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); } .best a { font-weight: 650; color: var(--ink); text-decoration: none; } .best a:hover { text-decoration: underline; } .best p { font-size: 15px; }
+.brief { flex-basis: 100%; font-size: 17px; } .savedones { margin: 4px 0 12px; } .savedones select { width: auto; }
+@container stage (max-width: 1080px) { .offers .dt, .offers thead th:nth-child(3) { display: none; } }
+@container stage (max-width: 720px) {
+  .offers thead { display: none; } .offers tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 14px 0; } .offers tbody :is(th, td) { padding: 0; display: block; } .offers tbody th { grid-column: 1 / -1; } .offers .ev, .offers .dt { grid-column: 1; display: block; } .offers .pay { grid-column: 2; grid-row: 2 / 4; text-align: right; } .offers .fresh { grid-column: 1; } .offers .fresh small { display: inline; margin-left: 6px; } .offers .act { grid-column: 1 / -1; margin-top: 8px; } .offers .decide { display: grid; grid-template-columns: 1fr 1fr; } .offers .decide .btn { min-height: 44px; } .best li { display: grid; } .best .decide { display: grid; grid-template-columns: 1fr 1fr; }
+}

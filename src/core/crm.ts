@@ -29,13 +29,13 @@ export type ServerCommand =
   | (K & { type: 'takeLead'; leadId: string; contactId?: string; sure?: boolean })
   | (K & { type: 'dismissLead'; leadId: string; reason: string })
   | (K & { type: 'deferLead'; leadId: string; on: string; reason: string })
-  | (K & { type: 'restoreLead'; leadId: string })
+  | (K & { type: 'restoreLead' | 'untakeLead'; leadId: string })
   | (K & { type: 'note'; eventId: string; text: string })
   | (K & { type: 'contact'; eventId: string; name: string; channel: Channel; address: string })
   | (K & { type: 'addMessage'; eventId?: string; channel: Channel; from: string; at: string; text: string })
   | (K & { type: 'addPartner' | 'removePartner'; name: string });
 export type AnyCommand = CrmCommand | ServerCommand;
-const REMOTE = new Set(['takeLead', 'dismissLead', 'deferLead', 'restoreLead', 'note', 'contact', 'addMessage', 'addPartner', 'removePartner']);
+const REMOTE = new Set(['takeLead', 'dismissLead', 'deferLead', 'restoreLead', 'untakeLead', 'note', 'contact', 'addMessage', 'addPartner', 'removePartner']);
 export const isRemote = (c: AnyCommand): c is ServerCommand => REMOTE.has(c.type);
 const OURS = new Set(['assign', 'remind', 'quote', 'lose', 'restrict', 'deposit', 'settle', 'discard', 'capacity', 'day', 'signOff', 'learn', 'cancel', 'reopen']);
 const isOurs = (c: CrmCommand): c is Ours => OURS.has(c.type);

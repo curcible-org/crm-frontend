@@ -2,15 +2,18 @@
 import { useSyncExternalStore } from 'react';
 import { get, post, said } from './api.ts';
 
+/** How good a lead is for this studio. The server works it out, with the reasons and where the amount comes from. */
+export interface Opportunity { score: number; value_low: number | null; value_high: number | null; per?: 'job' | 'hour' | 'day'; currency: string | null; /* whole cents */ basis: 'stated' | 'studio' | 'unknown'; reasons: string[] }
+export interface Saved { id: string; search: Search; every: 'off' | 'day' | 'week'; next_at?: string | null; spent_usd?: number }
 export interface FoundLead {
   id: string; name: string; score: number; reason: string | null; matched_service: string | null; source: string; source_ref: string; location: string | null; phone: string | null; email: string | null; website: string | null; social_url: string | null;
   intent?: 'asked' | 'likely' | 'cold' | null; proof?: string | null; created_at?: string; posted_at?: string | null; link?: string | null;
-  status?: 'new' | 'taken' | 'deferred' | 'dismissed'; revisit_on?: string | null; blocked?: boolean; event_id?: string | null; their_words?: string | null; facts?: string | null;
+  status?: 'new' | 'taken' | 'deferred' | 'dismissed'; revisit_on?: string | null; blocked?: boolean; event_id?: string | null; their_words?: string | null; facts?: string | null; opportunity?: Opportunity | null; wanted_on?: string | null;
 }
 export interface Search { type: 'individual' | 'business'; city: string; radius_miles: number; min_budget_usd: number; services: string[]; details?: string; target_clients?: string[]; experience_level?: string | null; portfolio_url?: string | null }
 export interface Step { id: string; node: string; source: string | null; status: string; summary: string }
 export interface Run { run_id: string; status: string; errors: string[]; steps: Step[]; created_at: string; finished_at: string | null; search?: Search | null; cost_usd?: number | null; new_leads?: number; leads?: FoundLead[] }
-export interface Searches { runs: Run[]; spent_usd: number; allowance_usd: number; unknown_cost_runs: number }
+export interface Searches { runs: Run[]; spent_usd: number; allowance_usd: number; unknown_cost_runs: number; saved?: Saved[] }
 interface Found { leads: FoundLead[] | null; searches: Searches | null; offline: boolean }
 export const over = (r: Run) => r.status === 'completed' || r.status === 'failed';
 
@@ -30,6 +33,7 @@ export async function loadSearches() {
     const searches = await still(get<Searches>('/searches')), on = searches.runs.some((r) => !over(r));
     set({ searches, offline: false });
     if (was.some((id) => searches.runs.some((r) => r.run_id === id && over(r)))) void loadLeads();
+    if (on) void loadLeads(); // they are saved as each source finishes
     if (on) timer = setTimeout(() => void loadSearches(), 4000);
   } catch { if (here === where) { set({ offline: true }); if (was.length) timer = setTimeout(() => void loadSearches(), 8000); } }
 }

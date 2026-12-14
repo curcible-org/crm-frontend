@@ -13,7 +13,8 @@ Open http://127.0.0.1:5190. `BACKEND_URL` says where the backend runs (default h
 **Without a backend:** `npm run practice` starts a small practice server on port 5198 with invented people. The accounts
 are at the top of `makeApi` in `dev/fake-api.ts`. Then run `BACKEND_URL=http://127.0.0.1:5198 npm run dev`.
 
-**Checks:** `npm run check` builds the pages and runs the tests. It needs Node 22.18 or newer.
+**Checks:** `npm run check` builds the pages and runs the tests. It needs Node 22.18 or newer, because the tests
+are run straight from TypeScript. `.nvmrc` names the version used here, so `nvm use` is enough.
 One test reads the built pages and fails when it finds invented names or dates in them.
 
 - `src/core`: the studio's rules. The backend has the same rules and decides. Here they give an answer at once.

@@ -1,6 +1,7 @@
 // How a found lead reads on the pages. Only what is stored is shown: a missing date or amount stays empty.
+import { formatCents } from '../core/money.ts';
 import { whenAt } from './session.ts';
-import { TODAY } from '../core/model.ts';
+import { TODAY, shortDate } from '../core/model.ts';
 import { type FoundLead } from './found.ts';
 import { SOURCES, service } from './leadchat.ts';
 
@@ -20,7 +21,35 @@ export const web = (u: string | null) => (u && /^https?:\/\//i.test(u) ? u : nul
 export const needOf = (l: FoundLead) => (l.intent === 'asked' ? 'Asked for a photographer' : l.intent === 'likely' ? 'May need a photographer' : l.intent === 'cold' ? 'Hasn’t asked yet' : 'Not checked yet');
 export const stepOf = (l: FoundLead) => (l.phone ? 'Call' : l.email ? 'Email' : isPost(l) && postOf(l) ? 'Read the post' : web(l.website) ? 'Visit their website' : web(l.social_url) ? 'See their profile' : 'Find a contact');
 const rank = (l: FoundLead) => (l.intent ? { asked: 3, likely: 2, cold: 1 }[l.intent] ?? 0 : 0);
-export const first = (a: FoundLead, b: FoundLead) => rank(b) - rank(a) || b.score - a.score || a.name.localeCompare(b.name);
+/** Best first. The server's order counts. A lead it has not weighed yet comes after, people who asked first. */
+export const first = (a: FoundLead, b: FoundLead) => (b.opportunity?.score ?? -1) - (a.opportunity?.score ?? -1) || rank(b) - rank(a) || b.score - a.score || a.name.localeCompare(b.name);
+export const ORDERS = [['best', 'Best first'], ['new', 'Newest'], ['pays', 'Pays most']] as const;
+export type Order = (typeof ORDERS)[number][0];
+const since = (l: FoundLead) => l.posted_at ?? l.created_at ?? '', top = (l: FoundLead) => l.opportunity?.value_high ?? l.opportunity?.value_low ?? -1;
+const PER = ['job', 'day', 'hour'];
+const BY: Record<Order, (a: FoundLead, b: FoundLead) => number> = {
+  best: first, new: (a, b) => since(b).localeCompare(since(a)) || first(a, b),
+  // Amounts in two currencies, or a whole job and an hourly rate, are never compared: each kind is sorted on its own.
+  pays: (a, b) => Number(top(b) >= 0) - Number(top(a) >= 0) || (a.opportunity?.currency ?? '').localeCompare(b.opportunity?.currency ?? '') || PER.indexOf(a.opportunity?.per ?? 'job') - PER.indexOf(b.opportunity?.per ?? 'job') || top(b) - top(a) || first(a, b),
+};
+/** The list as it was shown, without the ones that are gone. New ones are counted, not pushed in. */
+export function settle(leads: FoundLead[], shown: string[], order: Order): { list: FoundLead[]; waiting: number } {
+  const here = new Map(leads.map((l) => [l.id, l])), old = shown.flatMap((id) => here.get(id) ?? []);
+  return old.length ? { list: old, waiting: leads.length - old.length } : { list: [...leads].sort(BY[order]), waiting: 0 };
+}
+/** An amount is shown only when the server says where it comes from. */
+export const pays = (l: FoundLead) => {
+  const o = l.opportunity; if (!o || o.basis === 'unknown' || (o.value_low == null && o.value_high == null)) return '';
+  const low = o.value_low ?? o.value_high!, high = o.value_high ?? low;
+  return `${o.currency ?? ''} ${formatCents(low)}${high > low ? ` to ${formatCents(high)}` : ''}${o.per === 'hour' ? ' an hour' : o.per === 'day' ? ' a day' : ''}`.trim();
+};
+export const paidBy = (l: FoundLead) => (pays(l) ? (l.opportunity!.basis === 'stated' ? 'They named it' : 'From your own prices') : '');
+export const whyOf = (l: FoundLead) => l.opportunity?.reasons[0] ?? (l.proof || `${needOf(l)}.`);
+export const wantedOn = (l: FoundLead) => (l.wanted_on ? (/^\d{4}-\d\d-\d\d$/.test(l.wanted_on) ? shortDate(l.wanted_on) : l.wanted_on) : '');
+export const age = (l: FoundLead, now = Date.now()) => {
+  const h = Math.max(0, (now - Date.parse(since(l))) / 36e5); if (Number.isNaN(h)) return 'Not known';
+  const say = (n: number, x: string) => `${n} ${x}${n === 1 ? '' : 's'} ago`; return h < 1 ? 'Within the hour' : h < 24 ? say(Math.floor(h), 'hour') : h < 24 * 60 ? say(Math.floor(h / 24), 'day') : say(Math.floor(h / 24 / 30), 'month');
+};
 export const on = (iso?: string | null) => (iso ? whenAt(iso).split(',').slice(0, 2).join(',') : '');
 /** Found leads somebody still has to decide about. One that was put off comes back on its day. */
 export const toCheck = (l: FoundLead) => (l.status ?? 'new') === 'new' || (l.status === 'deferred' && (l.revisit_on ?? '') <= TODAY);
