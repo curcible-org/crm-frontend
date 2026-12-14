@@ -69,3 +69,7 @@ test('a place that a visitor left open is said plainly, and never guessed', asyn
   assert.equal(placed(e.title, e.place, ' in '), 'Wedding, place not known'); assert.equal(placed('Wedding', 'Hamilton', ' in '), 'Wedding in Hamilton');
   assert.equal(askOf(e, { label: 'Venue or place', ask: 'Do you have a place in mind?' }), 'Do you have a place in mind?'); assert.match(fill('At {place}.', { place: e.place }), /\[place\]/);
 });
+test('a moment from the server is shown on the studio’s own clock, also around midnight', async () => {
+  const { studioTime } = await import('../src/app/session.ts'), zone = 'America/Toronto';
+  assert.equal(studioTime('2026-12-14T08:32:10.5+00:00', zone), '2026-12-14T03:32'); assert.equal(studioTime('2026-07-01T04:05:00Z', zone), '2026-07-01T00:05'); assert.equal(studioTime('2026-12-14T04:59:00Z', zone), '2026-12-13T23:59'); assert.equal(studioTime('2026-12-14T10:30', zone), '2026-12-14T10:30');
+});

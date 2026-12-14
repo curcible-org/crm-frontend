@@ -6,7 +6,7 @@ import { stamp } from '../core/studio.ts';
 import { get, post, put, said } from './api.ts';
 import { Field, FormError, Tick } from './forms.tsx';
 import { useSave } from './save.ts';
-import { whenAt } from './session.ts';
+import { studioTime, whenAt } from './session.ts';
 import { BY, focusOn, useKept, useStore } from './store.tsx';
 
 export interface WebForm { on: boolean; link: string | null; frame_code: string | null; welcome: string; thanks: string; ask: string[]; privacy_url: string | null; elsewhere: string; sites: string[]; last_enquiry_at: string | null; limited_at: string | null; held: number }
@@ -48,17 +48,18 @@ function WebsiteForm({ data, set }: { data: WebForm; set: (f: WebForm) => void }
 }
 
 export function useHeld() {
-  const { load } = useStore(), [held, setHeld] = useState<Held[] | null>(null), [failed, setFailed] = useState(false), read = () => get<Held[]>('/form/held').then((x) => { setHeld(x); setFailed(false); }, () => setFailed(true));
+  const { load } = useStore(), [held, setHeld] = useState<Held[] | null>(null), [failed, setFailed] = useState(false), read = () => get<Held[]>('/form/held').then((x) => { setHeld(x.map((h) => ({ ...h, at: studioTime(h.at) }))); setFailed(false); }, () => setFailed(true));
   useEffect(() => { if (load === 'ready') void read(); }, [load]);
   return { held, failed, read };
 }
 export function HeldOne({ h, read }: { h: Held; read: () => void }) {
-  const { say, href, go, again } = useStore(), [busy, setBusy] = useState(false), going = useRef(false);
+  const { say, href, go, again } = useStore(), [busy, setBusy] = useState(false), [sure, setSure] = useState(false), going = useRef(false);
   const decide = async (real: boolean) => { if (going.current) return; going.current = true; setBusy(true); try { const r = await post<{ event_id?: string }>(`/form/held/${h.id}`, { real }); read(); if (real && r.event_id) { again(); say(`${h.name} is now an enquiry.`); go('record', r.event_id); } else { say('Removed.'); location.hash = href('inbox'); focusOn('h1'); } } catch (e) { say(said(e), true); read(); } finally { going.current = false; setBusy(false); } };
   return <>
     <section className="thread" aria-label={`Held enquiry from ${h.name}`}><header><a className="btn icon backbtn" href={href('inbox')} aria-label="Back to Inbox"><ArrowLeft aria-hidden className="i" /></a><div><h2 tabIndex={-1}>{h.name}</h2><p>{h.kind}{h.day && `, ${shortDate(h.day)}`}{h.place && `, ${h.place}`}</p></div></header>
       <ol aria-label="What was sent"><li className="customer"><p className="by">{h.name}, {stamp(h.at)}, website form</p><p>{h.words || 'No words were sent.'}</p></li></ol></section>
     <aside className="reply" aria-label="What to do"><section className="next"><h2 tabIndex={-1}>Is this a real enquiry?</h2><p className="why">It was held for you to look at. It goes away after 30 days.</p>
       <dl><div><dt>Held because</dt><dd>{reasons(h.why).join('. ')}</dd></div><div><dt>Answer by</dt><dd>{BY[h.reply_by]}, {h.address}</dd></div></dl>
-      <p className="acts"><button className="btn main" disabled={busy} onClick={() => void decide(true)}>It is real</button><button className="btn" disabled={busy} onClick={() => void decide(false)}>Remove</button></p></section></aside></>;
+      <p className="acts"><button className="btn main" disabled={busy} onClick={() => void decide(true)}>It is real</button>{!sure && <button className="btn" disabled={busy} onClick={() => { setSure(true); focusOn('.heldsure button'); }}>Remove</button>}</p>
+      {sure && <div className="note care heldsure"><div><p><strong>Remove this enquiry?</strong> What was sent is deleted and can’t be brought back.</p><p className="acts"><button className="btn" disabled={busy} onClick={() => void decide(false)}>Remove it</button><button className="btn quiet" onClick={() => { setSure(false); focusOn('.next h2'); }}>Keep it</button></p></div></div>}</section></aside></>;
 }

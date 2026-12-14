@@ -66,5 +66,7 @@ if (tabs) tabs.onmessage = () => void loadMe();
 /** The time zones a studio can choose, and the one this computer is in. */
 export const ZONES = (Intl.supportedValuesOf?.('timeZone') ?? []).filter((z) => /^(America|Pacific\/Honolulu)/.test(z));
 export const hereZone = () => { const z = Intl.DateTimeFormat().resolvedOptions().timeZone; return ZONES.includes(z) ? z : 'America/Toronto'; };
+/** A moment with its time zone becomes the studio's own clock, like the times in the records. */
+export const studioTime = (at: string, zone = session.me?.workspace.timezone) => (/(Z|[+-]\d\d:?\d\d)$/.test(at) ? new Date(at).toLocaleString('sv-SE', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(' ', 'T') : at);
 /** A moment from the server, as the clock in the studio shows it. */
 export const whenAt = (iso: string) => new Date(iso).toLocaleString('en-CA', { timeZone: session.me?.workspace.timezone, month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\./g, '');

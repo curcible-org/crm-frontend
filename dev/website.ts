@@ -30,7 +30,7 @@ export function open(spaces: Any[], method: string, path: string, body: Any, now
   const errors = missing(body as any, f.ask); if (body.day && body.day < now.slice(0, 10)) errors.day = 'This date has passed.'; if (Object.keys(errors).length) refuse(422, { errors });
   const reply = (c: string) => ({ ok: true, code: c, thanks: f.thanks }); if (f.seen[body.ref]) return reply(f.seen[body.ref]);
   const [at, of] = String(body.stamp).split('.'), age = Date.now() - Number(at), why = [body.website && 'hidden', of !== f.id || !(age < 24 * HOUR) ? 'stamp' : age < 3000 && 'fast', (body.words.match(/https?:|www\./gi) ?? []).length > 2 && 'links'].filter(Boolean), x = { ...body, code: code() };
-  f.seen[body.ref] = x.code; if (why.length) f.held.unshift({ id: `w${secret().slice(0, 8)}`, at: now, why, x }); else { receive(s, x, now); f.last_enquiry_at = now; }
+  f.seen[body.ref] = x.code; if (why.length) f.held.unshift({ id: `w${secret().slice(0, 8)}`, at: `${now}:00-05:00`, why, x }); else { receive(s, x, now); f.last_enquiry_at = now; }
   return reply(x.code);
 }
 /** Settings, held enquiries and the calendar link, for somebody who is signed in. Undefined: not one of them. */
