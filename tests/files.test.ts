@@ -58,5 +58,5 @@ test('a record from a public post: only a tick, and the preview changes nothing'
 test('what Agent was told, in words', () => {
   const g = (lines: number, facts: number): Gone => ({ removed: { events: 1, messages: 0, quotes: 0, lines, facts }, kept: { payments: 0, blocks: 0 } });
   assert.equal(talkText(undefined), ''); assert.equal(talkText(null), ''); assert.equal(talkText(g(0, 0)), ': nothing yet'); assert.equal(talkText(g(3, 1)), ': 3 lines in conversations and 1 thing it remembers');
-  assert.equal(staysText(0), ''); assert.match(staysText(1), /^1 line .* stays\.$/); assert.match(staysText(2), /^2 lines .* stay\.$/);
+  assert.equal(staysText(), ''); assert.equal(staysText({ lines: 0, facts: 0 }), ''); assert.equal(staysText({ facts: 1 }), '1 thing Agent remembers has only a name like theirs, and stays.'); assert.equal(staysText({ lines: 2, facts: 1 }), '2 lines in conversations and 1 thing Agent remembers have only a name like theirs, and stay.');
 });

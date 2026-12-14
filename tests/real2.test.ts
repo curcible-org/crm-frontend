@@ -147,7 +147,7 @@ test('24.1 and 24.9: the numbers before deleting, and a record from a public pos
   await add('Grace Kim', '416 555 0188');
   const first = await look(id).catch((e: ApiError) => e); if (first instanceof ApiError && [404, 405].includes(first.status)) return t.skip('this backend has no preview');
   for (const text of ['Grace Holt likes mornings', 'Grace likes evenings']) await post('/chat', { messages: [{ role: 'user', text }], search_running: false });
-  const told = await look(id); assert.ok(told.removed.lines! >= 2, JSON.stringify(told)); assert.ok(told.kept.lines! >= 1, JSON.stringify(told)); assert.ok(!/morning|evening/.test(JSON.stringify(told)));
+  const told = await look(id); assert.ok(told.removed.lines! >= 2, JSON.stringify(told)); assert.ok(told.kept.lines! >= 1, JSON.stringify(told)); assert.equal(typeof told.kept.facts, 'number', JSON.stringify(told)); assert.ok(!/morning|evening/.test(JSON.stringify(told)));
   await sync.refresh(); assert.deepEqual(await post(`/customers/${id}/delete`, { name: 'Grace Holt', seen: sync.version, key: key() }), told);
   const { run_id } = await post<{ run_id: string }>('/searches', { type: 'individual', city: 'Toronto', radius_miles: 25, services: ['wedding'], details: '', target_clients: [], experience_level: null, portfolio_url: null });
   for (let i = 0; i < 80 && !(await get<{ finished_at: string | null }>(`/searches/${run_id}`)).finished_at; i++) await new Promise((f) => setTimeout(f, 250));

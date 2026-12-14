@@ -3,7 +3,7 @@ import type { Part } from './customers.ts';
 import type { Studio } from './studio.ts';
 
 /** What the server answers, before deleting and after it. An older one has no `lines` and `facts`. */
-export interface Gone { removed: { events: number; messages: number; quotes: number; lines?: number; facts?: number }; kept: { payments: number; blocks: number; lines?: number } }
+export interface Gone { removed: { events: number; messages: number; quotes: number; lines?: number; facts?: number }; kept: { payments: number; blocks: number; lines?: number; facts?: number } }
 export const some = (n: number, one: string, many = `${one}s`) => (n ? [`${n} ${n === 1 ? one : many}`] : []);
 export const sayList = (x: string[]) => (x.length > 1 ? `${x.slice(0, -1).join(', ')} and ${x.at(-1)}` : x[0] ?? '');
 /** After "what Agent was told about them": nothing while it is not known. */
@@ -12,7 +12,11 @@ export function talkText(g: Gone | null | undefined) {
   const all = [...some(g.removed.lines, 'line in a conversation', 'lines in conversations'), ...some(g.removed.facts ?? 0, 'thing it remembers', 'things it remembers')];
   return `: ${all.length ? sayList(all) : 'nothing yet'}`;
 }
-export const staysText = (n = 0) => (n ? (n === 1 ? '1 line with Agent mentions only a name like theirs, and stays.' : `${n} lines with Agent mention only a name like theirs, and stay.`) : '');
+/** What names only somebody like them, and is left as it is. */
+export function staysText({ lines = 0, facts = 0 }: Partial<Gone['kept']> = {}) {
+  const all = [...some(lines, 'line in a conversation', 'lines in conversations'), ...some(facts, 'thing Agent remembers', 'things Agent remembers')];
+  return all.length ? `${sayList(all)} ${lines + facts === 1 ? 'has only a name like theirs, and stays' : 'have only a name like theirs, and stay'}.` : '';
+}
 /** The record of somebody who only wrote a public post: no name, number or email, so they are no customer. */
 export function nameless(s: Studio, id: string): Part | undefined {
   const event = s.events.find((e) => e.id === id); if (event) return event.contactId ? undefined : { event, closed: null };
