@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from 'react';
 import { ArrowLeft, Check, Copy } from 'lucide-react';
 import { NOW, TODAY, addDays, longDate, shortDate, weekday } from '../core/model.ts';
-import { TOMORROW, actionsFor, type Row } from '../core/rules.ts';
+import { TOMORROW, actionsFor, askOf, type Row } from '../core/rules.ts';
 import { daysOf, roomOn } from '../core/capacity.ts';
 import { TEAM, clock, daysLeft, memberName, stamp, willSay } from '../core/studio.ts';
 import { Answers, Field, FormError, Restriction, useErrorFocus } from './forms.tsx';
@@ -51,7 +51,7 @@ function Steps({ row, done }: { row: Row; done: () => void }) {
     {step === 1 && <p className="why">{row.task?.why ?? row.why}.</p>}
     {step === 1 && !call && <>
       <Field label={e.channel === 'public' ? 'Reply that anyone can read' : `${e.channel === 'email' ? 'Email' : 'Text'} to ${e.address}`} error={w.problem} hint={e.channel === 'public' ? 'Leave out names, prices, emails and phone numbers.' : w.hint}>{(x) => <textarea {...x} ref={w.box} rows={6} value={w.text} onChange={(v) => w.setText(v.target.value)} />}</Field>
-      {e.missing.length > 0 && e.channel !== 'public' && <fieldset className="asks"><legend>Ask about</legend>{e.missing.map((m) => <label key={m.label}><input type="checkbox" checked={w.text.includes(m.ask)} onChange={() => w.toggle(m.ask)} /><span>{m.label}</span></label>)}</fieldset>}
+      {e.missing.length > 0 && e.channel !== 'public' && <fieldset className="asks"><legend>Ask about</legend>{e.missing.map((m) => <label key={m.label}><input type="checkbox" checked={w.text.includes(askOf(e, m))} onChange={() => w.toggle(askOf(e, m))} /><span>{m.label}</span></label>)}</fieldset>}
       <p className="acts"><button className="btn main" disabled={w.problems.length > 0} onClick={async () => { if (await w.copy()) to(2); }}><Copy aria-hidden className="i" />{copyLabel[e.channel]}</button><button className="btn" onClick={() => open('reply', row)}>{cap(first)} replied</button>{e.channel === 'public' && <button className="btn" onClick={() => open('contact', row)}>Add their contact details</button>}</p>
     </>}
     {step === 1 && call && <>
