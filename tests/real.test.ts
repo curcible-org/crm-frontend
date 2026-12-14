@@ -86,6 +86,10 @@ test('every request of the pages is understood by the real backend', only, async
     await run({ type: 'deferLead', leadId: l.id, on: addDays(TODAY, 7), reason: 'After the holidays' }); await run({ type: 'restoreLead', leadId: l.id });
     await run({ type: 'dismissLead', leadId: l.id, reason: '' }); await run({ type: 'restoreLead', leadId: l.id });
     await run({ type: 'takeLead', leadId: l.id }); await run({ type: 'untakeLead', leadId: l.id });
+    // Somebody known only by a post: its title stands where the name would be, and stays after the name is known.
+    const post1 = leads.find((x) => x.source.startsWith('reddit') && x.status !== 'taken'); assert.ok(post1, 'no post was found');
+    const id = (await run({ type: 'takeLead', leadId: post1.id })).subjectId!, taken = () => sync.state!.events.find((e) => e.id === id)!; assert.equal(taken().contactId, null); assert.ok(taken().headline);
+    const title = taken().headline; await run({ type: 'contact', eventId: id, name: 'Grace Moon', channel: 'email', address: 'grace.moon@example.com' }); assert.ok(taken().contactId); assert.equal(taken().headline, title);
     const saved = await post<{ id: string }>('/saved-searches', { search: s.runs[0].search, every: 'off' });
     await patch(`/saved-searches/${saved.id}`, { every: 'week' }); await del(`/saved-searches/${saved.id}`);
     for (const level of ['', null]) await post('/saved-searches', { search: { ...ask, experience_level: level || null }, every: 'off' });

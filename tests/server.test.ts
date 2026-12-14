@@ -119,3 +119,8 @@ test('a deleted account is signed out and cannot sign in', async (t) => {
   await start(t, 'member@example.com'); await post('/me/delete', { password: PASSWORD });
   await assert.rejects(get('/me'), (e: ApiError) => e.status === 401); await assert.rejects(post('/auth/sign-in', { email: 'member@example.com', password: PASSWORD }));
 });
+test('an unexpected error gives a number that finds it in the log', async (t) => {
+  const was = globalThis.fetch; t.after(() => { globalThis.fetch = was; });
+  globalThis.fetch = (async () => new Response(JSON.stringify({ detail: 'Something went wrong. Try again.' }), { status: 500, headers: { 'X-Request-Id': 'abcdef1234567890' } })) as typeof fetch;
+  await assert.rejects(get('/leads'), (e: ApiError) => e.status === 500 && /number: abcdef12$/.test(e.message));
+});
