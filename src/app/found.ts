@@ -13,7 +13,7 @@ export interface FoundLead {
 export interface Search { type: 'individual' | 'business'; city: string; radius_miles: number; services: string[]; details?: string; target_clients?: string[]; experience_level?: string | null; portfolio_url?: string | null }
 export interface Step { id: string; node: string; source: string | null; status: string; summary: string }
 export interface Run { run_id: string; status: string; errors: string[]; steps: Step[]; created_at: string; finished_at: string | null; search?: Search | null; cost_usd?: number | null; new_leads?: number; leads?: FoundLead[] }
-export interface Searches { runs: Run[]; spent_usd: number; allowance_usd: number; unknown_cost_runs: number; saved?: Saved[]; /** the server's sentence, while no search can start */ paused?: string | null }
+export interface Searches { runs: Run[]; spent_usd: number; allowance_usd: number; unknown_cost_runs: number; /** what one search can cost at most. Missing from an older server */ search_most_usd?: number | null; saved?: Saved[]; /** the server's sentence, while no search can start */ paused?: string | null }
 interface Found { leads: FoundLead[] | null; searches: Searches | null; offline: boolean }
 export const over = (r: Run) => r.status === 'completed' || r.status === 'failed';
 
@@ -63,6 +63,11 @@ export function suggest(kept: Map<string, unknown>, values: Record<string, unkno
     if (!kept.has(k) || JSON.stringify(kept.get(k)) === JSON.stringify(kept.get(was))) kept.set(k, v);
     kept.set(was, v);
   }
+}
+/** Under the monthly amount in Settings: what one search can cost, and whether the typed amount allows one. */
+export function costText(most: number | null | undefined, typed: string) {
+  if (!most) return '';
+  return `One search can cost up to US$${(Math.ceil(most * 100 - 1e-6) / 100).toFixed(2)}.${typed.trim() && Number(typed) < most ? ' That’s less than one search can cost, so no search will start.' : ''}`;
 }
 /** What to read and do next while there are no leads: it depends on how the last search went. */
 export function emptyText(runs: Run[]): [title: string, text: string] {
