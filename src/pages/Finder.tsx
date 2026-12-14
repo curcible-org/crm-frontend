@@ -85,7 +85,7 @@ function Ask({ last, busy, paused }: { last: Search | null; busy: boolean; pause
   const [wide, setWide] = useKept('find:wide', !last?.city || !last.services.length), plain = !wide && !errors;
   return <form ref={ref} className={plain ? 'ask plain' : 'ask'} data-form="search" noValidate onSubmit={(e) => { e.preventDefault(); if (!busy && !sending && !paused) void send(); }}>
     <FormError text={errors?.form} />
-    {plain && <p className="brief"><strong>{services.map(service).join(' and ')} in {city}</strong>, within {miles} {unit}. <button type="button" className="link" onClick={() => setWide(true)}>Change</button></p>}
+    {plain && <p className="brief"><strong>{services.map(service).join(' and ')} in {city}</strong>, within {miles} {unit === 'miles' && Number(miles) === 1 ? 'mile' : unit}. <button type="button" className="link" onClick={() => setWide(true)}>Change</button></p>}
     {!plain && <><Field label="City" error={errors?.city}>{(a) => <input {...a} value={city} placeholder="One city at a time" autoComplete="off" onChange={(e) => setCity(e.target.value)} />}</Field>
     <Field label={`Within, ${unit}`} error={errors?.miles}>{(a) => <input {...a} type="number" min={1} max={mostOf()} step="any" inputMode="decimal" value={miles} onChange={(e) => setMiles(e.target.value)} />}</Field>
     <fieldset className="opts kinds"><legend>Looking for</legend>{choices.map((k) => <label key={k}><input type="checkbox" checked={kinds.includes(k)} aria-invalid={errors?.services ? true : undefined} onChange={(e) => setKinds(e.target.checked ? [...kinds, k] : kinds.filter((x) => x !== k))} /><span>{service(k)}</span></label>)}{errors?.services && <p className="err"><TriangleAlert aria-hidden className="i" />{errors.services}</p>}</fieldset>
