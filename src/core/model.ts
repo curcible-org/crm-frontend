@@ -51,7 +51,9 @@ export const aChannel = (c: Channel) => `${c === 'email' ? 'an' : 'a'} ${channel
 const utc = (d: string) => { const [y, m, n] = d.slice(0, 10).split('-').map(Number); return new Date(Date.UTC(y, m - 1, n)); };
 export const daysBetween = (a: string, b: string) => Math.round((utc(b).getTime() - utc(a).getTime()) / 864e5);
 export const addDays = (d: string, n: number) => { const x = utc(d); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
-const part = (d: string, o: Intl.DateTimeFormatOptions) => utc(d).toLocaleDateString('en-CA', { timeZone: 'UTC', ...o }).replace('.', '');
+// Making a formatter is slow, and a long list needs thousands of dates, so each kind is made once.
+const formats = new Map<string, Intl.DateTimeFormat>();
+const part = (d: string, o: Intl.DateTimeFormatOptions) => { const k = JSON.stringify(o); if (!formats.has(k)) formats.set(k, new Intl.DateTimeFormat('en-CA', { timeZone: 'UTC', ...o })); return formats.get(k)!.format(utc(d)).replace('.', ''); };
 export const weekday = (d: string, long = false) => part(d, { weekday: long ? 'long' : 'short' });
 export const month = (d: string, long = false) => part(d, { month: long ? 'long' : 'short' });
 export const dayNum = (d: string) => String(Number(d.slice(8, 10)));
