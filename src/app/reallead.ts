@@ -5,13 +5,15 @@ import { TODAY, shortDate } from '../core/model.ts';
 import { type FoundLead } from './found.ts';
 import { sourceName, service } from './leadchat.ts';
 
-const POSTS = ['Reddit', 'Upwork'];
+const POSTS = ['Reddit', 'Upwork'], TENDERS = ['SAM.gov', 'CanadaBuys'];
 export const nameOf = (l: FoundLead) => l.name.split(' | ')[0];
 export const eventOf = (l: FoundLead) => (l.matched_service ? service(l.matched_service) : 'Photography');
 /** The kind of shoot and the name, without saying the same thing twice. */
 export const titleOf = (l: FoundLead) => { const kind = eventOf(l), name = nameOf(l); return name.toLowerCase().includes(kind.toLowerCase().replace(/s$/, '')) ? name : `${kind}: ${name}`; };
 export const sourceOf = (l: FoundLead) => sourceName(l.source);
 export const isPost = (l: FoundLead) => POSTS.includes(sourceOf(l));
+/** What somebody published to ask for work: a post, or the notice of a public tender. Nothing for a business that was only found. */
+export const askedIn = (l: FoundLead) => (isPost(l) ? 'post' : TENDERS.includes(sourceOf(l)) ? 'notice' : null);
 /** They wrote it themselves. A listing or a page about a business is not something it said to anybody. */
 export const saidIt = (l: FoundLead) => isPost(l) || l.intent === 'asked';
 export const stageOf = (l: FoundLead) => ({ new: 'Found', taken: 'Taken', deferred: 'Put off', dismissed: 'Dismissed' })[l.status ?? 'new'] ?? 'Found';
@@ -23,7 +25,7 @@ export const town = (a: string | null) => {
 };
 export const web = (u: string | null) => (u && /^https?:\/\//i.test(u) ? u : null);
 export const needOf = (l: FoundLead) => (l.intent === 'asked' ? 'Asked for a photographer' : l.intent === 'likely' ? 'May need a photographer' : l.intent === 'cold' ? 'Hasn’t asked yet' : 'Not checked yet');
-export const stepOf = (l: FoundLead) => (l.phone ? 'Call' : l.email ? 'Email' : isPost(l) && postOf(l) ? 'Read the post' : web(l.website) ? 'Visit their website' : web(l.social_url) ? 'See their profile' : 'Find a contact');
+export const stepOf = (l: FoundLead) => (l.phone ? 'Call' : l.email ? 'Email' : askedIn(l) && postOf(l) ? `Read the ${askedIn(l)}` : web(l.website) ? 'Visit their website' : web(l.social_url) ? 'See their profile' : 'Find a contact');
 const rank = (l: FoundLead) => (l.intent ? { asked: 3, likely: 2, cold: 1 }[l.intent] ?? 0 : 0);
 /** Best first. The server's order counts. A lead it has not weighed yet comes after, people who asked first. */
 export const first = (a: FoundLead, b: FoundLead) => (b.opportunity?.score ?? -1) - (a.opportunity?.score ?? -1) || rank(b) - rank(a) || b.score - a.score || a.name.localeCompare(b.name);

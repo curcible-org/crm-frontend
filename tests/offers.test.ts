@@ -5,7 +5,7 @@ import './sample.ts';
 import type { FoundLead, Opportunity } from '../src/app/found.ts';
 import { emptyText, leftOut, missing, type Run } from '../src/app/found.ts';
 import { sourceName } from '../src/app/leadchat.ts';
-import { age, first, goodNew, paidBy, pays, seen, settle, titleOf, town, whyOf } from '../src/app/reallead.ts';
+import { age, askedIn, first, goodNew, paidBy, pays, seen, settle, stepOf, titleOf, town, whyOf } from '../src/app/reallead.ts';
 
 const worth = (x: Partial<Opportunity>): Opportunity => ({ score: 50, value_low: null, value_high: null, currency: null, basis: 'unknown', reasons: [], ...x });
 const lead = (id: string, x: Partial<FoundLead> = {}): FoundLead => ({ id, name: id, score: 5, reason: null, matched_service: null, source: 'x', source_ref: '', location: null, phone: null, email: null, website: null, social_url: null, created_at: '2026-12-14T10:00:00Z', ...x });
@@ -77,4 +77,11 @@ test('every source has the name people know, and a new one shows no code', () =>
   const said = { upwork: 'Upwork', upwork_jobs: 'Upwork', instagram: 'Instagram', apify_instagram: 'Instagram', apify_maps: 'Google Maps', apify_google_maps: 'Google Maps', google_places: 'Google Maps', sam_gov: 'SAM.gov', canada_buys: 'CanadaBuys', reddit: 'Reddit', reddit_requests: 'Reddit' };
   for (const [id, name] of Object.entries(said)) assert.equal(sourceName(id), name);
   assert.equal(sourceName('some_new_site'), 'Some new site');
+});
+test('a public tender leads to its notice, a post to the post, and a business to its own page', () => {
+  const at = (source: string, x: Partial<FoundLead> = {}) => lead('a', { source, link: 'https://example.com/1', ...x });
+  for (const s of ['sam_gov', 'canada_buys']) { assert.equal(stepOf(at(s)), 'Read the notice'); assert.equal(askedIn(at(s)), 'notice'); }
+  for (const s of ['reddit', 'upwork']) { assert.equal(stepOf(at(s)), 'Read the post'); assert.equal(askedIn(at(s)), 'post'); }
+  assert.equal(askedIn(at('apify_maps')), null); assert.equal(stepOf(at('apify_maps', { website: 'https://example.com' })), 'Visit their website');
+  assert.equal(stepOf(at('sam_gov', { email: 'a@example.com' })), 'Email'); assert.equal(stepOf(at('sam_gov', { link: null })), 'Find a contact');
 });
