@@ -1,16 +1,17 @@
 // Settings: the studio, who works in it, how many shoots a day takes, message wording and who must not be contacted.
 import { useEffect, useRef, useState } from 'react';
-import { Copy, Plug, Unplug, X } from 'lucide-react';
+import { ChevronDown, Copy, Plug, Unplug, X } from 'lucide-react';
 import { TODAY, shortDate } from '../core/model.ts';
 import { roomOn } from '../core/capacity.ts';
 import { formatCents, readAmount } from '../core/money.ts';
 import { leadsFor, type Member } from '../core/studio.ts';
 import { del, get, patch, post, put, said } from '../app/api.ts';
 import { loadSearches } from '../app/found.ts';
+import { distance, fits, milesFrom, mostOf, shown, unitOf } from '../app/distance.ts';
 import { service, serviceCode } from '../app/leadchat.ts';
 import { Account } from '../app/Account.tsx';
 import { DeleteAccount, DeleteStudio } from './Gate.tsx';
-import { Empty, Head, Places, Ready } from '../app/parts.tsx';
+import { Empty, Head, Menu, Places, Ready } from '../app/parts.tsx';
 import { ZONES, changeWorkspace, loadMe, useMe, whenAt, type Role, type Workspace } from '../app/session.ts';
 import { Field, FormError, Tick, useErrorFocus } from '../app/forms.tsx';
 import { Activity, Blocked } from './Activity.tsx';
@@ -23,27 +24,44 @@ import { Website } from '../app/website.tsx';
 import { CalendarLink } from '../app/calendarlink.tsx';
 import { focusOn, useForm, useKept, useStore } from '../app/store.tsx';
 
-const PARTS = [['you', 'Your account'], ['studio', 'Studio'], ['team', 'Team'], ['booking', 'Shoots on one day'], ['days', 'Days that are different'], ['partners', 'Partners'], ['prices', 'Price list'], ['after', 'After a shoot'], ['messages', 'Messages'], ['website', 'Website form'], ['calendar', 'Calendar link'], ['activity', 'Activity'], ['blocked', 'Do not contact'], ['files', 'Import and export'], ['connected', 'Connections'], ['delete', 'Delete the studio']] as const;
+/** In the order of the page. */
+const GROUPS = [
+  ['You and team', [['you', 'Your account'], ['team', 'Team']]],
+  ['Studio', [['studio', 'Studio'], ['booking', 'Shoots on one day'], ['days', 'Days that are different'], ['calendar', 'Calendar link']]],
+  ['Selling', [['prices', 'Price list'], ['messages', 'Messages'], ['website', 'Website form']]],
+  ['Customers', [['partners', 'Partners'], ['after', 'After a shoot'], ['blocked', 'Do not contact']]],
+  ['Data', [['activity', 'Activity'], ['files', 'Import and export'], ['connected', 'Connections'], ['delete', 'Delete the studio']]],
+] as const;
+/** The section that is read now: the last one that reached the upper third of the page. After a choice it is that one, until somebody scrolls. */
+function useInView(ready: boolean) {
+  const [at, setAt] = useState('you'), chosen = useRef(-100);
+  useEffect(() => {
+    const look = () => { const main = document.querySelector('main'), all = [...document.querySelectorAll<HTMLElement>('.sets > section')]; if (!main || !all.length || Math.abs(main.scrollTop - chosen.current) < 40) return; chosen.current = -100; const end = main.scrollTop > 0 && main.scrollTop + main.clientHeight >= main.scrollHeight - 2, line = main.getBoundingClientRect().top + main.clientHeight / 3; setAt(((end ? all : all.filter((s) => s.getBoundingClientRect().top < line)).at(-1) ?? all[0]).id.slice(4)); };
+    look(); document.addEventListener('scroll', look, true); return () => document.removeEventListener('scroll', look, true);
+  }, [ready]);
+  return [at, (id: string) => { chosen.current = document.querySelector('main')?.scrollTop ?? -100; setAt(id); }] as const;
+}
 
 export function Settings() {
-  const { state, kept } = useStore(), owner = useMe().workspace.role === 'owner';
-  const went = (id: string) => { document.getElementById(`set-${id}`)?.scrollIntoView(); focusOn(`#set-${id} h2`); };
+  const { state, kept, load } = useStore(), owner = useMe().workspace.role === 'owner', [at, choose] = useInView(load === 'ready');
+  const went = (id: string) => { document.getElementById(`set-${id}`)?.scrollIntoView(); choose(id); focusOn(`#set-${id} h2`); };
   useEffect(() => { const to = kept.get('s:goto') as string | undefined; if (to) { kept.delete('s:goto'); setTimeout(() => went(to), 60); } }, []);
+  const menu = GROUPS.map(([name, list]) => <div key={name} role="group" aria-label={name}><p aria-hidden>{name}</p>{list.filter(([id]) => owner || !['activity', 'website', 'files', 'delete'].includes(id)).map(([id, label]) => <button key={id} aria-current={id === at ? 'location' : undefined} onClick={() => went(id)}>{label}</button>)}</div>);
   return <div className="page settings"><Head title="Settings" sub={owner ? 'Changes are saved for everybody in the studio' : 'Only an owner changes the studio, the team and the numbers'} />
-    <Ready what="settings"><div className="setgrid"><nav aria-label="Settings sections">{PARTS.filter(([id]) => owner || !['activity', 'website', 'files', 'delete'].includes(id)).map(([id, label]) => <button key={id} onClick={() => went(id)}>{label}</button>)}</nav><div className="sets">
+    <Ready what="settings"><div className="setgrid"><div className="goto"><Menu label={<>Go to<span>{GROUPS.flatMap(([, l]) => [...l]).find(([id]) => id === at)![1]}</span><ChevronDown aria-hidden className="i" /></>}>{menu}</Menu></div><nav aria-label="Settings sections">{menu}</nav><div className="sets">
       <section id="set-you"><h2 tabIndex={-1}>Your account</h2><Account button="btn" /><DeleteAccount /></section>
-      <section id="set-studio"><h2 tabIndex={-1}>Studio</h2><StudioForm owner={owner} /></section>
       <section id="set-team"><h2 tabIndex={-1}>Team</h2><Team owner={owner} /></section>
+      <section id="set-studio"><h2 tabIndex={-1}>Studio</h2><StudioForm owner={owner} /></section>
       <section id="set-booking"><h2 tabIndex={-1}>Shoots on one day</h2>{owner ? <Numbers /> : <p>A usual day takes {state.capacity.usual}, and never more than {state.capacity.most}.</p>}</section>
       <section id="set-days"><h2 tabIndex={-1}>Days that are different</h2><p>Close a day, or let one day take more or fewer shoots. Bookings already made are never removed.</p><Days /></section>
-      <section id="set-partners"><h2 tabIndex={-1}>Partners</h2><p>Planners, venues and others who send you customers. You choose them when you add an enquiry.</p><Partners /></section>
+      <section id="set-calendar"><h2 tabIndex={-1}>Calendar link</h2><p>See your booked shoots in the calendar on your phone or computer.</p><CalendarLink /></section>
       <section id="set-prices"><h2 tabIndex={-1}>Price list</h2><p>What you sell. A quote can start from a package and be changed for one customer.</p><Prices owner={owner} /></section>
-      <section id="set-after"><h2 tabIndex={-1}>After a shoot</h2><p>What you do after every shoot, and how many days later. It is copied to a shoot when you mark it as done.</p><Checklist owner={owner} /></section>
       <section id="set-messages"><h2 tabIndex={-1}>Messages</h2><p>Templates for messages you send often. You choose one where you write. Nothing is sent by itself.</p><Templates /><h3 className="endhead">Ending</h3><p>Added to the end of every new email and text draft.</p><Ending /></section>
       {owner && <section id="set-website"><h2 tabIndex={-1}>Website form</h2><p>A page where visitors send you an enquiry. Each one arrives under “Waiting for your answer”.</p><Website /></section>}
-      <section id="set-calendar"><h2 tabIndex={-1}>Calendar link</h2><p>See your booked shoots in the calendar on your phone or computer.</p><CalendarLink /></section>
-      {owner && <section id="set-activity"><h2 tabIndex={-1}>Activity</h2><p>Who did what, newest first.</p><Activity /></section>}
+      <section id="set-partners"><h2 tabIndex={-1}>Partners</h2><p>Planners, venues and others who send you customers. You choose them when you add an enquiry.</p><Partners /></section>
+      <section id="set-after"><h2 tabIndex={-1}>After a shoot</h2><p>What you do after every shoot, and how many days later. It is copied to a shoot when you mark it as done.</p><Checklist owner={owner} /></section>
       <section id="set-blocked"><h2 tabIndex={-1}>Do not contact</h2><Blocked owner={owner} /></section>
+      {owner && <section id="set-activity"><h2 tabIndex={-1}>Activity</h2><p>Who did what, newest first.</p><Activity /></section>}
       {owner && <section id="set-files"><h2 tabIndex={-1}>Import and export</h2><Files /></section>}
       <section id="set-connected"><h2 tabIndex={-1}>Connections</h2><Connections /></section>
       {owner && <section id="set-delete"><h2 tabIndex={-1}>Delete the studio</h2><DeleteStudio also=", the website form and calendar links too" /></section>}
@@ -57,24 +75,27 @@ function Connections() {
   if (!list) return failed ? <p>Could not read this. <button className="link" onClick={load}>Try again</button></p> : <p role="status">Reading the connections</p>;
   return <ul className="people">{list.map((c) => <li key={c.name}><strong>{c.connected ? <Plug aria-hidden className="i" /> : <Unplug aria-hidden className="i" />}{c.name}</strong><span>{c.paid === undefined ? '' : c.paid ? 'Paid, counts towards the monthly allowance' : 'Free'}</span><span>{c.connected ? 'Connected' : 'Not connected'}</span></li>)}</ul>;
 }
+interface Area { city: string; far: string; /** the miles it stands for, until another number is typed */ was?: number }
 const PER = { job: 'a job', day: 'a day', hour: 'an hour' } as const;
 function StudioForm({ owner }: { owner: boolean }) {
   const { workspace: w } = useMe(), { again } = useStore(), p = 's:studio:', f = useSave(p), x = f.errors;
   const [name, setName] = useKept(`${p}name`, w.name), [zone, setZone] = useKept(`${p}zone`, w.timezone), [country, setCountry] = useKept<Workspace['country']>(`${p}country`, w.country), [currency, setCurrency] = useKept<Workspace['currency']>(`${p}currency`, w.currency), [money, setMoney] = useKept(`${p}money`, String(w.allowance_usd));
-  const [kinds, setKinds] = useKept(`${p}kinds`, (w.services ?? []).map(service).join(', ')), [areas, setAreas] = useKept(`${p}areas`, (w.service_areas ?? []).map((a) => ({ city: a.city, miles: String(a.radius_miles) }))), [site, setSite] = useKept(`${p}site`, w.portfolio_url ?? ''), [prices, setPrices] = useKept(`${p}prices`, (w.lowest ?? []).map((l) => ({ ...l, amount: formatCents(l.cents) })));
+  const [kinds, setKinds] = useKept(`${p}kinds`, (w.services ?? []).map(service).join(', ')), [areas, setAreas] = useKept(`${p}areas`, (w.service_areas ?? []).map((a): Area => ({ city: a.city, far: shown(a.radius_miles, w.country), was: a.radius_miles }))), [site, setSite] = useKept(`${p}site`, w.portfolio_url ?? ''), [prices, setPrices] = useKept(`${p}prices`, (w.lowest ?? []).map((l) => ({ ...l, amount: formatCents(l.cents) })));
   const codes = [...new Set(kinds.split(',').map((x) => x.trim()).filter(Boolean).map(serviceCode))], places = areas.filter((a) => a.city.trim()), lows = prices.filter((l) => l.amount.trim()).map((l) => ({ currency: l.currency, per: l.per, ...readAmount(l.amount) }));
-  if (!owner) return <dl className="plaindl"><div><dt>Name</dt><dd>{w.name}</dd></div><div><dt>Time zone</dt><dd>{w.timezone.replace(/_/g, ' ')}</dd></div><div><dt>Currency</dt><dd>{w.currency}</dd></div>{!!w.services?.length && <div><dt>Photographs</dt><dd>{w.services.map(service).join(', ')}</dd></div>}{!!w.service_areas?.length && <div><dt>Works in</dt><dd>{w.service_areas.map((a) => `${a.city}, ${a.radius_miles} miles around`).join('; ')}</dd></div>}{!!w.lowest?.length && <div><dt>Lowest price</dt><dd>{w.lowest.map((l) => `${l.currency} ${formatCents(l.cents)} ${PER[l.per]}`).join(', ')}</dd></div>}<div><dt>Searches, each month</dt><dd>up to US${w.allowance_usd.toFixed(2)}</dd></div></dl>;
-  const send = () => f.save({ name: name.trim().length < 2 && 'Enter the name customers know.', money: !(money.trim() && Number(money) >= 0) && 'Enter an amount, or 0 for no searches.', areas: places.some((a) => !(Number(a.miles) >= 1 && Number(a.miles) <= 500)) && 'Enter a distance from 1 to 500 miles for each city.', site: !!site.trim() && !/^https?:\/\/\S+\.\S+/i.test(site.trim()) && 'Start with https://', prices: lows.find((l) => l.error)?.error || (new Set(lows.map((l) => l.currency + l.per)).size < lows.length && 'Keep one price for each currency and way of paying.') }, async () => {
+  if (!owner) return <dl className="plaindl"><div><dt>Name</dt><dd>{w.name}</dd></div><div><dt>Time zone</dt><dd>{w.timezone.replace(/_/g, ' ')}</dd></div><div><dt>Currency</dt><dd>{w.currency}</dd></div>{!!w.services?.length && <div><dt>Photographs</dt><dd>{w.services.map(service).join(', ')}</dd></div>}{!!w.service_areas?.length && <div><dt>Works in</dt><dd>{w.service_areas.map((a) => `${a.city}, ${distance(a.radius_miles, w.country)} around`).join('; ')}</dd></div>}{!!w.lowest?.length && <div><dt>Lowest price</dt><dd>{w.lowest.map((l) => `${l.currency} ${formatCents(l.cents)} ${PER[l.per]}`).join(', ')}</dd></div>}<div><dt>Searches, each month</dt><dd>up to US${w.allowance_usd.toFixed(2)}</dd></div></dl>;
+  const send = () => f.save({ name: name.trim().length < 2 && 'Enter the name customers know.', money: !(money.trim() && Number(money) >= 0) && 'Enter an amount, or 0 for no searches.', areas: places.some((a) => !fits(a.far, country)) && `Enter a distance from 1 to ${mostOf(country)} ${unitOf(country)} for each city.`, site: !!site.trim() && !/^https?:\/\/\S+\.\S+/i.test(site.trim()) && 'Start with https://', prices: lows.find((l) => l.error)?.error || (new Set(lows.map((l) => l.currency + l.per)).size < lows.length && 'Keep one price for each currency and way of paying.') }, async () => {
     // Only what was changed here is sent, so two owners do not undo each other's work.
-    const all: Partial<Workspace> = { name: name.trim(), timezone: zone, country, currency, allowance_usd: Number(money), services: codes, service_areas: places.map((a) => ({ city: a.city.trim(), radius_miles: Number(a.miles) })), portfolio_url: site.trim() || null, lowest: lows.map((l) => ({ currency: l.currency, per: l.per, cents: l.cents! })) }, changed = Object.fromEntries(Object.entries(all).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(w[k as keyof Workspace] ?? (Array.isArray(v) ? [] : null))));
+    const all: Partial<Workspace> = { name: name.trim(), timezone: zone, country, currency, allowance_usd: Number(money), services: codes, service_areas: places.map((a) => ({ city: a.city.trim(), radius_miles: milesFrom(a.far, a.was, country) })), portfolio_url: site.trim() || null, lowest: lows.map((l) => ({ currency: l.currency, per: l.per, cents: l.cents! })) }, changed = Object.fromEntries(Object.entries(all).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(w[k as keyof Workspace] ?? (Array.isArray(v) ? [] : null))));
     if (!Object.keys(changed).length) return 'Nothing was changed.';
     changeWorkspace(await put<Workspace>('/workspace', changed)); again(); void loadSearches(); return 'Studio saved.'; });
+  // The same distance, in what the other country uses.
+  const move = (to: Workspace['country']) => { setAreas(areas.map((a) => { if (!Number(a.far)) return a; const was = milesFrom(a.far, a.was, country); return { ...a, far: shown(was, to), was }; })); setCountry(to); };
   return <form ref={f.ref} data-form="studio" noValidate onSubmit={(e) => { e.preventDefault(); void send(); }}><FormError text={x?.form} />
     <Field label="Name" error={x?.name} hint="Used in the messages you write to customers.">{(a) => <input {...a} value={name} autoComplete="organization" onChange={(e) => setName(e.target.value)} />}</Field>
-    <div className="pair"><Field label="Country">{(a) => <select {...a} value={country} onChange={(e) => setCountry(e.target.value as 'CA')}><option value="CA">Canada</option><option value="US">United States</option></select>}</Field><Field label="Usual currency" hint="Filled in first on quotes and bookings.">{(a) => <select {...a} value={currency} onChange={(e) => setCurrency(e.target.value as 'CAD')}><option value="CAD">CAD, Canadian dollars</option><option value="USD">USD, US dollars</option></select>}</Field></div>
+    <div className="pair"><Field label="Country">{(a) => <select {...a} value={country} onChange={(e) => move(e.target.value as 'CA')}><option value="CA">Canada</option><option value="US">United States</option></select>}</Field><Field label="Usual currency" hint="Filled in first on quotes and bookings.">{(a) => <select {...a} value={currency} onChange={(e) => setCurrency(e.target.value as 'CAD')}><option value="CAD">CAD, Canadian dollars</option><option value="USD">USD, US dollars</option></select>}</Field></div>
     <div className="pair"><Field label="Time zone" hint="Decides what today is.">{(a) => <select {...a} value={zone} onChange={(e) => setZone(e.target.value)}>{[...new Set([w.timezone, ...ZONES])].map((z) => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}</select>}</Field><Field label="Searches, each month, US$" error={x?.money} hint="Lead Finder stops before it passes this.">{(a) => <input {...a} type="number" min={0} step="0.5" inputMode="decimal" value={money} onChange={(e) => setMoney(e.target.value)} />}</Field></div>
     <Field label="What you photograph" hint="Separate with commas, for example: weddings, events">{(a) => <input {...a} value={kinds} onChange={(e) => setKinds(e.target.value)} />}</Field>
-    <fieldset className="otherdays"><legend>Where you work</legend>{areas.map((a, i) => <p key={i}><input aria-label={`City ${i + 1}`} placeholder="City" value={a.city} onChange={(e) => setAreas(areas.map((y, j) => (j === i ? { ...y, city: e.target.value } : y)))} /><input type="number" min={1} max={500} aria-label={`Miles around city ${i + 1}`} placeholder="Miles" value={a.miles} aria-invalid={x?.areas ? true : undefined} onChange={(e) => setAreas(areas.map((y, j) => (j === i ? { ...y, miles: e.target.value } : y)))} /><button type="button" className="btn icon" aria-label={`Remove city ${i + 1}`} onClick={() => setAreas(areas.filter((_, j) => j !== i))}><X aria-hidden className="i" /></button></p>)}<button type="button" className="btn small" onClick={() => setAreas([...areas, { city: '', miles: '25' }])}>Add a city</button>{x?.areas && <p className="err">{x.areas}</p>}</fieldset>
+    <fieldset className="otherdays"><legend>Where you work</legend>{areas.map((a, i) => <p key={i}><input aria-label={`City ${i + 1}`} placeholder="City" value={a.city} onChange={(e) => setAreas(areas.map((y, j) => (j === i ? { ...y, city: e.target.value } : y)))} /><span className="around"><input type="number" min={1} max={mostOf(country)} step="any" inputMode="decimal" aria-label={`Around city ${i + 1}, ${unitOf(country)}`} value={a.far} aria-invalid={x?.areas ? true : undefined} onChange={(e) => setAreas(areas.map((y, j) => (j === i ? { ...y, far: e.target.value } : y)))} />{unitOf(country)} around</span><button type="button" className="btn icon" aria-label={`Remove city ${i + 1}`} onClick={() => setAreas(areas.filter((_, j) => j !== i))}><X aria-hidden className="i" /></button></p>)}<button type="button" className="btn small" onClick={() => setAreas([...areas, { city: '', far: shown(25, country), was: 25 }])}>Add a city</button>{x?.areas && <p className="err">{x.areas}</p>}</fieldset>
     <fieldset className="otherdays"><legend>Lowest price</legend><p className="hint">Leads that pay less come lower. Amounts in another currency are not converted.</p>{prices.map((l, i) => { const set = (y: object) => setPrices(prices.map((z, j) => (j === i ? { ...z, ...y } : z))); return <p key={i}><input aria-label={`Lowest price ${i + 1}`} placeholder="Amount" inputMode="decimal" value={l.amount} aria-invalid={x?.prices ? true : undefined} onChange={(e) => set({ amount: e.target.value })} /><select aria-label={`Currency of price ${i + 1}`} value={l.currency} onChange={(e) => set({ currency: e.target.value })}><option>CAD</option><option>USD</option></select><select aria-label={`Price ${i + 1} is for`} value={l.per} onChange={(e) => set({ per: e.target.value })}>{Object.entries(PER).map(([id, t]) => <option key={id} value={id}>{t}</option>)}</select><button type="button" className="btn icon" aria-label={`Remove price ${i + 1}`} onClick={() => setPrices(prices.filter((_, j) => j !== i))}><X aria-hidden className="i" /></button></p>; })}{prices.length < 6 && <button type="button" className="btn small" onClick={() => setPrices([...prices, { currency, per: 'job', cents: 0, amount: '' }])}>Add a price</button>}{x?.prices && <p className="err">{x.prices}</p>}</fieldset>
     <Field label="Your portfolio" error={x?.site}>{(a) => <input {...a} type="url" placeholder="https://" value={site} onChange={(e) => setSite(e.target.value)} />}</Field>
     <p className="acts"><button className="btn main" type="submit" disabled={f.busy}>{f.busy ? 'Saving' : 'Save studio'}</button></p></form>;

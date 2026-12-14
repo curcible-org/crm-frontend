@@ -2,6 +2,7 @@
 import { useSyncExternalStore } from 'react';
 import { setStudio } from '../core/model.ts';
 import { openFound } from './found.ts';
+import { setCountry } from './distance.ts';
 import { openChat } from './leadchat.ts';
 import { ApiError, get, onRefused, onSignedOut, post, setWorkspace } from './api.ts';
 
@@ -29,7 +30,7 @@ export const keptFor = (where: string) => { if (!typed.has(where)) typed.set(whe
 
 const tabs = typeof BroadcastChannel === 'undefined' || typeof window === 'undefined' ? null : new BroadcastChannel('crm-session');
 const tell = () => tabs?.postMessage('changed');
-export const enter = (me: Me) => { setWorkspace(me.workspace.id); setStudio(me.workspace.name); openFound(spaceOf(me)); openChat(spaceOf(me)); set({ status: 'in', me, ended: false }); };
+export const enter = (me: Me) => { setWorkspace(me.workspace.id); setStudio(me.workspace.name); setCountry(me.workspace.country); openFound(spaceOf(me)); openChat(spaceOf(me)); set({ status: 'in', me, ended: false }); };
 export async function loadMe() {
   try { enter(await get<Me>('/me')); }
   catch (e) { if (e instanceof ApiError && e.status === 401) set({ status: 'out', me: null }); else if (e instanceof ApiError && e.status === 403) { openFound(''); openChat(''); set({ status: 'none', me: null, deleted: e.code === 'studio_deleted' ? { ...e.more, said: e.message } : null }); } else if (session.status !== 'in') set({ status: 'offline' }); }

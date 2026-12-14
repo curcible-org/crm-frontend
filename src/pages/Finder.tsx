@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { LoaderCircle, Search as Glass, TriangleAlert } from 'lucide-react';
 import { del, patch, post, said } from '../app/api.ts';
 import { emptyText, loadSearches, missing, nextSearch, over, startSearch, suggest, useFound, type FoundLead, type Run, type Saved, type Search } from '../app/found.ts';
+import { distance, fits, milesFrom, mostOf, shown, unitOf } from '../app/distance.ts';
 import { service, words, serviceCode, SERVICES, SOURCES } from '../app/leadchat.ts';
 import { Progress } from '../app/ChatPanel.tsx';
 import { Opportunities, Order, useOrder } from '../app/Opportunities.tsx';
@@ -42,7 +43,7 @@ export function Finder() {
       {!list.length ? <Empty title={!all.length ? emptyText(runs)[0] : show === 'To check' && !source ? 'Every lead has been checked' : 'No leads here'} action={all.length && (show || source) ? <button className="btn" onClick={() => { setShow(''); setSource(''); }}>Show every lead</button> : undefined}>{!all.length ? emptyText(runs)[1] : show === 'To check' && !source ? 'New ones appear here after a search.' : ''}</Empty>
         : <Opportunities key={`${show}|${source}`} order={order[0]} leads={list} kept="d:opps" label="leads" />}
     </> : !runs.length ? <Empty title="No searches yet">Each search is listed here with what it found and what it cost.</Empty> : <table className="grid runs"><caption className="sr">Searches, newest first</caption><thead><tr><th scope="col">Where</th><th scope="col">Looking for</th><th scope="col">Started</th><th scope="col">Result</th><th scope="col" className="num">Cost</th></tr></thead>
-      <tbody>{runs.map((r) => <tr key={r.run_id} className="still"><th scope="row">{r.search?.city ?? 'Not recorded'}{r.search && <small>within {r.search.radius_miles} miles</small>}</th><td className="ev">{r.search ? r.search.services.map(service).join(', ') : 'Not recorded'}</td><td className="dt">{whenAt(r.created_at)}</td><td className={`nx ${r.status}`}>{r.status === 'failed' && <TriangleAlert aria-hidden className="i" />}{result(r)}{gaps(r).map((x) => <small key={x}>{x}</small>)}</td><td className="num">{r.cost_usd == null ? (over(r) ? 'Not reported' : '') : usd(r.cost_usd)}</td></tr>)}</tbody></table>}
+      <tbody>{runs.map((r) => <tr key={r.run_id} className="still"><th scope="row">{r.search?.city ?? 'Not recorded'}{r.search && <small>within {distance(r.search.radius_miles)}</small>}</th><td className="ev">{r.search ? r.search.services.map(service).join(', ') : 'Not recorded'}</td><td className="dt">{whenAt(r.created_at)}</td><td className={`nx ${r.status}`}>{r.status === 'failed' && <TriangleAlert aria-hidden className="i" />}{result(r)}{gaps(r).map((x) => <small key={x}>{x}</small>)}</td><td className="num">{r.cost_usd == null ? (over(r) ? 'Not reported' : '') : usd(r.cost_usd)}</td></tr>)}</tbody></table>}
     </Ready>
   </div>;
 }
@@ -62,18 +63,18 @@ function SavedSearches({ saved, owner, last }: { saved: Saved[]; owner: boolean;
 }
 /** What to look for. It starts from the last search of this studio, or from what Settings says it does. */
 function Ask({ last, busy, paused }: { last: Search | null; busy: boolean; paused: boolean }) {
-  const { kept } = useStore(), first = { 'find:city': last?.city ?? '', 'find:miles': String(last?.radius_miles ?? 25), 'find:kinds': last?.services ?? [], 'find:type': last?.type ?? 'individual', 'find:who': last?.target_clients?.join(', ') ?? '', 'find:level': last?.experience_level ?? '', 'find:site': last?.portfolio_url ?? '', 'find:details': last?.details ?? '' };
+  const { kept } = useStore(), unit = unitOf(), far = `find:${unit}`, first = { 'find:city': last?.city ?? '', [far]: shown(last?.radius_miles ?? 25), 'find:kinds': last?.services ?? [], 'find:type': last?.type ?? 'individual', 'find:who': last?.target_clients?.join(', ') ?? '', 'find:level': last?.experience_level ?? '', 'find:site': last?.portfolio_url ?? '', 'find:details': last?.details ?? '' };
   suggest(kept, first);
   const [errors, setErrors] = useKept<Record<string, string> | undefined>('find:errors', undefined), [sending, setSending] = useKept('find:sending', false), ref = useErrorFocus(errors);
-  const [city, setCity] = useKept('find:city', ''), [miles, setMiles] = useKept('find:miles', '25'), [kinds, setKinds] = useKept<string[]>('find:kinds', []), [other, setOther] = useKept('find:other', '');
+  const [city, setCity] = useKept('find:city', ''), [miles, setMiles] = useKept(far, shown(25)), [kinds, setKinds] = useKept<string[]>('find:kinds', []), [other, setOther] = useKept('find:other', '');
   const [type, setType] = useKept<Search['type']>('find:type', 'individual'), [who, setWho] = useKept('find:who', ''), [level, setLevel] = useKept('find:level', ''), [site, setSite] = useKept('find:site', ''), [details, setDetails] = useKept('find:details', '');
   const list = (x: string) => x.split(',').map((y) => y.trim()).filter(Boolean), services = [...new Set([...kinds, ...list(other).map(serviceCode)])], choices = [...new Set([...Object.keys(SERVICES), ...(last?.services ?? [])])];
   useEffect(() => { if (errors) setErrors(undefined); setSending(false); }, []);
   const send = async () => {
-    const e: Record<string, string> = {}, r = Number(miles);
+    const e: Record<string, string> = {}, r = milesFrom(miles, last?.radius_miles ?? 25);
     if (city.trim().length < 2) e.city = 'Enter one city.';
     if (!services.length) e.services = 'Choose at least one.';
-    if (!(r >= 1 && r <= 500)) e.miles = 'Enter a distance from 1 to 500.';
+    if (!fits(miles)) e.miles = `Enter a distance from 1 to ${mostOf()}.`;
     if (site.trim() && !/^https?:\/\/\S+\.\S+/i.test(site.trim())) e.site = 'Start with https://';
     if (Object.keys(e).length) return setErrors(e);
     setSending(true);
@@ -84,9 +85,9 @@ function Ask({ last, busy, paused }: { last: Search | null; busy: boolean; pause
   const [wide, setWide] = useKept('find:wide', !last?.city || !last.services.length), plain = !wide && !errors;
   return <form ref={ref} className={plain ? 'ask plain' : 'ask'} data-form="search" noValidate onSubmit={(e) => { e.preventDefault(); if (!busy && !sending && !paused) void send(); }}>
     <FormError text={errors?.form} />
-    {plain && <p className="brief"><strong>{services.map(service).join(' and ')} in {city}</strong>, within {miles} miles. <button type="button" className="link" onClick={() => setWide(true)}>Change</button></p>}
+    {plain && <p className="brief"><strong>{services.map(service).join(' and ')} in {city}</strong>, within {miles} {unit}. <button type="button" className="link" onClick={() => setWide(true)}>Change</button></p>}
     {!plain && <><Field label="City" error={errors?.city}>{(a) => <input {...a} value={city} placeholder="One city at a time" autoComplete="off" onChange={(e) => setCity(e.target.value)} />}</Field>
-    <Field label="Within, miles" error={errors?.miles}>{(a) => <input {...a} type="number" min={1} max={500} inputMode="numeric" value={miles} onChange={(e) => setMiles(e.target.value)} />}</Field>
+    <Field label={`Within, ${unit}`} error={errors?.miles}>{(a) => <input {...a} type="number" min={1} max={mostOf()} step="any" inputMode="decimal" value={miles} onChange={(e) => setMiles(e.target.value)} />}</Field>
     <fieldset className="opts kinds"><legend>Looking for</legend>{choices.map((k) => <label key={k}><input type="checkbox" checked={kinds.includes(k)} aria-invalid={errors?.services ? true : undefined} onChange={(e) => setKinds(e.target.checked ? [...kinds, k] : kinds.filter((x) => x !== k))} /><span>{service(k)}</span></label>)}{errors?.services && <p className="err"><TriangleAlert aria-hidden className="i" />{errors.services}</p>}</fieldset>
     <details className="plainopen" open={!!errors?.site || undefined}><summary>Say more about it</summary><div className="pair">
       <Field label="Something else you photograph" hint="Separate with commas">{(a) => <input {...a} value={other} onChange={(e) => setOther(e.target.value)} />}</Field>

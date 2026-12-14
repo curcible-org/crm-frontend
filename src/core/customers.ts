@@ -18,6 +18,11 @@ export interface Customer { id: string; name: string; ways: Way[]; note: string;
 export type List = 'everyone' | 'enquiry' | 'upcoming' | 'past' | 'none';
 export const LISTS: [List, string][] = [['everyone', 'Everyone'], ['enquiry', 'Open enquiry'], ['upcoming', 'Upcoming shoot'], ['past', 'Past customers'], ['none', 'Nothing open']];
 
+/** "6 customers", "3 with an open enquiry": how many there are, in words. `of` is all of them while somebody searches. */
+export const countText = (list: List, n: number, of?: number) => {
+  const all = of ?? n, words: Record<List, string> = { everyone: all === 1 ? 'customer' : 'customers', enquiry: 'with an open enquiry', upcoming: 'with a shoot to come', past: all === 1 ? 'past customer' : 'past customers', none: 'with nothing open' };
+  return `${of === undefined ? n : `${n} of ${of}`} ${words[list]}`;
+};
 /** Addresses on their events, for a server that does not send `ways` yet. */
 export function collect(parts: Part[], have: Way[] = []): Way[] {
   const out = [...have];
