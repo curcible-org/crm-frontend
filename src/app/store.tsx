@@ -108,12 +108,12 @@ export function useWrite(row: Row) {
     if (what === undefined && subject && GAP.test(subject)) { void copySubject(); return false; }
     if (what === undefined && !text.trim()) { box.current?.focus(); say('Write something first.', true); return false; }
     if (what === undefined) kept.set(`${row.id}:copied`, text);
-    try { await navigator.clipboard.writeText(what ?? text); say('Copied. Nothing is sent yet.'); } catch { box.current?.select(); say('Copying is blocked here. Select the words and press Ctrl+C or ⌘C. Nothing is sent yet.'); }
+    try { await navigator.clipboard.writeText(what ?? text); kept.delete(`${row.id}:byhand`); say('Copied. Nothing is sent yet.'); } catch { if (what === undefined) kept.set(`${row.id}:byhand`, true); say('Copying is blocked here. Select the words and press Ctrl+C or ⌘C. Nothing is sent yet.', true); }
     return true;
   };
   const toggle = (ask: string) => setText(text.includes(ask) ? text.replace(` ${ask}`, '').replace(ask, '').trim() : `${text.trimEnd()} ${ask}`);
   const hint = GAP.test(text) ? 'Write over the part in brackets. Everything else is yours to change.' : 'Written from the record. Change anything you like.';
-  return { subject, setSubject, subjectBox, copySubject, typed, use, e, hint, box, text, setText, problems, problem: problems.length ? `Take out ${problems.join(' and ')} before you copy. Anyone can read this reply.` : undefined, copy, toggle };
+  return { byHand: !!kept.get(`${row.id}:byhand`), subject, setSubject, subjectBox, copySubject, typed, use, e, hint, box, text, setText, problems, problem: problems.length ? `Take out ${problems.join(' and ')} before you copy. Anyone can read this reply.` : undefined, copy, toggle };
 }
 /** Answers typed while talking. They wait here until the call or the reply is saved, and are saved with it. */
 export const useAnswers = (row: Row) => useKept<Record<string, string>>(`${row.id}:learn`, {});

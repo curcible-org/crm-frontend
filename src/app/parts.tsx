@@ -93,7 +93,7 @@ export function Pager({ page, pages, set, label }: { page: number; pages: number
 }
 export const Seg = <T extends string>({ label, value, set, options }: { label: string; value: T; set: (v: T) => void; options: readonly (readonly [T, string])[] }) => <div className="seg" role="group" aria-label={label}>{options.map(([id, text]) => <button key={id} aria-pressed={value === id} onClick={() => set(id)}>{text}</button>)}</div>;
 
-/** A list of less common actions. Closes on a choice, a click outside or Escape. */
+/** A list of less common actions. A form that is opened from it gives the cursor back to its button. Closes on a choice, a click outside or Escape. */
 export function Menu({ label, children, className = '' }: { label: ReactNode; children: ReactNode; className?: string }) {
   const box = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -101,7 +101,7 @@ export function Menu({ label, children, className = '' }: { label: ReactNode; ch
     document.addEventListener('pointerdown', shut); document.addEventListener('keydown', shut);
     return () => { document.removeEventListener('pointerdown', shut); document.removeEventListener('keydown', shut); };
   }, []);
-  return <details ref={box} className={`menu ${className}`}><summary>{label}</summary><div className="menulist" onClick={(e) => { if ((e.target as HTMLElement).closest('button, a') && box.current) box.current.open = false; }}>{children}</div></details>;
+  return <details ref={box} className={`menu ${className}`}><summary>{label}</summary><div className="menulist" onClick={(e) => { const at = (e.target as HTMLElement).closest('button, a'); if (!at || !box.current) return; box.current.open = false; if (at.tagName === 'BUTTON') box.current.querySelector('summary')?.focus(); }}>{children}</div></details>;
 }
 /** Today with nothing on it. A studio that has nothing at all is told what to do first. */
 export function Nothing() {

@@ -6,7 +6,7 @@ import { post as send } from '../app/api.ts';
 import { loadLeads, readLead, type FoundLead } from '../app/found.ts';
 import { ask, useLeadChat } from '../app/leadchat.ts';
 import { AgentOpen, Tile } from '../app/parts.tsx';
-import { eventOf, isPost, nameOf, needOf, on, paidBy, pays, postOf, reasonsOf, sourceOf, stageOf, stepOf, town, wantedOn, web } from '../app/reallead.ts';
+import { eventOf, isPost, nameOf, needOf, on, paidBy, pays, postOf, reasonsOf, saidIt, sourceOf, stageOf, stepOf, town, wantedOn, web } from '../app/reallead.ts';
 import { useStore } from '../app/store.tsx';
 
 export function FoundRecord({ lead: l }: { lead: FoundLead }) {
@@ -14,13 +14,13 @@ export function FoundRecord({ lead: l }: { lead: FoundLead }) {
   useEffect(() => { let on = true; readLead(l.id).then((x) => on && setMore(x), () => undefined).finally(() => on && setAsked(true)); return () => { on = false; }; }, [l.id]);
   useEffect(() => { if (l.good_new) send(`/leads/${encodeURIComponent(l.id)}/opened`, {}).then(loadLeads, () => undefined); }, [l.id, l.good_new]);
   const from = kept.get('from') === 'finder' ? ['finder', 'Lead Finder'] : kept.get('from') === 'today' ? ['today', 'Today'] : ['leads', 'Leads'];
-  const name = nameOf(l), post = postOf(l), site = web(l.website), profile = web(l.social_url), company = l.name.split(' | ').slice(1).join(', '), step = stepOf(l), gone = l.status === 'dismissed', words = more?.their_words || l.proof;
+  const name = nameOf(l), post = postOf(l), site = web(l.website), profile = web(l.social_url), company = l.name.split(' | ').slice(1).join(', '), step = stepOf(l), gone = l.status === 'dismissed', words = more?.their_words || l.proof, said = words && saidIt(l), facts = more?.facts || (said ? '' : words);
   const out = (u: string, text: string, cls = 'link') => <a className={cls} href={u} target="_blank" rel="noopener noreferrer">{text}</a>;
   return <div className="page record"><nav className="queue" aria-label="Back"><a className="link" href={href(from[0])}><ArrowLeft aria-hidden className="i" />{from[1]}</a><AgentOpen /></nav>
     <header className="who"><Tile day={/^\d{4}-\d\d-\d\d$/.test(l.wanted_on ?? '') ? l.wanted_on! : null} note={wantedOn(l) || 'No date known'} size="big" /><div><h1 tabIndex={-1}>{name}</h1><p>{eventOf(l)}{town(l.location) && ` in ${town(l.location)}`}</p>{l.blocked && <span className="flag bad"><Ban aria-hidden className="i" />Do not contact</span>}</div></header>
     <div className="split wide">
-      <div className="diary">{words && <section><h2>What they said</h2><blockquote className="said">{words}</blockquote></section>}
-        {more?.facts && <section><h2>What {sourceOf(l)} says</h2><p>{more.facts}</p></section>}
+      <div className="diary">{said && <section><h2>What they said</h2><blockquote className="said">{words}</blockquote></section>}
+        {facts && <section><h2>What {sourceOf(l)} says</h2><p>{facts}</p></section>}
         <section><h2>Why this lead</h2>{reasonsOf(l).length ? <ul className="reasons">{reasonsOf(l).map((r) => <li key={r}>{r}</li>)}</ul> : <p>{l.reason || 'No reason was recorded.'}</p>}</section>{asked && !more && <p className="hint">The full text could not be read just now.</p>}</div>
       <div className="beside"><section className="next"><h2 tabIndex={-1}>{gone ? 'This lead was dismissed' : l.status === 'deferred' ? `Put off until ${l.revisit_on ? shortDate(l.revisit_on) : 'later'}` : 'Is this one for you?'}</h2><p className="why">{gone ? 'It stays out of your lists. You can bring it back.' : `${needOf(l)}. Taking it makes an enquiry and puts it on your list for today.`}</p>
         {gone ? <p className="acts"><button className="btn main" onClick={() => void run({ type: 'restoreLead', key: newKey(), leadId: l.id })}>Bring back</button></p>

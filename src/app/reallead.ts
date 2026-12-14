@@ -12,6 +12,8 @@ export const eventOf = (l: FoundLead) => (l.matched_service ? service(l.matched_
 export const titleOf = (l: FoundLead) => { const kind = eventOf(l), name = nameOf(l); return name.toLowerCase().includes(kind.toLowerCase().replace(/s$/, '')) ? name : `${kind}: ${name}`; };
 export const sourceOf = (l: FoundLead) => SOURCES[l.source] ?? l.source;
 export const isPost = (l: FoundLead) => POSTS.includes(sourceOf(l));
+/** They wrote it themselves. A listing or a page about a business is not something it said to anybody. */
+export const saidIt = (l: FoundLead) => isPost(l) || l.intent === 'asked';
 export const stageOf = (l: FoundLead) => ({ new: 'Found', taken: 'Taken', deferred: 'Put off', dismissed: 'Dismissed' })[l.status ?? 'new'] ?? 'Found';
 const STATES = /^(AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|AB|BC|MB|NB|NL|NS|NT|NU|ON|PE|QC|SK|YT)$/;
 /** An address is read as its city and state. One without them is shown as it was written. */
