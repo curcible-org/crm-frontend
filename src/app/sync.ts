@@ -32,7 +32,7 @@ export class Sync {
   private take(a: Answer) {
     if (this.over || a.version < this.version) return; // a late answer never replaces a newer one
     this.clock = { now: a.now, at: Date.now() }; this.shown = a.now; setNow(a.now);
-    if (a.team) this.team = a.team.map((m) => (m.id === 'you' ? { ...m, name: 'You' } : m));
+    if (a.team) this.team = a.team.map((m) => (m.id === 'you' ? { ...m, name: 'You', full: m.name } : m));
     setTeam(this.team);
     this.state = { ...a.state, receipts: {}, failNextSave: false }; this.version = a.version; this.load = 'ready'; this.offline = false;
   }

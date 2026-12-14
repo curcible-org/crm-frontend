@@ -77,7 +77,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     else if (c.type === 'addMessage') { if (!c.text.trim()) return no({ text: 'Copy in what they wrote.' }); if (c.eventId) { const r = run({ type: 'recordReply', key: `${c.key}r`, eventId: c.eventId, at: c.at, note: c.text }); if (!r.ok) return no(r.errors!); const t = (next.threads[c.eventId] ??= []), last = t.at(-1); if (last?.text !== c.text) t.push({ at: c.at, from: 'customer', channel: c.channel, text: c.text }); } else next.strays.push({ id: id('n'), channel: c.channel, from: c.from, at: c.at, text: c.text, maybe: [] }); message = 'Message added.'; }
     else if (c.type === 'addPartner') { if (next.partners.includes(c.name)) return no({ name: 'This partner is already here.' }); next.partners.push(c.name); message = `${c.name} was added.`; }
     else if (c.type === 'removePartner') { next.partners = next.partners.filter((p) => p !== c.name); message = `${c.name} was removed.`; }
-    s.state = ensureWays(swap({ ...next, receipts: {} }, 'you', me.id) as Studio); s.version++; for (const x of [...on, subject]) if (x) s.touched[x] = s.version; s.receipts[c.key] = { what: JSON.stringify(c), subject }; { const [kind, what] = told(c); write(s, me, kind, did ?? what, subject ?? c.eventId, c.type === 'unrestrict' ? c.reason : undefined); }
+    s.state = ensureWays(swap({ ...next, receipts: {} }, 'you', me.id, me.name) as Studio); s.version++; for (const x of [...on, subject]) if (x) s.touched[x] = s.version; s.receipts[c.key] = { what: JSON.stringify(c), subject }; { const [kind, what] = told(c); write(s, me, kind, did ?? what, subject ?? c.eventId, c.type === 'unrestrict' ? c.reason : undefined); }
     return answer({ ok: true, message, subject_id: subject });
   }
 
@@ -101,6 +101,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     // A studio that is being deleted is there only for its owners.
     const mine = () => Object.values(spaces).filter((s) => s.team.some((m) => m.user === user.id && (!s.w.deleted_on || m.role === 'owner')));
     if (path === '/invites/accept') { const s = given(), i = s.invites.find((x) => x.token === body.token)!; if (i.email !== user.email) refuse(403, 'This invitation is for another email address.'); s.team.push({ ...member(id('m'), user.id, user.name, i.role, ''), shoots: i.shoots }); s.invites = s.invites.filter((x) => x !== i); user.at = s.w.id; s.version++; }
+    if (path === '/workspace/keep' && q?.headers['x-workspace'] !== user.at) return refuse(409, 'Another studio is open now.', 'other_studio');
     if (path === '/workspace/keep') { const s = mine().find((x) => x.w.id === user.at), m = s?.team.find((y) => y.user === user.id); if (m?.role !== 'owner') return refuse(403, 'Only an owner can do this.'); delete s!.w.deleted_on; const w = s as Any; if (w.form?.was) { w.form.on = true; delete w.form.was; } if (w.calWas) { w.cal = w.calWas; delete w.calWas; } return route('GET', '/me', query, {}, user, cookie); }
     if (path === '/auth/sign-out') { for (const t of Object.keys(sessions)) if (sessions[t] === user.id) delete sessions[t]; cookie(''); return {}; }
     if (path === '/workspaces') { if (Object.values(spaces).filter((x) => x.team.some((m) => m.user === user.id && m.role === 'owner')).length >= 5) refuse(409, 'You already own 5 studios.'); user.at = id('s'); spaces[user.at] = space(user.at, { name: body.name, timezone: body.timezone }, blank(), [member(id('m'), user.id, user.name, 'owner', '')]); return route('GET', '/me', query, {}, user, cookie); }
@@ -175,11 +176,11 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
   return { ...api, api, server, add: addDays };
 }
 /** Ids of people are kept in two places: who looks after an enquiry, and who photographs a booking. */
-function swap(s: Studio, from: string, to: string): Studio {
+function swap(s: Studio, from: string, to: string, name = ''): Studio {
   const x = structuredClone(s), f = (v: string) => (v === from ? to : v);
   for (const k of Object.keys(x.looksAfter)) x.looksAfter[k] = f(x.looksAfter[k]);
   for (const b of Object.values(x.bookings)) if (b.by || from === 'you') b.by = f(b.by ?? 'you');
-  for (const t of Object.values(x.threads)) for (const m of t) if (m.by) m.by = f(m.by);
+  if (name) for (const t of Object.values(x.threads)) for (const m of t) if (m.by === 'you') m.by = name; // a line keeps the name
   return x;
 }
 if (process.argv[1]?.endsWith('fake-api.ts')) { const { server, api } = makeApi(process.env.NOW ? { now: process.env.NOW } : {}), many = Number(process.env.LEADS ?? 0);
