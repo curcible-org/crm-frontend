@@ -3,7 +3,7 @@ import { ArrowRight, ReceiptText } from 'lucide-react';
 import { NOW, TODAY, addDays, dayNum, daysBetween, longDate, weekday } from '../core/model.ts';
 import type { Row } from '../core/rules.ts';
 import { roomOn } from '../core/capacity.ts';
-import { cash, lateMoney } from '../core/payments.ts';
+import { cash, lateMoney, owedText } from '../core/payments.ts';
 import { nameOf } from '../core/rules.ts';
 import { shortOf, buildToday, clock, dayUse, daysLeft, leadsFor } from '../core/studio.ts';
 import { AgentOpen, Flag, Nothing, Places, Ready, Tile, Verb, Warnings, contests } from '../app/parts.tsx';
@@ -40,7 +40,7 @@ export function Today() {
           <Group id="answer" title="Waiting for your answer" rows={get('answer')} when={(r) => [r.owed.big, r.owed.small]} />
           <BestNew leads={leads ?? []} />
           <Group id="late" title="Late" rows={get('overdue')} when={(r) => [r.owed.big, r.owed.small]} bad />
-          {unpaid.length > 0 && <section><h2>Money that is late <span className="n">{unpaid.length}</span></h2><ol>{(allMoney ? unpaid : unpaid.slice(0, SHOWN)).map(({ event: e, money: m }) => { const n = m.late_since ? daysBetween(m.late_since, TODAY) : 0; return <li key={e.id}><a className="line" href={href('record', e.id)}><span className="when late">{n} {n === 1 ? 'day' : 'days'}<small>late</small></span><Tile day={e.day} note="No exact date" /><span className="what"><strong>{nameOf(state, e)}</strong><span>{e.title}, {e.place}</span></span><span className="reason">{cash(m.late, m.currency)} late, {cash(m.owed, m.currency)} still owed</span><span className="verb"><ReceiptText aria-hidden className="i" />Open</span></a></li>; })}</ol>{unpaid.length > SHOWN && <button className="btn quiet" aria-expanded={allMoney} onClick={() => setAllMoney(!allMoney)}>{allMoney ? 'Show fewer' : `Show all ${unpaid.length}`}</button>}</section>}
+          {unpaid.length > 0 && <section><h2>Money that is late <span className="n">{unpaid.length}</span></h2><ol>{(allMoney ? unpaid : unpaid.slice(0, SHOWN)).map(({ event: e, money: m }) => { const n = m.late_since ? daysBetween(m.late_since, TODAY) : 0; return <li key={e.id}><a className="line" href={href('record', e.id)}><span className="when late">{n} {n === 1 ? 'day' : 'days'}<small>late</small></span><Tile day={e.day} note="No exact date" /><span className="what"><strong>{nameOf(state, e)}</strong><span>{e.title}, {e.place}</span></span><span className="reason">{cash(m.late, m.currency)} late, {owedText(state, e.id, m)} still owed</span><span className="verb"><ReceiptText aria-hidden className="i" />Open</span></a></li>; })}</ol>{unpaid.length > SHOWN && <button className="btn quiet" aria-expanded={allMoney} onClick={() => setAllMoney(!allMoney)}>{allMoney ? 'Show fewer' : `Show all ${unpaid.length}`}</button>}</section>}
           <AfterToday />
           <Group id="timed" title="At a set time today" rows={[...passed, ...ahead]} when={(r) => [r.owed.big, r.due <= NOW ? 'passed' : '']} nowAfter={passed.length} />
           <Group id="loose" title="Any time today" rows={loose} when={() => ['Today', '']} />

@@ -8,6 +8,8 @@ import { Sync } from '../src/app/sync.ts';
 import { ASK, allDue, canBeDone, dueNow, partOf, stepsOf, ticked } from '../src/core/after.ts';
 import { setNow } from '../src/core/model.ts';
 import { fill, hasGap, known, templatesFor } from '../src/core/templates.ts';
+import { owedText, unsure, usual } from '../src/core/payments.ts';
+import { customers } from '../src/core/customers.ts';
 import { rowFor } from '../src/core/studio.ts';
 
 let jar = ''; const real = fetch, KEPT = '2026-12-14T10:00';
@@ -67,4 +69,12 @@ test('filling happens once: braces in a name stay as they are', () => { assert.e
 test('anybody can change and remove a template, and one for texts is not offered for emails', async (t) => {
   const { s, run } = await at(t, '2026-12-14'); await run(tpl({ for: 'text' })); await run(tpl({ name: 'Mail', for: 'email', subject: 'About {event}' })); const row = rowFor(s(), 'e16')!; assert.deepEqual(templatesFor(s(), row).map((x) => x.name), [row.event!.channel === 'email' ? 'Mail' : 'Payment']);
   const member = await enter('member@example.com'), id = member.state!.templates![0].id; assert.equal((await member.run({ type: 'templateOff', key: `f${++n}`, id })).ok, true); assert.equal(member.state!.templates!.length, 1);
+});
+test('a deposit without its amount makes the sum uncertain, until the amount is added', async (t) => {
+  const { s, run } = await at(t, '2026-12-14'), id = s().events.find((x) => s().bookings[x.id]?.deposit === 'received')!.id, m = () => s().money![id]; assert.equal(unsure(s(), id), true); assert.match(owedText(s(), id, m(), true), /^Up to CAD/); assert.equal(known(s(), rowFor(s(), id)!, 'N', 'A').owed, '', 'a message never asks for a sum that may be wrong'); assert.equal(usual(s(), id), '');
+  await run({ type: 'pay', eventId: id, kind: 'payment', on: '2026-12-14', amount: '500', how: 'Card', note: '', confirmed: true }); assert.equal(unsure(s(), id), false); assert.match(owedText(s(), id, m(), true), /^CAD/); assert.equal(usual(s(), id), 'Card');
+});
+test('a customer’s events: the soonest to come first, then no day, then the past; "open" says only what the next event does not', () => {
+  const e = (id: string, day: string | null) => ({ id, title: `T${id}`, contactId: 'c', day, stage: 'new', receivedAt: '2026-12-01T10:00', channel: 'text', address: null, missing: [], origin: 'x', place: 'x' }), s: any = { contacts: [{ id: 'c', name: 'A' }], events: [e('1', '2026-03-01'), e('2', '2027-03-01'), e('3', null), e('4', '2027-02-01'), e('5', '2026-11-01')], archive: [], threads: {}, bookings: {}, moreDays: {}, money: {} }, c = customers(s).get('c')!;
+  assert.deepEqual(c.parts.map((p) => p.event.id), ['4', '2', '3', '5', '1']); assert.equal(c.next!.event.id, '4'); assert.ok(!c.open.includes('T4') && c.open.includes('T2')); assert.equal(customers({ ...s, events: [e('4', '2027-02-01')] }).get('c')!.open, '');
 });

@@ -1,7 +1,7 @@
 // The studio's own message templates. A template only fills in words: it sends, saves and changes nothing.
 import { TODAY, longDate } from './model.ts';
 import type { Row } from './rules.ts';
-import { cash, filled, lateMoney, planOf } from './payments.ts';
+import { cash, filled, lateMoney, planOf, unsure } from './payments.ts';
 import { isDone } from './after.ts';
 import { quotesOf } from './stage2.ts';
 import { GAP, memberName, type Studio } from './studio.ts';
@@ -19,7 +19,7 @@ export function known(s: Studio, row: Row, studio: string, me: string): Partial<
   const next = m && m.owed > 0 ? filled(planOf(s, e.id), m.paid).find((p) => p.missing) : undefined, by = b && memberName(b.by);
   return { event: e.title.toLowerCase(), date: day(e.day), place: e.place, studio, 'my name': me, 'quote ends': day(q?.expires), due: day(next?.due), photographer: by === 'You' ? me : by,
     // Anybody can read a public reply, so it never gets a name or a price.
-    ...(!open && { 'first name': e.contactId ? row.who.split(' ')[0] : '', quote: q && cash(q.cents, q.currency), package: q?.package ?? '', owed: m && m.owed > 0 ? cash(m.owed, m.currency) : '' }) };
+    ...(!open && { 'first name': e.contactId ? row.who.split(' ')[0] : '', quote: q && cash(q.cents, q.currency), package: q?.package ?? '', /* Not when a deposit came in without its amount: the sum would be too high. */ owed: m && m.owed > 0 && !unsure(s, e.id) ? cash(m.owed, m.currency) : '' }) };
 }
 /** One pass over the template, so braces inside a customer's own name stay as they are. */
 export const fill = (text: string, has: Partial<Record<string, string>>) => text.replace(/\{([^{}]*)\}/g, (_, w: string) => has[w.trim().toLowerCase()] || `[${w.trim()}]`);

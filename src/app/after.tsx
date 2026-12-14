@@ -4,7 +4,7 @@ import { useId } from 'react';
 import { TODAY, daysBetween, shortDate, type EventRec } from '../core/model.ts';
 import { labelOf, type Row } from '../core/rules.ts';
 import { ASK, dueNow, isDone, partOf, stepsOf, ticked } from '../core/after.ts';
-import { cash, lateMoney } from '../core/payments.ts';
+import { lateMoney, owedText } from '../core/payments.ts';
 import { rowFor, stamp } from '../core/studio.ts';
 import type { AnyCommand } from '../core/crm.ts';
 import { FormError, Shell, useErrorFocus } from './forms.tsx';
@@ -20,7 +20,7 @@ export function Happened({ row, main }: { row: Row; main?: boolean }) {
 export function AfterShoot({ event: e }: { event: EventRec }) {
   const { state, run, newKey, open } = useStore(), list = stepsOf(state, e.id), b = state.bookings[e.id], m = state.money?.[e.id]; if (!isDone(state, e.id)) return null;
   return <section className="facts after"><h2>After the shoot</h2><p className="hint">Marked as done on {shortDate(b.done!.on)} by {b.done!.by}.{list.length > 0 && partOf(state, e) === 'finished' && ' Every step is done.'}</p>
-    {list.length > 0 ? <ul className="steps">{list.map((x) => { const ok = ticked(state, e.id, x), late = !ok && x.due < TODAY, sub = <small className={late ? 'late' : ''}>{x.done && !x.money ? `${stamp(x.done.at)}, ${x.done.by}` : ok ? 'Nothing is owed' : `${late ? 'Was due' : 'Due'} ${shortDate(x.due)}${x.money && m ? `. ${cash(m.owed, m.currency)} is owed` : ''}`}</small>;
+    {list.length > 0 ? <ul className="steps">{list.map((x) => { const ok = ticked(state, e.id, x), late = !ok && x.due < TODAY, sub = <small className={late ? 'late' : ''}>{x.done && !x.money ? `${stamp(x.done.at)}, ${x.done.by}` : ok ? 'Nothing is owed' : `${late ? 'Was due' : 'Due'} ${shortDate(x.due)}${x.money && m ? `, ${owedText(state, e.id, m)} is owed` : ''}`}</small>;
       return <li key={x.id}>{x.money ? <div><span className={`autotick ${ok ? 'did' : ''}`}>{ok && <Check aria-hidden className="i" />}</span><span><span className="sr">{ok ? 'Done: ' : 'Not done: '}</span>{x.text}{sub}{!ok && <small>Ticks itself when nothing is owed</small>}</span></div> : <label><input type="checkbox" checked={ok} onChange={(v) => void run({ type: 'step', key: newKey(), eventId: e.id, stepId: x.id, done: v.target.checked })} /><span>{x.text}{sub}</span></label>}</li>; })}</ul> : <p>There are no steps for this shoot.</p>}
     <p className="acts"><button className="btn small" onClick={() => open('steps', undefined, undefined, undefined, { id: e.id })}>{list.length ? 'Change the steps' : 'Add a step'}</button></p></section>;
 }

@@ -45,3 +45,9 @@ dialog.finding { width: min(620px, calc(100vw - 24px)); max-width: none; margin:
 .usetpl { display: grid; gap: 10px; justify-items: start; } .menu.left .menulist { right: auto; left: 0; max-height: 320px; overflow-y: auto; } .usetpl .menulist span { text-align: left; overflow-wrap: anywhere; } .usetpl small { display: block; font-size: 14px; color: var(--slate); } .asktpl { display: grid; gap: 8px; width: 100%; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--mist); }
 .subject { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; } .putin { display: flex; flex-wrap: wrap; gap: 6px; } .endhead { margin-top: 26px; }
 @media (max-width: 560px) { .subject { grid-template-columns: minmax(0, 1fr); } .subject .btn { justify-self: start; } }
+
+/* ---- small improvements after the review ---- */
+.book :is(td, th).dep, .book .dep { text-align: right; } .book .dep .link { margin-left: auto; } .quick { margin-top: -8px; } .book .nxt small { display: block; color: var(--slate); font-size: 14px; }
+@container stage (max-width: 720px) { .grid.folk tbody .nx:empty { display: none; } }
+@media (max-width: 560px) { .book .nxt { grid-column: 2 / 4; } }
+@media (max-width: 560px) { .bookings .head .acts .seg { display: grid; grid-template-columns: 1fr 1fr; flex: 1 1 100%; } .bookings .head .acts .seg button { margin: 0 -1px -1px 0; border-radius: 0; } }

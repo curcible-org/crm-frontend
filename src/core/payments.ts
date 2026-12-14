@@ -13,6 +13,15 @@ export interface MoneyExtra { payments?: Record<string, Payment[]>; plans?: Reco
 export interface TypedPart { what: string; amount: string; due: string }
 
 export const cash = (cents: number, currency: string) => `${currency} ${formatCents(cents)}`;
+/** A deposit was received, but nobody wrote down how much. Then less may be owed than the sum says. */
+export const unsure = (s: Studio, id: string) => s.bookings[id]?.deposit === 'received' && !s.payments?.[id]?.some((p) => !p.crossed);
+/** What is owed, said no more surely than it is known. */
+export const owedText = (s: Studio, id: string, m: Owing, start = false) => `${unsure(s, id) ? (start ? 'Up to ' : 'up to ') : ''}${cash(m.owed, m.currency)}`;
+/** How this customer paid last time. */
+export function usual(s: Studio, id: string): string {
+  const who = s.events.find((e) => e.id === id)?.contactId, ids = who ? [...s.events, ...s.archive.flatMap((a) => (a.event ? [a.event] : []))].filter((e) => e.contactId === who).map((e) => e.id) : [id];
+  return ids.flatMap((x) => s.payments?.[x] ?? []).filter((p) => p.kind === 'payment' && !p.crossed).sort((a, b) => b.on.localeCompare(a.on) || b.at.localeCompare(a.at))[0]?.how ?? '';
+}
 /** Newest first. One that was crossed out stays in its place. */
 export const paymentsOf = (s: Studio, id: string) => [...(s.payments?.[id] ?? [])].sort((a, b) => b.on.localeCompare(a.on) || b.at.localeCompare(a.at));
 export const planOf = (s: Studio, id: string) => [...(s.plans?.[id] ?? [])].sort((a, b) => a.due.localeCompare(b.due));
@@ -23,9 +32,9 @@ export function filled(parts: Part[], paid: number): (Part & { missing: number }
 /** Late money for Today, the longest wait first. A reminder for a later day means that somebody has already asked. */
 export const lateMoney = (s: Studio) => s.events.flatMap((e) => { const m = s.money?.[e.id]; return m && m.late > 0 && !openTasks(s, e.id).some((t) => t.due.slice(0, 10) > TODAY) ? [{ event: e, money: m }] : []; }).sort((a, b) => (a.money.late_since ?? '').localeCompare(b.money.late_since ?? ''));
 /** Paid and owed of some events, for each currency. */
-export function sums(s: Studio, ids: string[]): { currency: string; paid: number; owed: number; late: number }[] {
-  const out = new Map<string, { currency: string; paid: number; owed: number; late: number }>();
-  for (const id of ids) { const m = s.money?.[id]; if (!m) continue; const x = out.get(m.currency) ?? { currency: m.currency, paid: 0, owed: 0, late: 0 }; out.set(m.currency, { ...x, paid: x.paid + m.paid, owed: x.owed + m.owed, late: x.late + m.late }); }
+export function sums(s: Studio, ids: string[]): { currency: string; paid: number; owed: number; late: number; unsure: boolean }[] {
+  const out = new Map<string, { currency: string; paid: number; owed: number; late: number; unsure: boolean }>();
+  for (const id of ids) { const m = s.money?.[id]; if (!m) continue; const x = out.get(m.currency) ?? { currency: m.currency, paid: 0, owed: 0, late: 0, unsure: false }; out.set(m.currency, { ...x, unsure: x.unsure || unsure(s, id), paid: x.paid + m.paid, owed: x.owed + m.owed, late: x.late + m.late }); }
   return [...out.values()].sort((a, b) => a.currency.localeCompare(b.currency));
 }
 export type Period = 'month' | 'year' | 'all';

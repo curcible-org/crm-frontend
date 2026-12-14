@@ -3,7 +3,7 @@ import { useId, useState } from 'react';
 import { Plus, TriangleAlert, Undo2, X } from 'lucide-react';
 import { TODAY, shortDate } from '../core/model.ts';
 import { formatCents, readAmount, stored } from '../core/money.ts';
-import { HOW, cash, filled, paymentsOf, planOf, type Payment, type TypedPart } from '../core/payments.ts';
+import { HOW, cash, filled, owedText, paymentsOf, planOf, unsure, usual, type Payment, type TypedPart } from '../core/payments.ts';
 import type { AnyCommand } from '../core/crm.ts';
 import { Field, Shell, Tick } from './forms.tsx';
 import { useForm, useKept, useStore, type Errors } from './store.tsx';
@@ -12,17 +12,17 @@ type P = { id: string; done: (id?: string) => void };
 export const How = ({ a, value, set }: { a: object; value: string; set: (v: string) => void }) => <select {...a} value={value} onChange={(e) => set(e.target.value)}><option value="">Choose</option>{HOW.map((h) => <option key={h}>{h}</option>)}</select>;
 
 export function Money({ id, closed }: { id: string; closed?: boolean }) {
-  const { state, open } = useStore(), m = state.money?.[id], list = paymentsOf(state, id), booking = state.bookings[id], to = (form: 'pay' | 'refund' | 'plan') => open(form, undefined, undefined, undefined, { id });
+  const { state, open } = useStore(), m = state.money?.[id], list = paymentsOf(state, id), to = (form: 'pay' | 'refund' | 'plan') => open(form, undefined, undefined, undefined, { id });
   if (!m) return null;
-  const parts = m.agreed === null ? [] : filled(planOf(state, id), m.paid), unknown = booking?.deposit === 'received' && !list.length;
+  const parts = m.agreed === null ? [] : filled(planOf(state, id), m.paid), unknown = unsure(state, id);
   return <section className="facts money"><h2>Money</h2>
     {m.agreed === null ? <p>{m.paid > 0 ? `${cash(m.paid, m.currency)} was paid. Nothing is owed any more.` : 'Everything that was paid was given back or crossed out.'}</p>
-      : <dl><div><dt>Agreed</dt><dd>{cash(m.agreed, m.currency)}</dd></div><div><dt>Paid</dt><dd>{cash(m.paid, m.currency)}{unknown && <small>Deposit received, amount not recorded</small>}</dd></div><div><dt>Still owed</dt><dd>{cash(m.owed, m.currency)}</dd></div></dl>}
+      : <dl><div><dt>Agreed</dt><dd>{cash(m.agreed, m.currency)}</dd></div><div><dt>Paid</dt><dd>{cash(m.paid, m.currency)}{unknown && <small>A deposit was received, but not how much</small>}</dd></div><div><dt>Still owed</dt><dd>{owedText(state, id, m, true)}</dd></div></dl>}
     {m.late > 0 && <p className="latemoney"><TriangleAlert aria-hidden className="i" />{cash(m.late, m.currency)} is late{m.late_since && ` since ${shortDate(m.late_since)}`}</p>}
     {m.over > 0 && <p>Paid {cash(m.over, m.currency)} more than agreed.</p>}
     {parts.length > 0 && <><h3>Due</h3><ul className="parts">{parts.map((p) => <li key={p.id}><span>{p.what}<small>{shortDate(p.due)}</small></span><span>{formatCents(p.cents)}<small className={p.missing && p.due < TODAY ? 'late' : ''}>{!p.missing ? 'Paid' : p.missing < p.cents ? `${formatCents(p.missing)} missing` : p.due < TODAY ? 'Late' : 'Not paid yet'}</small></span></li>)}</ul></>}
     {list.length > 0 && <><h3>Recorded</h3><ul className="parts paid">{list.map((p) => <Row key={p.id} p={p} id={id} />)}</ul></>}
-    <p className="acts">{!closed && m.agreed !== null && <button className="btn small" onClick={() => to('pay')}>Record a payment</button>}{m.paid > 0 && <button className="btn small" onClick={() => to('refund')}>Record a refund</button>}{!closed && m.agreed !== null && <button className="btn small" onClick={() => to('plan')}>{parts.length ? 'Change what is due when' : 'Say what is due when'}</button>}</p></section>;
+    <p className="acts">{!closed && m.agreed !== null && <button className="btn small" onClick={() => to('pay')}>{unknown ? 'Add the deposit amount' : 'Record a payment'}</button>}{m.paid > 0 && <button className="btn small" onClick={() => to('refund')}>Record a refund</button>}{!closed && m.agreed !== null && <button className="btn small" onClick={() => to('plan')}>{parts.length ? 'Change what is due when' : 'Say what is due when'}</button>}</p></section>;
 }
 function Row({ p, id }: { p: Payment; id: string }) {
   const { open } = useStore(), what = p.kind === 'refund' ? 'Refund' : 'Payment', sum = `${p.kind === 'refund' ? '-' : ''}${formatCents(p.cents)}`;
@@ -35,11 +35,14 @@ export function PayForm({ id, kind, done }: P & { kind: 'payment' | 'refund' }) 
   const [amount, setAmount] = useKept(`${p}amount`, ''), [on, setOn] = useKept(`${p}on`, TODAY), [how, setHow] = useKept(`${p}how`, ''), [note, setNote] = useKept(`${p}note`, ''), [over, setOver] = useKept(`${p}over`, false), [sure, setSure] = useKept(`${p}sure`, false);
   if (!m) return <p>This booking is no longer here.</p>;
   const more = !refund && (readAmount(amount).cents ?? 0) > m.owed, cmd: AnyCommand = { type: 'pay', key: f.key, eventId: id, kind, on, amount, how, note: note.trim(), ...(more && over && { over }), confirmed: sure };
+  const next = refund ? undefined : filled(planOf(state, id), m.paid).find((y) => y.missing), last = refund ? '' : usual(state, id);
   return <Shell name={refund ? 'refund' : 'pay'} busy={f.busy} errors={x} command={cmd} submit={refund ? 'Save refund' : 'Save payment'} onSubmit={() => void f.send(cmd)} after="Only this record changes. The app moves no money and tells nobody.">
-    <p>{refund ? `${cash(m.paid, m.currency)} was paid.` : `${cash(m.owed, m.currency)} is still owed.`}</p>
+    <p>{refund ? `${cash(m.paid, m.currency)} was paid.` : unsure(state, id) ? `A deposit was received, but not how much. ${cash(m.agreed ?? 0, m.currency)} was agreed.` : `${cash(m.owed, m.currency)} is still owed.`}</p>
+    {next && readAmount(amount).cents !== next.missing && <p className="quick"><button type="button" className="btn small" onClick={() => setAmount(formatCents(next.missing))}>{next.what}, {cash(next.missing, m.currency)}</button></p>}
     <div className="pair"><Field label={`Amount in ${m.currency}`} error={x?.amount}>{(a) => <input {...a} inputMode="decimal" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} />}</Field><Field label={refund ? 'Given back on' : 'Paid on'} error={x?.on}>{(a) => <input {...a} type="date" max={TODAY} value={on} onChange={(e) => setOn(e.target.value)} />}</Field></div>
     {more && <Tick label="They paid more" checked={over} set={setOver} error={x?.over} />}
     <Field label="How" error={x?.how}>{(a) => <How a={a} value={how} set={setHow} />}</Field>
+    {last && !how && <p className="quick"><button type="button" className="btn small" onClick={() => setHow(last)}>{last}, like last time</button></p>}
     <Field label="Note" hint="Optional" error={x?.note}>{(a) => <input {...a} maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
     <Tick label={refund ? 'I have sent this refund myself' : 'I have seen this payment myself'} checked={sure} set={setSure} error={x?.confirmed} />
   </Shell>;

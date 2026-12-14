@@ -1,5 +1,6 @@
 // People, with everything about them in one place, and the search over people, events, found leads and messages.
 // It only reads what the server already gave. Nothing here decides that two people are the same.
+import { cash, sums } from './payments.ts';
 import { TODAY, daysBetween, eventDate, type Channel, type EventRec } from './model.ts';
 import { stored } from './money.ts';
 import { digits, labelOf, restrictionFor } from './rules.ts';
@@ -32,8 +33,11 @@ export function customers(s: Studio): Map<string, Customer> {
   for (const c of s.contacts) {
     const mine = (parts.get(c.id) ?? []).sort((a, b) => Number(!!a.closed) - Number(!!b.closed) || dayOf(b).localeCompare(dayOf(a))), live = mine.filter((p) => !p.closed), enquiry = live.filter((p) => p.event.stage !== 'booked'), booked = live.filter((p) => p.event.stage === 'booked'), upcoming = booked.filter((p) => !p.event.day || p.event.day >= TODAY), past = booked.filter((p) => p.event.day && p.event.day < TODAY);
     const ahead = live.filter((p) => dayOf(p) >= TODAY && dayOf(p)).sort((a, b) => dayOf(a).localeCompare(dayOf(b))), behind = mine.filter((p) => dayOf(p) && dayOf(p) < TODAY).sort((a, b) => dayOf(b).localeCompare(dayOf(a)));
+    // On their page: what is still to come, the soonest first, then days that are not known, then the past, the newest first.
+    mine.sort((a, b) => { const rank = (p: Part) => (!dayOf(p) ? 1 : dayOf(p) >= TODAY ? 0 : 2); return Number(!!a.closed) - Number(!!b.closed) || rank(a) - rank(b) || (rank(a) === 0 ? dayOf(a).localeCompare(dayOf(b)) : dayOf(b).localeCompare(dayOf(a))); });
+    const next = ahead[0] ?? live[0] ?? behind[0] ?? mine[0] ?? null, owed = sums(s, live.map((p) => p.event.id)).filter((m) => m.owed > 0).map((m) => `${m.unsure ? 'up to ' : ''}${cash(m.owed, m.currency)} owed`);
     const lists: List[] = ['everyone', ...(enquiry.length ? ['enquiry' as const] : []), ...(upcoming.length ? ['upcoming' as const] : []), ...(past.length ? ['past' as const] : []), ...(!enquiry.length && !upcoming.length ? ['none' as const] : [])];
-    out.set(c.id, { id: c.id, name: c.name, ways: c.ways ?? collect(mine), note: c.note ?? '', from: c.from ?? mine[0]?.event.origin ?? '', parts: mine, next: ahead[0] ?? live[0] ?? behind[0] ?? mine[0] ?? null, last: mine.map((p) => s.threads[p.event.id]?.at(-1)?.at ?? p.event.receivedAt).sort().at(-1) ?? c.created_at ?? '', lists, open: [...enquiry.map((p) => p.event.title), ...upcoming.map((p) => `${p.event.title}, booked`)].join('; ') });
+    out.set(c.id, { id: c.id, name: c.name, ways: c.ways ?? collect(mine), note: c.note ?? '', from: c.from ?? mine[0]?.event.origin ?? '', parts: mine, next, last: mine.map((p) => s.threads[p.event.id]?.at(-1)?.at ?? p.event.receivedAt).sort().at(-1) ?? c.created_at ?? '', lists, open: [...enquiry.filter((p) => p !== next).map((p) => p.event.title), ...upcoming.filter((p) => p !== next).map((p) => `${p.event.title}, booked`), ...owed].join('; ') });
   }
   cache.set(s, out); return out;
 }
