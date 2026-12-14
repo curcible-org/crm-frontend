@@ -49,6 +49,21 @@ async function begin(s: Search): Promise<{ id: string } | { problem: string }> {
   try { const { run_id } = await still(post<{ run_id: string }>('/searches', { details: '', target_clients: [], experience_level: null, portfolio_url: null, ...s })); await loadSearches(); return { id: run_id }; }
   catch (e) { if (here === where) void loadSearches(); return { problem: said(e) }; }
 }
+/** What a new search starts from: the last one, with the place and work from Settings when those changed after it. */
+export function nextSearch(w: { services?: string[]; service_areas?: { city: string; radius_miles: number }[]; portfolio_url?: string | null; search_changed_at?: string | null }, runs: Run[]): Search | null {
+  const run = runs.find((r) => r.search), last = run?.search ?? null, area = w.service_areas?.[0];
+  if (last && !(w.search_changed_at && Date.parse(w.search_changed_at) > Date.parse(run!.created_at))) return last;
+  if (!w.services?.length && !area) return last;
+  return { ...(last ?? { type: 'individual' }), city: area?.city ?? last?.city ?? '', radius_miles: area?.radius_miles ?? last?.radius_miles ?? 25, services: w.services?.length ? w.services : last?.services ?? [], portfolio_url: w.portfolio_url ?? null };
+}
+/** Puts newer suggestions into a form that stays open. What somebody typed stays: it differs from the suggestion before. */
+export function suggest(kept: Map<string, unknown>, values: Record<string, unknown>) {
+  for (const [k, v] of Object.entries(values)) {
+    const was = `${k}:suggested`;
+    if (!kept.has(k) || JSON.stringify(kept.get(k)) === JSON.stringify(kept.get(was))) kept.set(k, v);
+    kept.set(was, v);
+  }
+}
 /** What a finished search is missing: the sources that did not answer, then anything else that went wrong. */
 export function missing(r: Run, name: (source: string) => string): string[] {
   if (r.status !== 'completed') return [];

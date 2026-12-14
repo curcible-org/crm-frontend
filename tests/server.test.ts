@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { PASSWORD, makeApi } from '../dev/fake-api.ts';
 import { ApiError, get, post, setBase, setWorkspace } from '../src/app/api.ts';
+import { nextSearch, suggest, type Run, type Search } from '../src/app/found.ts';
 import { CONFLICT, Sync } from '../src/app/sync.ts';
 
 // The browser keeps the cookie. Here this does.
@@ -130,6 +131,15 @@ test('a new day is noticed also when the page’s own clock passed midnight firs
   setNow('2026-12-15T00:01'); api.now = '2026-12-15T00:01'; const n = api.requests.length; await sync.refresh();
   assert.match(api.requests.slice(n).find((r) => r.path.startsWith('/state'))!.path, /^\/state/); assert.equal(sync.version, version); const heard = sync.snapshot.n; await sync.refresh(); assert.equal(sync.snapshot.n, heard, 'nothing new the second time'); assert.ok(heard > 1, 'the new day was read');
 });
+test('14.14: a new search starts from Settings when those are newer, and what is being typed stays', () => {
+  const run = (at: string, search: Search) => ({ run_id: at, status: 'completed', errors: [], steps: [], created_at: at, finished_at: at, search }) as Run, old: Search = { type: 'business', city: 'Toronto', radius_miles: 25, services: ['wedding'], details: 'June' };
+  const w = { services: ['newborn'], service_areas: [{ city: 'Ottawa', radius_miles: 40 }], portfolio_url: null }, runs = [run('2026-12-14T15:00:00Z', old)];
+  assert.equal(nextSearch(w, runs), old); assert.equal(nextSearch({ ...w, search_changed_at: '2026-12-14T14:00:00Z' }, runs), old);
+  assert.deepEqual(nextSearch({ ...w, search_changed_at: '2026-12-14T16:00:00+00:00' }, runs), { ...old, city: 'Ottawa', radius_miles: 40, services: ['newborn'], portfolio_url: null });
+  assert.equal(nextSearch(w, [])!.city, 'Ottawa'); assert.equal(nextSearch({}, []), null); assert.equal(nextSearch({ search_changed_at: '2027-01-01T00:00:00Z' }, runs), old);
+  const kept = new Map<string, unknown>(); suggest(kept, { city: 'Toronto', kinds: ['wedding'] }); kept.set('city', 'Hamilton'); suggest(kept, { city: 'Ottawa', kinds: ['newborn'] });
+  assert.equal(kept.get('city'), 'Hamilton'); assert.deepEqual(kept.get('kinds'), ['newborn']);
+});
 test('a paused search and a missing invitation are said in the server’s words', async (t) => {
   const { api } = await start(t); api.paused = 'Searches are paused until January 1.'; assert.equal((await get<any>('/searches')).paused, api.paused);
   await assert.rejects(post('/searches', { type: 'individual', city: 'Toronto', radius_miles: 25, services: ['wedding'] }), (e: ApiError) => e.status === 402 && e.message === api.paused);
@@ -142,6 +152,6 @@ test('24.7: a deleted studio closes for everybody, an owner can keep it, and its
   await post('/workspace/delete', gone); await assert.rejects(get('/state'), (e: ApiError) => e.status === 403 && e.code === 'closing');
   const me = await get<any>('/me'); assert.equal(me.workspace.id, 's1'); assert.ok(me.workspace.deleted_on > api.now);
   assert.equal((await post<any>('/workspace/keep')).workspace.deleted_on, undefined); await get('/state');
-  await post('/workspace/delete', gone); const owner = jar; jar = ''; await post('/auth/sign-in', { email: 'member@example.com', password: PASSWORD }); await assert.rejects(get('/me'), (e: ApiError) => e.status === 403); await assert.rejects(post('/workspace/keep'), (e: ApiError) => e.status === 403); jar = owner;
+  await post('/workspace/delete', gone); const owner = jar; jar = ''; await post('/auth/sign-in', { email: 'member@example.com', password: PASSWORD }); await assert.rejects(get('/me'), (e: ApiError) => e.status === 403 && e.code === 'studio_deleted' && e.more.name === 'Studio North' && String(e.more.deleted_on) > api.now && (e.more.owners as string[]).length > 0); await assert.rejects(post('/workspace/keep'), (e: ApiError) => e.status === 403); jar = owner;
   await post('/workspace/switch', { id: 's3' }); setWorkspace('s3'); await post('/workspace/delete', { name: 'Studio West', password: PASSWORD }); await post('/me/delete', { password: PASSWORD });
 });

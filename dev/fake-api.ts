@@ -43,7 +43,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
   spaces.s1.runs = [{ run_id: 'r1', status: 'completed', errors: ['Instagram was left out, because the search reached its limit.'], steps: [], created_at: '2026-12-13T14:56:00Z', finished_at: '2026-12-13T15:00:00Z', search: ask, cost_usd: 0.31, new_leads: 6 }]; spaces.s1.spent = 0.31;
   const sessions: Record<string, string> = {}; let n = 1; const id = (p: string) => `${p}${++n}x`;
   const api = { spaces, users, sessions, now, down: '' as '' | 'before' | 'after', slow: 0, paused: '', invited: false, requests: [] as { method: string; path: string; body: any }[], lastInvite: '' };
-  const refuse = (status: number, detail: string, code?: string): never => { throw { status, detail, code }; };
+  const refuse = (status: number, detail: string, code?: string, more?: Any): never => { throw { status, detail, code, more }; };
 
   const view = (s: Space, me: Any) => { const { receipts: _, failNextSave: _f, ...state } = swap(s.state, me.id, 'you') as Any; state.money = owing(s.state, api.now.slice(0, 10)); state.due = dueSteps(s.state, api.now.slice(0, 10)); state.checklist = listOf(s.state); state.merges = (state.merges ?? []).map(({ other: _o, ...m }: Any) => m); return { state, version: s.version, now: api.now, team: s.team.map(({ user: _u, ...m }) => ({ ...m, id: m.id === me.id ? 'you' : m.id })) }; };
   function command(s: Space, me: Any, c: AnyCommand & Any, seen: number) {
@@ -113,7 +113,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     // Removed from the open studio: everything is refused until the page asks again who it is.
     if (user.at && path !== '/me' && !mine().some((x) => x.w.id === user.at)) return refuse(403, 'You can no longer open this studio.');
     if (path === '/me' && !mine().some((x) => x.w.id === user.at)) user.at = mine()[0]?.w.id ?? user.at;
-    const s = mine().find((x) => x.w.id === user.at) ?? mine()[0]; if (!s) return refuse(403, 'You are not in a studio.');
+    const s = mine().find((x) => x.w.id === user.at) ?? mine()[0]; if (!s) { const x = Object.values(spaces).find((y) => y.w.deleted_on && y.team.some((m) => m.user === user.id)); return x ? refuse(403, `${x.w.name} was deleted.`, 'studio_deleted', { name: x.w.name, deleted_on: x.w.deleted_on, owners: x.team.filter((m) => m.role === 'owner' && m.user).map((m) => m.name) }) : refuse(403, 'You are not in a studio.', 'no_studio'); }
     const named = q?.headers['x-workspace'];
     if (path !== '/me' && path !== '/workspace/switch' && path !== '/invites/accept' && q && (named ? named !== s.w.id : method !== 'GET')) return refuse(409, 'Another studio is open now.', 'other_studio');
     if (s.w.deleted_on && path !== '/me' && path !== '/workspace/switch') return refuse(403, 'This studio is being deleted.', 'closing');
@@ -125,7 +125,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
       case 'GET /me': case 'POST /invites/:id': return who();
       case 'POST /workspace/:id': if (!mine().some((x) => x.w.id === body.id)) refuse(404, 'This studio is not yours.'); user.at = body.id; return route('GET', '/me', query, {}, user, cookie);
       case 'GET /activity': { owner(); const m = query.get('member'), k = query.get('kind'), all = s.log.filter((x) => (!m || x.member_id === real(m)) && (!k || x.kind === k)), from = query.get('before') ? all.findIndex((x) => x.id === query.get('before')) + 1 : 0, page = all.slice(from, from + 50), named = (i: string) => { const p = s.state.contacts.find((x) => x.id === i), e = s.state.events.find((x) => x.id === i), a = s.state.archive.find((x) => x.id === i); return p ? p.name : e ? s.state.contacts.find((x) => x.id === e.contactId)?.name ?? e.headline ?? 'Name not known' : a?.name ?? 'a deleted customer'; }; return { entries: page.map(({ member_id: _m, subject_id, ...x }) => ({ ...x, reason: x.reason ?? null, subject: subject_id ? { id: subject_id, name: named(subject_id) } : null })), more: all.length > from + 50 }; }
-      case 'PUT /workspace': owner(); write(s, me, 'settings', `changed ${Object.keys(body).map((x) => x.replaceAll('_', ' ')).join(', ')}`); Object.assign(s.w, body); s.version++; return who().workspace;
+      case 'PUT /workspace': owner(); write(s, me, 'settings', `changed ${Object.keys(body).map((x) => x.replaceAll('_', ' ')).join(', ')}`); if (['services', 'service_areas', 'portfolio_url'].some((k) => k in body && JSON.stringify(body[k] ?? null) !== JSON.stringify(s.w[k] ?? null))) s.w.search_changed_at = new Date().toISOString(); Object.assign(s.w, body); s.version++; return who().workspace;
       case 'GET /team': return { members: view(s, me).team, invites: s.invites.map(({ token: _, shoots: _s, name: _n, ...i }) => i) };
       case 'POST /team': owner(); s.team.push(member(id('m'), null, body.name, 'member', body.role_title)); s.version++; return {};
       case 'PATCH /team/:id': owner(); Object.assign(s.team.find((m) => m.id === real(b))!, body); s.version++; return {};
