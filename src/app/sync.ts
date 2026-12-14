@@ -1,7 +1,7 @@
 // The studio's records: read from the server, refreshed while the page is open, and changed only by the server.
 // The rules also run here, so a wrong field is pointed out at once. The server always decides.
 import { act, isRemote, type AnyCommand } from '../core/crm.ts';
-import { setNow } from '../core/model.ts';
+import { TODAY, setNow } from '../core/model.ts';
 import { setTeam, type Member, type Studio } from '../core/studio.ts';
 import { ApiError, OFFLINE, get, post } from './api.ts';
 
@@ -38,7 +38,7 @@ export class Sync {
   }
   async refresh(whole = false) {
     try {
-      const a = await get<Answer | null>(`/state${this.version >= 0 && !whole ? `?since=${this.version}` : ''}`);
+      const a = await get<Answer | null>(`/state${this.version >= 0 && !whole ? `?since=${this.version}&on=${TODAY}` : ''}`);
       if (this.over) return;
       if (a) { this.take(a); this.tell(); } else if (this.offline) { this.offline = false; this.tell(); }
     } catch (e) {

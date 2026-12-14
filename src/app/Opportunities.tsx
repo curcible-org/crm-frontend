@@ -9,13 +9,13 @@ import { useKept, useStore } from './store.tsx';
 const PER_PAGE = 25;
 /** One click each. Both can be taken back from the message at the bottom. */
 export function Decide({ lead: l }: { lead: FoundLead }) {
-  const { run, newKey, open, href } = useStore(), [busy, setBusy] = useState(false), name = nameOf(l);
+  const { run, newKey, open, href, kept } = useStore(), [busy, setBusy] = useState(false), name = nameOf(l);
   if (l.status === 'taken') return l.event_id ? <a className="btn small" href={href('record', l.event_id)}>Open enquiry</a> : null;
   const go = async (type: 'takeLead' | 'dismissLead' | 'restoreLead') => {
     setBusy(true);
     const r = await run(type === 'dismissLead' ? { type, key: newKey(), leadId: l.id, reason: '' } : { type, key: newKey(), leadId: l.id }, type === 'takeLead');
     setBusy(false);
-    if (type === 'takeLead' && !r.ok) open('take', undefined, l.id); // somebody on file may be the same person, and only a person can tell
+    if (type === 'takeLead' && !r.ok) { kept.set(`${l.id}:take:found`, r.matches); open('take', undefined, l.id); } // somebody on file may be the same person, and only a person can tell
   };
   if (l.status === 'dismissed') return <button className="btn small" disabled={busy} onClick={() => void go('restoreLead')} aria-label={`Bring back ${name}`}>Bring back</button>;
   return <span className="decide">{!l.blocked && <button className="btn small main" disabled={busy} onClick={() => void go('takeLead')} aria-label={`Take ${name}`}>Take</button>}<button className="btn small" disabled={busy} onClick={() => void go('dismissLead')} aria-label={`Dismiss ${name}`}>Dismiss</button></span>;
@@ -34,7 +34,7 @@ export function Opportunities({ leads, kept, label }: { leads: FoundLead[]; kept
     <table className="grid offers"><caption className="sr">{label}, {leads.length}</caption><thead><tr><th scope="col">What they need</th><th scope="col">Where</th><th scope="col">When</th><th scope="col">Pays</th><th scope="col">Fresh</th><th scope="col"><span className="sr">Decide</span></th></tr></thead>
       <tbody>{now.list.slice(at * PER_PAGE, (at + 1) * PER_PAGE).map((l) => { const to = l.status === 'taken' && l.event_id ? l.event_id : l.id; return <tr key={l.id} onClick={(e) => { if (!(e.target as HTMLElement).closest('a, button')) go('record', to); }}>
         <th scope="row"><a href={href('record', to)}>{eventOf(l)}: {nameOf(l)}</a><small>{whyOf(l)}</small>{l.blocked && <span className="flag bad"><Ban aria-hidden className="i" />Do not contact</span>}</th>
-        <td className="ev">{town(l.location) || 'Not known'}</td><td className="dt">{wantedOn(l) || 'Not known'}</td><td className="pay"><Pay l={l} /></td><td className="fresh">{age(l)}<small>{sourceOf(l)}</small></td><td className="act"><Decide lead={l} /></td></tr>; })}</tbody></table>
+        <td className="ev">{town(l.location) || 'Not known'}{wantedOn(l) && <small className="whenlite">{wantedOn(l)}</small>}</td><td className="dt">{wantedOn(l) || 'Not known'}</td><td className="pay"><Pay l={l} /></td><td className="fresh">{age(l)}<small>{sourceOf(l)}</small></td><td className="act"><Decide lead={l} /></td></tr>; })}</tbody></table>
     <Pager page={at} pages={pages} set={(n) => { setPage(n); top.current?.scrollIntoView(); }} label={`Pages of ${label}`} />
   </div>;
 }

@@ -108,7 +108,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
       case 'POST /invites': { owner(); const token = id('token'); api.lastInvite = token; const i = { id: id('i'), token, email: body.email.toLowerCase(), role: body.role, name: body.name, shoots: body.shoots, expires_at: '2026-12-21T15:00:00Z' }; s.invites.push(i); return { link: `http://127.0.0.1:5190/#/invite/${token}`, expires_at: i.expires_at }; }
       case 'DELETE /invites/:id': owner(); s.invites = s.invites.filter((i) => i.id !== b); return {};
       case 'GET /connections': return [{ name: 'Google Maps', connected: true }, { name: 'Reddit', connected: true }, { name: 'Instagram', connected: false }, { name: 'Claude', connected: true }];
-      case 'GET /state': return Number(query.get('since')) === s.version ? null : view(s, me);
+      case 'GET /state': return Number(query.get('since')) === s.version && (query.get('on') ?? api.now.slice(0, 10)) === api.now.slice(0, 10) ? null : view(s, me);
       case 'POST /commands': return command(s, me, body.command, body.seen);
       case 'GET /leads': return s.leads.map(shown);
       case 'GET /leads/:id': return s.leads.find((l) => l.id === b) ?? refuse(404, 'Not found.');

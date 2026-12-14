@@ -257,3 +257,6 @@ button:disabled { cursor: default; }
 @container stage (max-width: 720px) {
   .offers thead { display: none; } .offers tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 14px 0; } .offers tbody :is(th, td) { padding: 0; display: block; } .offers tbody th { grid-column: 1 / -1; } .offers .ev, .offers .dt { grid-column: 1; display: block; } .offers .pay { grid-column: 2; grid-row: 2 / 4; text-align: right; } .offers .fresh { grid-column: 1; } .offers .fresh small { display: inline; margin-left: 6px; } .offers .act { grid-column: 1 / -1; margin-top: 8px; } .offers .decide { display: grid; grid-template-columns: 1fr 1fr; } .offers .decide .btn { min-height: 44px; } .best li { display: grid; } .best .decide { display: grid; grid-template-columns: 1fr 1fr; }
 }
+
+.lastrun { display: block; padding: 10px 14px; border-radius: var(--r); } .lastrun p { display: flex; flex-wrap: wrap; gap: 4px 9px; align-items: center; } .lastrun .plainopen summary { padding: 6px 0 0; } .whenlite { display: none !important; }
+@container stage (min-width: 720.02px) and (max-width: 1080px) { .whenlite { display: block !important; } }

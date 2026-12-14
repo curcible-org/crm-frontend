@@ -19,13 +19,13 @@ export function Today() {
     <Warnings />
     <div className="page today">
       <header className="dayhead">
-        <Tile day={TODAY} size="big" />
-        <div><h1 tabIndex={-1}>{weekday(TODAY, true)}, {longDate(TODAY).split(', ')[1]}</h1>
+        {known ? <Tile day={TODAY} size="big" /> : <span className="tile big" aria-hidden />}
+        <div><h1 tabIndex={-1}>{known ? `${weekday(TODAY, true)}, ${longDate(TODAY).split(', ')[1]}` : 'Today'}</h1>
           {known && <p role="status">{t.queue.length === 0 ? 'Nothing is due.' : <>{waiting > 0 && `${waiting} ${waiting === 1 ? 'person is' : 'people are'} waiting. `}{late > 0 && `${late} ${late === 1 ? 'promise is' : 'promises are'} late.`}</>}</p>}</div>
         {known && start && <a className="btn main" href={href('record', start.id)}>Start with {start.who.split(' ')[0]}<ArrowRight aria-hidden className="i" /></a>}
         <AgentOpen />
       </header>
-      <ol className="week" aria-label="This week">{week.map((d) => {
+      <ol className="week" aria-label="This week">{!known ? week.map((d) => <li key={d}><span>&nbsp;</span></li>) : week.map((d) => {
         const n = known ? due.filter((p) => p.day === d).length : 0, on = known ? roomOn(state, d).booked : [];
         return <li key={d} className={d === TODAY ? 'is' : ''}><span>{d === TODAY ? <b>Today</b> : <>{weekday(d)} <b>{dayNum(d)}</b></>}</span>{known && d === TODAY && t.queue.length > 0 && <strong>{t.queue.length} to do</strong>}{n > 0 && d !== TODAY && <a href={href('followups')}>{n} due</a>}{on.map((e) => <a key={e.id} className="ent booked" href={href('record', e.id)}>{state.contacts.find((c) => c.id === e.contactId)?.name}</a>)}</li>;
       })}</ol>

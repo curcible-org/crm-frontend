@@ -59,7 +59,7 @@ export function useKept<T>(key: string, initial: T | (() => T)): [T, (v: T) => v
 export type Errors = Record<string, string> | undefined;
 /** One key per form, so a double click or a retry records the action once. Nothing typed is let go before the server has saved it. */
 export function useForm(prefix: string, onDone: (subjectId?: string) => void) {
-  const { run, kept, newKey } = useStore(), [key] = useKept(`${prefix}:key`, newKey), [errors, setErrors] = useState<Errors>(), [busy, setBusy] = useState(false), [matches, setMatches] = useState<Same[]>();
+  const { run, kept, newKey } = useStore(), [key] = useKept(`${prefix}:key`, newKey), [errors, setErrors] = useState<Errors>(), [busy, setBusy] = useState(false), [matches, setMatches] = useState<Same[] | undefined>(kept.get(`${prefix}found`) as Same[] | undefined);
   const forget = () => { for (const k of [...kept.keys()]) if (k.startsWith(prefix)) kept.delete(k); };
   const send = async (c: AnyCommand, sent?: string) => {
     if (busy) return false;
