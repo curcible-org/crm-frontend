@@ -64,6 +64,16 @@ export function suggest(kept: Map<string, unknown>, values: Record<string, unkno
     kept.set(was, v);
   }
 }
+/** What to read and do next while there are no leads: it depends on how the last search went. */
+export function emptyText(runs: Run[]): [title: string, text: string] {
+  const r = runs[0];
+  if (!r) return ['No leads found yet', 'Say what you photograph and where, then press Find leads. The best paying ones come first.'];
+  if (!over(r)) return ['Looking for leads', 'They appear here as each source answers. You can leave this page.'];
+  if (r.status === 'failed') return ['The last search did not work', 'Wait a few minutes, then search again. Your choices are kept.'];
+  if (r.steps?.some((s) => s.status === 'failed' && s.source)) return ['Nothing found this time', `A source did not answer. Search again later, or ${WIDER}.`];
+  return ['Nothing found this time', `${WIDER[0].toUpperCase()}${WIDER.slice(1)}.`];
+}
+const WIDER = 'try a longer distance, a bigger city nearby or more kinds of work';
 /** What a finished search is missing: the sources that did not answer, then anything else that went wrong. */
 export function missing(r: Run, name: (source: string) => string): string[] {
   if (r.status !== 'completed') return [];

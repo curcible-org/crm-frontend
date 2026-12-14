@@ -21,7 +21,7 @@ ul, ol { list-style: none; } button, input, select, textarea { font: inherit; co
 /* Controls */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--tap); padding: 8px 16px; border: 1px solid var(--edge); border-radius: var(--r); background: var(--white); color: var(--ink); font-weight: 600; font-size: 15.5px; text-decoration: none; line-height: 1.2; white-space: nowrap; transition: background-color .12s; }
 .btn:hover { background: var(--mist); } .btn:active { background: var(--sky); } .btn:disabled { color: var(--slate); background: var(--mist); border-color: var(--line); cursor: default; }
-.btn.main { background: var(--peacock); border-color: var(--peacock); color: #fff; } .btn.main:hover { background: var(--peacock-down); } .btn.main:disabled { background: #dbe3e5; border-color: #dbe3e5; color: #4c5d63; }
+.btn.main { background: var(--peacock); border-color: var(--peacock); color: #fff; } .btn.main:hover { background: var(--peacock-down); } .btn.main:is(:disabled, [aria-disabled='true']) { background: #dbe3e5; border-color: #dbe3e5; color: #4c5d63; cursor: default; }
 .btn.quiet { border-color: transparent; background: none; color: var(--peacock); } .btn.quiet:hover { background: var(--sky); }
 .btn.icon { padding: 0; width: var(--tap); border-color: transparent; background: none; } .btn.icon:hover { background: var(--sky); } .btn.small { min-height: 36px; padding: 5px 12px; font-size: 14.5px; }
 .link { color: var(--peacock); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; font-weight: 600; } .link:hover { text-decoration-thickness: 2px; }
@@ -258,7 +258,7 @@ button:disabled { cursor: default; }
   .offers tbody td.none { display: none; } .offers thead { display: none; } .offers tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 14px 0; } .offers tbody :is(th, td) { padding: 0; display: block; } .offers tbody th { grid-column: 1 / -1; } .offers .ev, .offers .dt { grid-column: 1; display: block; } .offers .pay { grid-column: 2; grid-row: 2 / 4; text-align: right; } .offers .fresh { grid-column: 1; } .offers .fresh small { display: inline; margin-left: 6px; } .offers .act { grid-column: 1 / -1; margin-top: 8px; } .offers .decide { display: grid; grid-template-columns: 1fr 1fr; } .offers .decide .btn { min-height: 44px; } .best li { display: grid; } .best .decide { display: grid; grid-template-columns: 1fr 1fr; }
 }
 
-.lastrun { display: block; padding: 10px 14px; border-radius: var(--r); } .lastrun p { display: flex; flex-wrap: wrap; gap: 4px 9px; align-items: center; } .lastrun .plainopen summary { padding: 6px 0 0; } .whenlite { display: none !important; }
+.lastrun { display: block; padding: 10px 14px; border-radius: var(--r); } .lastrun p.acts { display: flex; flex-wrap: wrap; gap: 4px 9px; } .lastrun p > .i { display: inline-block; vertical-align: -3px; margin-right: 7px; } .lastrun .plainopen summary { padding: 6px 0 0; } .whenlite { display: none !important; }
 @container stage (min-width: 720.02px) and (max-width: 1080px) { .whenlite { display: block !important; } }
 
 .whynot { display: block; font-style: normal; color: var(--sindoor); } .otherdays select { width: auto; }

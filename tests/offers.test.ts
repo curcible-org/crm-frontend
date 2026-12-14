@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import './sample.ts';
 import type { FoundLead, Opportunity } from '../src/app/found.ts';
-import { missing } from '../src/app/found.ts';
+import { emptyText, missing } from '../src/app/found.ts';
 import { age, first, goodNew, paidBy, pays, seen, settle, titleOf, town, whyOf } from '../src/app/reallead.ts';
 
 const worth = (x: Partial<Opportunity>): Opportunity => ({ score: 50, value_low: null, value_high: null, currency: null, basis: 'unknown', reasons: [], ...x });
@@ -49,6 +49,12 @@ test('a finished search says which source is missing', () => {
   assert.deepEqual(run(['Part of the Reddit search was left out'], [['u', 'failed'], ['r', 'done']]), ['Upwork didn’t answer, so leads from there are missing.', 'Part of the Reddit search was left out.']);
   assert.deepEqual(run([], [['u', 'failed'], ['r', 'failed']]), ['Upwork and Reddit didn’t answer, so leads from there are missing.']);
   assert.deepEqual(run(['All failed'], [['u', 'failed']], 'failed'), []);
+});
+test('without leads the page says what to do next, after every kind of search', () => {
+  const after = (status: string, step = 'done') => emptyText([{ run_id: 'r', status, errors: [], steps: [{ id: '1', node: 'collect', source: 'u', status: step, summary: '' }], created_at: '', finished_at: '' }]).join('. ');
+  assert.match(emptyText([]).join('. '), /press Find leads/); assert.match(after('running'), /Looking for leads\. They appear here/); assert.match(after('failed'), /did not work\. Wait a few minutes, then search again/);
+  assert.match(after('completed'), /Nothing found this time\. Try a longer distance/); assert.match(after('completed', 'failed'), /A source did not answer\. Search again later, or try a longer/);
+  for (const x of [after('running'), after('failed'), after('completed')]) assert.doesNotMatch(x, /Say what you photograph/);
 });
 test('a thousand leads are put in order quickly', () => { const many = Array.from({ length: 1000 }, (_, i) => lead(String(i), { opportunity: worth({ score: (i * 37) % 100 }) })), t = (settle(many, [], 'best'), performance.now()); settle(many, [], 'best'); assert.ok(performance.now() - t < 100); });
 test('Today counts what the server calls new and good, and never a business that did not ask', () => {
