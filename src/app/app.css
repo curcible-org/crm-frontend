@@ -28,7 +28,7 @@ ul, ol { list-style: none; } button, input, select, textarea { font: inherit; co
 .acts { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .field { display: grid; gap: 5px; } .field label, legend, .inline { font-weight: 600; font-size: 15px; }
 input:not([type=checkbox], [type=radio]), select, textarea { width: 100%; min-height: var(--tap); padding: 9px 12px; border: 1px solid var(--edge); border-radius: var(--r); background: #fff; font-size: 16px; } textarea { resize: vertical; line-height: 1.5; min-height: 80px; } ::placeholder { color: var(--slate); opacity: 1; }
-select { appearance: none; padding-right: 34px; text-overflow: ellipsis; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234c6067' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center / 17px; } select:disabled { background-color: var(--mist); color: var(--slate); }
+select { appearance: none; padding-right: 34px; text-overflow: ellipsis; background: #fff url('./down.svg') no-repeat right 10px center / 17px; } select:disabled { background-color: var(--mist); color: var(--slate); }
 [aria-invalid] { border-color: var(--sindoor) !important; box-shadow: inset 0 0 0 1px var(--sindoor); }
 input[type=checkbox], input[type=radio] { width: 20px; height: 20px; accent-color: var(--peacock); flex: none; }
 .hint { color: var(--slate); font-size: 14.5px; } .err { color: var(--sindoor); font-size: 14.5px; font-weight: 600; display: flex; gap: 6px; align-items: start; } .err .i { width: 16px; height: 16px; margin-top: .18em; }
