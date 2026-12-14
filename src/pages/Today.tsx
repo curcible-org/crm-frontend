@@ -1,7 +1,7 @@
 // Today: the week across the top, the plan for this day in working order, and the dates that need care beside it.
 import { ArrowRight, ReceiptText } from 'lucide-react';
 import { NOW, TODAY, addDays, dayNum, daysBetween, longDate, weekday } from '../core/model.ts';
-import type { Row } from '../core/rules.ts';
+import { startWith, type Row } from '../core/rules.ts';
 import { roomOn } from '../core/capacity.ts';
 import { cash, lateMoney, owedText } from '../core/payments.ts';
 import { nameOf, placed } from '../core/rules.ts';
@@ -18,7 +18,7 @@ export function Today() {
   const { leads } = useFound(), { state, href, load } = useStore(), known = load === 'ready', t = buildToday(state), get = (id: string) => t.groups.find((g) => g.id === id)?.rows ?? [];
   const timed = get('today').filter((r) => r.task!.timed), loose = get('today').filter((r) => !r.task!.timed), passed = timed.filter((r) => r.due <= NOW), ahead = timed.filter((r) => r.due > NOW);
   const use = dayUse(leadsFor(state)), week = [...Array(7).keys()].map((i) => addDays(TODAY, i)), clash = contests(state), starts = (d: (typeof use)[number]) => d.leads.filter((x) => x.turn === 'booked' && x.days[0] === d.day), shoots = use.filter((d) => d.day >= TODAY && starts(d).length).slice(0, 4), due = allDue(state);
-  const start = t.queue[0], waiting = get('answer').length, late = get('overdue').length, unpaid = lateMoney(state), shot = afterToday(state);
+  const start = startWith(t.queue), waiting = get('answer').length, late = get('overdue').length, unpaid = lateMoney(state), shot = afterToday(state);
   const [allMoney, setAllMoney] = useKept('t:money', false);
   return <>
     <Warnings />
