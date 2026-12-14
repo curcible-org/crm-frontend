@@ -22,7 +22,7 @@ import { useSave } from '../app/save.ts';
 import { Files } from '../app/files.tsx';
 import { Website } from '../app/website.tsx';
 import { CalendarLink } from '../app/calendarlink.tsx';
-import { focusOn, useForm, useKept, useStore } from '../app/store.tsx';
+import { useForm, useKept, useStore } from '../app/store.tsx';
 
 /** In the order of the page. */
 const GROUPS = [
@@ -44,7 +44,8 @@ function useInView(ready: boolean) {
 
 export function Settings() {
   const { state, kept, load } = useStore(), owner = useMe().workspace.role === 'owner', [at, choose] = useInView(load === 'ready');
-  const went = (id: string) => { document.getElementById(`set-${id}`)?.scrollIntoView(); choose(id); focusOn(`#set-${id} h2`); };
+  // After the menu on a phone has closed and taken the focus back, which scrolls the page up.
+  const went = (id: string) => { setTimeout(() => { const s = document.getElementById(`set-${id}`); s?.querySelector('h2')?.focus({ preventScroll: true }); s?.scrollIntoView(); choose(id); }); };
   useEffect(() => { const to = kept.get('s:goto') as string | undefined; if (to) { kept.delete('s:goto'); setTimeout(() => went(to), 60); } }, []);
   const menu = GROUPS.map(([name, list]) => <div key={name} role="group" aria-label={name}><p aria-hidden>{name}</p>{list.filter(([id]) => owner || !['activity', 'website', 'files', 'delete'].includes(id)).map(([id, label]) => <button key={id} aria-current={id === at ? 'location' : undefined} onClick={() => went(id)}>{label}</button>)}</div>);
   return <div className="page settings"><Head title="Settings" sub={owner ? 'Changes are saved for everybody in the studio' : 'Only an owner changes the studio, the team and the numbers'} />
