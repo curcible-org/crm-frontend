@@ -9,7 +9,7 @@ export interface Payment { id: string; kind: 'payment' | 'refund'; on: string; c
 export interface Part { id: string; what: string; cents: number; due: string }
 /** In cents. `agreed` is null when it is not a booking any more. */
 export interface Owing { agreed: number | null; paid: number; owed: number; late: number; late_since: string | null; over: number; currency: 'CAD' | 'USD' }
-export interface MoneyExtra { payments?: Record<string, Payment[]>; plans?: Record<string, Part[]>; money?: Record<string, Owing> }
+export interface MoneyExtra { payments?: Record<string, Payment[]>; plans?: Record<string, Part[]>; money?: Record<string, Owing>; /** what is left of customers who were deleted: no name, no shoot */ deletedPayments?: Pick<Payment, 'kind' | 'on' | 'cents' | 'currency' | 'how'>[] }
 export interface TypedPart { what: string; amount: string; due: string }
 
 export const cash = (cents: number, currency: string) => `${currency} ${formatCents(cents)}`;
@@ -36,6 +36,11 @@ export function sums(s: Studio, ids: string[]): { currency: string; paid: number
   const out = new Map<string, { currency: string; paid: number; owed: number; late: number; unsure: boolean }>();
   for (const id of ids) { const m = s.money?.[id]; if (!m) continue; const x = out.get(m.currency) ?? { currency: m.currency, paid: 0, owed: 0, late: 0, unsure: false }; out.set(m.currency, { ...x, unsure: x.unsure || unsure(s, id), paid: x.paid + m.paid, owed: x.owed + m.owed, late: x.late + m.late }); }
   return [...out.values()].sort((a, b) => a.currency.localeCompare(b.currency));
+}
+/** What came in from customers who were deleted since, so the sums still match the bank. */
+export function fromDeleted(s: Studio, period: Period) {
+  const from = period === 'all' ? '' : TODAY.slice(0, period === 'month' ? 7 : 4), out = new Map<string, number>(); for (const p of s.deletedPayments ?? []) if (p.on.startsWith(from)) out.set(p.currency, (out.get(p.currency) ?? 0) + (p.kind === 'refund' ? -p.cents : p.cents));
+  return [...out].map(([currency, cents]) => ({ currency, cents })).sort((a, b) => a.currency.localeCompare(b.currency));
 }
 export type Period = 'month' | 'year' | 'all';
 /** What came in during this time, less refunds, by the day it was paid. Owed and late are as of now. */

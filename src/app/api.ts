@@ -7,7 +7,7 @@ export class ApiError extends Error {
 let base = '/api', signedOut = () => {}, refused = () => {}, studio = '';
 /** The studio this page shows. The server refuses a request that names another one than the open one. */
 export const setWorkspace = (id: string) => { studio = id; };
-const FREE = /^\/(auth|invites\/(look|accept))\b|^\/me(\/delete)?$|^\/workspaces$|^\/workspace\/switch$/;
+const FREE = /^\/(auth|invites\/(look|accept))\b|^\/me(\/delete)?$|^\/workspaces$|^\/workspace\/(switch|keep)$/;
 export const setBase = (url: string) => { base = url; };
 /** Called when the server says nobody is signed in any more. */
 export const onSignedOut = (f: () => void) => { signedOut = f; };
@@ -26,7 +26,7 @@ export function unfilled(detail: unknown) {
 async function ask(path: string, method: string, body?: unknown): Promise<Response> {
   let r: Response;
   try {
-    r = await fetch(base + path, { method, headers: { ...(studio && !FREE.test(path) && { 'X-Workspace': studio }), ...(method !== 'GET' && { 'X-CRM': '1' }), ...(body !== undefined && { 'Content-Type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) });
+    r = await fetch(base + path, { method, headers: { ...(studio && !FREE.test(path) && { 'X-Workspace': studio }), ...(method !== 'GET' && { 'X-CRM': '1' }), ...(body !== undefined && { 'Content-Type': body instanceof Blob ? 'application/octet-stream' : 'application/json' }) }, body: body === undefined || body instanceof Blob ? body : JSON.stringify(body) });
   } catch { throw new ApiError(OFFLINE, 0); }
   if (r.ok) return r;
   const { detail, code, errors } = await r.json().then((x) => x ?? {}, () => ({})) as { detail?: unknown; code?: string; errors?: Record<string, string> };
@@ -43,8 +43,8 @@ const json = async <T>(path: string, method: string, body?: unknown): Promise<T>
   return r.json().catch(() => { throw new ApiError(OFFLINE, 0); });
 };
 /** Downloads a file. A plain link could not say which studio it is for. */
-export async function save(path: string, name: string) {
-  const url = URL.createObjectURL(await (await ask(path, 'GET')).blob()), a = document.createElement('a');
+export async function save(path: string, name: string, method = 'GET') {
+  const url = URL.createObjectURL(await (await ask(path, method, method === 'GET' ? undefined : {})).blob()), a = document.createElement('a');
   a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 export const get = <T>(path: string) => json<T>(path, 'GET');

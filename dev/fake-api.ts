@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { act, isRemote, type AnyCommand, type CrmCommand } from '../src/core/crm.ts';
 import { addDays, setNow, setStudio, type Channel } from '../src/core/model.ts';
 import { setTeam, type Member, type Studio } from '../src/core/studio.ts';
+import { files } from './files.ts';
 import { inside, open } from './website.ts';
 import { dueSteps, ensureWays, later, listOf, owing, told, worthOf } from './stage2.ts';
 import { SAMPLE_NOW, makeStudio } from '../tests/sample.ts';
@@ -97,8 +98,10 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     const given = () => Object.values(spaces).find((x) => x.invites.some((i) => i.token === body.token)) ?? refuse(404, 'This invitation does not work any more.');
     if (path === '/invites/look') { const s = given(); return { studio: s.w.name, email: s.invites.find((i) => i.token === body.token)!.email }; }
     if (!user) return refuse(401, 'Sign in first.');
-    const mine = () => Object.values(spaces).filter((s) => s.team.some((m) => m.user === user.id));
+    // A studio that is being deleted is there only for its owners.
+    const mine = () => Object.values(spaces).filter((s) => s.team.some((m) => m.user === user.id && (!s.w.deleted_on || m.role === 'owner')));
     if (path === '/invites/accept') { const s = given(), i = s.invites.find((x) => x.token === body.token)!; if (i.email !== user.email) refuse(403, 'This invitation is for another email address.'); s.team.push({ ...member(id('m'), user.id, user.name, i.role, ''), shoots: i.shoots }); s.invites = s.invites.filter((x) => x !== i); user.at = s.w.id; s.version++; }
+    if (path === '/workspace/keep') { const s = mine().find((x) => x.w.id === user.at), m = s?.team.find((y) => y.user === user.id); if (m?.role !== 'owner') return refuse(403, 'Only an owner can do this.'); delete s!.w.deleted_on; const w = s as Any; if (w.form?.was) { w.form.on = true; delete w.form.was; } if (w.calWas) { w.cal = w.calWas; delete w.calWas; } return route('GET', '/me', query, {}, user, cookie); }
     if (path === '/auth/sign-out') { for (const t of Object.keys(sessions)) if (sessions[t] === user.id) delete sessions[t]; cookie(''); return {}; }
     if (path === '/workspaces') { if (Object.values(spaces).filter((x) => x.team.some((m) => m.user === user.id && m.role === 'owner')).length >= 5) refuse(409, 'You already own 5 studios.'); user.at = id('s'); spaces[user.at] = space(user.at, { name: body.name, timezone: body.timezone }, blank(), [member(id('m'), user.id, user.name, 'owner', '')]); return route('GET', '/me', query, {}, user, cookie); }
     if (path === '/me/delete') {
@@ -112,9 +115,10 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     const s = mine().find((x) => x.w.id === user.at) ?? mine()[0]; if (!s) return refuse(403, 'You are not in a studio.');
     const named = q?.headers['x-workspace'];
     if (path !== '/me' && path !== '/workspace/switch' && path !== '/invites/accept' && q && (named ? named !== s.w.id : method !== 'GET')) return refuse(409, 'Another studio is open now.', 'other_studio');
-    const me = s.team.find((m) => m.user === user.id)!, owner = () => { if (me.role !== 'owner') refuse(403, 'Only an owner can do this.'); }, who = () => ({ user: { id: user.id, name: user.name, email: user.email }, workspace: { ...s.w, role: me.role }, workspaces: mine().map((x) => ({ id: x.w.id, name: x.w.name, role: x.team.find((m) => m.user === user.id)!.role })) });
+    if (s.w.deleted_on && path !== '/me' && path !== '/workspace/switch') return refuse(403, 'This studio is being deleted.', 'closing');
+    const me = s.team.find((m) => m.user === user.id)!, owner = () => { if (me.role !== 'owner') refuse(403, 'Only an owner can do this.'); }, who = () => ({ user: { id: user.id, name: user.name, email: user.email }, workspace: { ...s.w, role: me.role }, workspaces: mine().map((x) => ({ id: x.w.id, name: x.w.name, deleted_on: x.w.deleted_on ?? null, role: x.team.find((m) => m.user === user.id)!.role })) });
     const real = (x: string) => (x === 'you' ? me.id : x), searches = () => ({ runs: s.runs, spent_usd: s.spent, allowance_usd: s.w.allowance_usd, unknown_cost_runs: s.runs.filter((r) => r.cost_usd == null && r.finished_at).length, saved: s.saved, paused: api.paused || null }), weighed = (l: Any) => ({ ...l, opportunity: worthOf(l, s.state) }), shown = (l: Any) => { const { their_words: _t, facts: _f, ...x } = weighed(l); return x; };
-    { const x = inside(s, me, method, path, body, api.now); if (x !== undefined) return x; }
+    { const x = inside(s, me, method, path, body, api.now) ?? files(s, me, user, method, path, body, api.now, (kind, what) => write(s, me, kind, what)); if (x !== undefined) return x; }
     const [, a, b] = path.split('/');
     switch (`${method} /${a}${b ? '/:id' : ''}`) {
       case 'GET /me': case 'POST /invites/:id': return who();
@@ -154,18 +158,18 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     }
     return refuse(404, 'Not found.');
   }
-  const read = (q: IncomingMessage) => new Promise<string>((ok) => { let x = ''; q.on('data', (d) => (x += d)); q.on('end', () => ok(x)); });
+  const read = (q: IncomingMessage) => new Promise<Buffer>((ok) => { const x: Buffer[] = []; q.on('data', (d) => x.push(d)); q.on('end', () => ok(Buffer.concat(x))); });
   const server = createServer(async (q, r) => {
-    const url = new URL(q.url!, 'http://x'), raw = await read(q), path = url.pathname, method = q.method!, token = /crm=([^;]+)/.exec(q.headers.cookie ?? '')?.[1] ?? '', user = users.find((u) => u.id === sessions[token]) ?? null;
+    const url = new URL(q.url!, 'http://x'), bytes = await read(q), list = q.headers['content-type'] === 'application/octet-stream', raw = list ? '' : bytes.toString(), path = url.pathname, method = q.method!, token = /crm=([^;]+)/.exec(q.headers.cookie ?? '')?.[1] ?? '', user = users.find((u) => u.id === sessions[token]) ?? null;
     if (path.startsWith('/leads/export')) { r.writeHead(200, { 'Content-Type': 'text/csv', 'Content-Disposition': 'attachment; filename="leads.csv"' }).end('Name\n'); return; }
     // Only here, for testing: make the server slow or lose answers, and see what was sent.
     if (path === '/practice') { const p = raw ? JSON.parse(raw) : {}, { note, clear, ...how } = p; Object.assign(api, how); if (note) Object.assign(api.spaces.s1.saved[0], { note }); if (clear) api.requests.length = 0; r.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(api.requests.filter((x) => x.method !== 'GET').map((x) => x.body.command?.type ?? `${x.method} ${x.path}`))); return; }
-    const body = raw ? JSON.parse(raw) : {}; api.requests.push({ method, path, body });
+    const body = list ? { raw: bytes } : raw ? JSON.parse(raw) : {}; api.requests.push({ method, path, body });
     const send = (status: number, x?: unknown) => { r.writeHead(status, { 'Content-Type': 'application/json' }); r.end(x === undefined ? '' : JSON.stringify(x)); };
     if (api.slow) await new Promise((f) => setTimeout(f, api.slow));
     if (api.down === 'before') { q.socket.destroy(); return; }
     if (method !== 'GET' && !path.startsWith('/public/') && q.headers['x-crm'] !== '1') return send(403, { detail: 'This request did not come from the app.' });
-    try { const x = await route(method, path, url.searchParams, body, user, (v) => r.setHeader('Set-Cookie', `crm=${v}; Path=/; HttpOnly; SameSite=Lax${v ? '' : '; Max-Age=0'}`), q); if (api.down === 'after') { q.socket.destroy(); return; } if (x === null) { r.writeHead(204).end(); return; } if (x?.file) { r.writeHead(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'private, no-store' }).end(x.file); return; } send(200, x); }
+    try { const x = await route(method, path, url.searchParams, body, user, (v) => r.setHeader('Set-Cookie', `crm=${v}; Path=/; HttpOnly; SameSite=Lax${v ? '' : '; Max-Age=0'}`), q); if (api.down === 'after') { q.socket.destroy(); return; } if (x === null) { r.writeHead(204).end(); return; } if (x?.file) { r.writeHead(200, { 'Content-Type': x.type ?? 'text/calendar; charset=utf-8', 'Cache-Control': 'private, no-store' }).end(x.file); return; } send(200, x); }
     catch (e: any) { if (e.status) send(e.status, { detail: e.detail, code: e.code, ...e.more }); else { console.error(e); send(500, { detail: 'Internal Server Error' }); } }
   });
   return { ...api, api, server, add: addDays };
