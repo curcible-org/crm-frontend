@@ -129,3 +129,9 @@ test('a new day is noticed also when the page’s own clock passed midnight firs
   setNow('2026-12-15T00:01'); api.now = '2026-12-15T00:01'; const n = api.requests.length; await sync.refresh();
   assert.match(api.requests.slice(n).find((r) => r.path.startsWith('/state'))!.path, /^\/state/); assert.equal(sync.version, version); const heard = sync.snapshot.n; await sync.refresh(); assert.equal(sync.snapshot.n, heard, 'nothing new the second time'); assert.ok(heard > 1, 'the new day was read');
 });
+test('a paused search and a missing invitation are said in the server’s words', async (t) => {
+  const { api } = await start(t); api.paused = 'Searches are paused until January 1.'; assert.equal((await get<any>('/searches')).paused, api.paused);
+  await assert.rejects(post('/searches', { type: 'individual', city: 'Toronto', radius_miles: 25, services: ['wedding'] }), (e: ApiError) => e.status === 402 && e.message === api.paused);
+  api.invited = true; jar = ''; assert.deepEqual(await get('/auth/sign-up'), { invited: true });
+  await assert.rejects(post('/auth/sign-up', { name: 'June Park', email: 'june@example.com', password: 'long-enough-1', studio: 'June Studio' }), (e: ApiError) => e.status === 403 && /invitation/.test(e.message));
+});
