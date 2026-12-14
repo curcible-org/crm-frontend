@@ -67,7 +67,12 @@ input.sr:focus-visible + label.btn { outline: 3px solid var(--marigold); outline
 @media (max-width: 760px) { .setgrid > nav { display: none; } .goto { display: block; } .goto summary > span { font-weight: 400; } .goto summary > .i { margin-left: auto; } .goto .menulist { left: 0; right: 0; width: auto; max-width: none; max-height: 62dvh; overflow-y: auto; } .goto [role=group] + [role=group] { margin-top: 8px; } }
 @media (max-width: 760px) { .tools:not(.row) .sorter { flex-basis: 100%; } .tools .sorter select { max-width: none; } }
 /* What nobody knows stays quiet, so what is known stands out. */
-.offers td.none { color: var(--slate); font-weight: 400; white-space: nowrap; }
+.offers td.none { color: var(--slate); font-weight: 400; }
+/* What they need is read first, so it gets the most room. */
+.need.asked { white-space: nowrap; }
+@container stage (min-width: 901px) { .offers td.none { white-space: nowrap; } }
+@container stage (min-width: 1081px) { .offers tbody th { width: 38%; } }
+@container stage (min-width: 721px) and (max-width: 900px) { .offers .decide { flex-direction: column; } }
 /* The search in one line with its button, so the leads start higher. */
 @container stage (min-width: 721px) { .ask.plain .brief { flex: 1 1 0; min-width: 0; } .bookings .head .acts { flex: 1 1 100%; } .bookings .head { position: relative; } .bookings .head > div:first-child { padding-right: 60px; } .bookings .head .acts > .agentopen { position: absolute; right: 0; top: 4px; } }
 /* One place for the assistant on a phone: beside the title, at the top. */
