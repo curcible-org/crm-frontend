@@ -7,7 +7,7 @@ import { distance, fits, milesFrom, mostOf, shown, unitOf } from '../app/distanc
 import { service, words, serviceCode, SERVICES, SOURCES } from '../app/leadchat.ts';
 import { Progress } from '../app/ChatPanel.tsx';
 import { Opportunities, Order, useOrder } from '../app/Opportunities.tsx';
-import { Empty, Head, Ready, Seg } from '../app/parts.tsx';
+import { Empty, Head, Ready, Seg, openFirst } from '../app/parts.tsx';
 import { Field, FormError, useErrorFocus } from '../app/forms.tsx';
 import { sourceOf, toCheck } from '../app/reallead.ts';
 import { useMe, whenAt } from '../app/session.ts';
@@ -57,7 +57,7 @@ function SavedSearches({ saved, owner, last }: { saved: Saved[]; owner: boolean;
   if (!saved.length && !(owner && last)) return null;
   return <details className="plainopen savedones" open={saved.some((s) => s.note) || undefined}><summary>Saved searches{saved.length > 0 && ` (${saved.length})`}</summary>
     {saved.length > 0 && <ul className="people">{saved.map((s) => <li key={s.id}><strong>{words(s.search)}</strong><span>{[s.every !== 'off' && s.next_at && `Next ${whenAt(s.next_at)}`, s.spent_usd != null && `${usd(s.spent_usd)} this month`].filter(Boolean).join('. ')}{s.note && <em className="whynot">{s.note}</em>}</span>
-      {owner ? <span className="rowacts"><select aria-label={`When to run: ${words(s.search)}`} disabled={busy} value={s.every} onChange={(e) => { const every = e.target.value; void act(() => patch(`/saved-searches/${encodeURIComponent(s.id)}`, { every }), every === 'off' ? 'It runs only when you ask.' : 'Saved. It stays within the allowance.'); }}>{EVERY.map(([id, t]) => <option key={id} value={id}>{t}</option>)}</select><button className="btn small" disabled={busy} aria-label={`Remove: ${words(s.search)}`} onClick={() => void act(() => del(`/saved-searches/${encodeURIComponent(s.id)}`), 'Saved search removed. The leads it found stay.')}>Remove</button></span> : <span>{EVERY.find(([id]) => id === s.every)?.[1]}</span>}</li>)}</ul>}
+      {owner ? <span className="rowacts"><select onKeyDown={openFirst} aria-label={`When to run: ${words(s.search)}`} disabled={busy} value={s.every} onChange={(e) => { const every = e.target.value; void act(() => patch(`/saved-searches/${encodeURIComponent(s.id)}`, { every }), every === 'off' ? 'It runs only when you ask.' : 'Saved. It stays within the allowance.'); }}>{EVERY.map(([id, t]) => <option key={id} value={id}>{t}</option>)}</select><button className="btn small" disabled={busy} aria-label={`Remove: ${words(s.search)}`} onClick={() => void act(() => del(`/saved-searches/${encodeURIComponent(s.id)}`), 'Saved search removed. The leads it found stay.')}>Remove</button></span> : <span>{EVERY.find(([id]) => id === s.every)?.[1]}</span>}</li>)}</ul>}
     {owner && last && !saved.some((s) => words(s.search) === words(last)) && <p className="acts"><button className="btn small" disabled={busy} onClick={() => void act(() => post('/saved-searches', { search: last, every: 'off' }), 'Saved. Choose how often it runs.')}>Save the last search</button></p>}
   </details>;
 }

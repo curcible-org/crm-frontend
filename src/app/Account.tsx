@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { openFirst } from './parts.tsx';
 import { LogOut } from 'lucide-react';
 import { said } from './api.ts';
 import { signOut, switchTo, useMe } from './session.ts';
@@ -9,6 +10,6 @@ export function Account({ button = 'finder1' }: { button?: string }) {
   const me = useMe(), { say } = useStore(), [busy, setBusy] = useState(false);
   const to = async (f: () => Promise<void>) => { setBusy(true); try { await f(); } catch (e) { say(said(e), true); setBusy(false); } };
   return <div className="account"><p><strong>{me.user.name}</strong><small>{me.user.email}</small></p>
-    {me.workspaces.length > 1 && <label>Studio<select value={me.workspace.id} disabled={busy} onChange={(e) => { const id = e.target.value; void to(() => switchTo(id)); }}>{me.workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}
+    {me.workspaces.length > 1 && <label>Studio<select onKeyDown={openFirst} value={me.workspace.id} disabled={busy} onChange={(e) => { const id = e.target.value; void to(() => switchTo(id)); }}>{me.workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}
     <button className={button} disabled={busy} onClick={() => void to(signOut)}><LogOut aria-hidden className="i" /><span>Sign out</span></button></div>;
 }

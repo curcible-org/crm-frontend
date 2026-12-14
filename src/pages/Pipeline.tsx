@@ -5,7 +5,7 @@ import { counted } from '../core/model.ts';
 import { narrow, quietDays } from '../core/crm.ts';
 import { formatCents, stored } from '../core/money.ts';
 import { daysLeft, leadsFor, type Lead } from '../core/studio.ts';
-import { Empty, Flag, Frame, Head, Ready, Seg, Tile } from '../app/parts.tsx';
+import { Empty, Flag, Frame, Head, Ready, Seg, Tile, openFirst } from '../app/parts.tsx';
 import { useKept, useStore, type FormId } from '../app/store.tsx';
 
 const STAGES = [['New', 'Nobody has written back yet', 'asked'], ['Contacted', 'In touch, waiting on them', 'asked'], ['Replied', 'They answered, your turn', 'asked'], ['Quoted', 'They have a price', 'quoted'], ['Booked', 'Date and agreement confirmed', 'booked']] as const;
@@ -36,7 +36,7 @@ export function Pipeline() {
         <ul>{list.slice(0, n).map((l) => { const q = quietDays(state, l.row!.event!); return <li key={l.id} draggable={as === 'board' && stage !== 'Booked'} className={held?.id === l.id ? 'held' : ''} onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', l.id); setHeld(l); }} onDragEnd={() => { setHeld(null); setOver(''); }}>
           <a href={href('record', l.id)} draggable={false}><Tile day={l.day} note="No date" /><span className="what"><strong>{l.name}</strong><span>{l.title}</span>{l.value && <span className="amt">{l.value}</span>}</span></a>
           <p className="reason">{stage === 'Booked' ? `Shoot ${daysLeft(l.day!)}` : l.next}{stage !== 'Booked' && q > 6 && <span className={q > 20 ? 'cold' : ''}>No message for {q} days</span>}<Flag row={l.row!} /></p>
-          <p className="foot"><span>{l.owner === 'Nobody' ? <em>Nobody yet</em> : l.owner}</span>{stage !== 'Booked' && <label><span className="sr">Move {l.name} to</span><select value="" onChange={(e) => move(l, e.target.value)}><option value="">Move</option>{STAGES.map(([x]) => x).filter((x) => x !== stage && x !== 'New').map((x) => <option key={x}>{x}</option>)}</select></label>}{stage !== 'Booked' && as === 'board' && <GripVertical aria-hidden className="i grip" />}</p>
+          <p className="foot"><span>{l.owner === 'Nobody' ? <em>Nobody yet</em> : l.owner}</span>{stage !== 'Booked' && <label><span className="sr">Move {l.name} to</span><select onKeyDown={openFirst} value="" onChange={(e) => move(l, e.target.value)}><option value="">Move</option>{STAGES.map(([x]) => x).filter((x) => x !== stage && x !== 'New').map((x) => <option key={x}>{x}</option>)}</select></label>}{stage !== 'Booked' && as === 'board' && <GripVertical aria-hidden className="i grip" />}</p>
         </li>; })}</ul>
         {list.length > n && <button className="btn quiet" onClick={() => setMore({ ...more, [stage]: n + 24 })}>Show more, {list.length - n} left</button>}
         {!list.length && <p className="hint">Nobody is at this stage.</p>}

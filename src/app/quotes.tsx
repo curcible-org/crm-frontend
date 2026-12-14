@@ -1,4 +1,5 @@
 // The lines of a quote while it is typed, and the quotes that were sent. The app adds them up; it never works out tax.
+import { openFirst } from './parts.tsx';
 import { useId } from 'react';
 import { Copy, Plus, TriangleAlert, X } from 'lucide-react';
 import { shortDate, type EventRec } from '../core/model.ts';
@@ -15,7 +16,7 @@ export function Lines({ lines, set, currency, setCurrency, bad, error }: { lines
   // The first package takes the place of the line that is still empty.
   const add = (p: Package) => { if (other(p)) return; setCurrency(p.currency); set([...lines.filter((l) => l.amount.trim()), lineOf(p)]); };
   return <fieldset className="lines" aria-describedby={error ? id : undefined}><legend>What it is for</legend>
-    {offered.length > 0 && lines.length < 20 && <label className="fromlist">Add from the price list<select value="" onChange={(e) => { const p = offered.find((x) => x.id === e.target.value); if (p) add(p); }}><option value="">Choose a package</option>{offered.map((p) => <option key={p.id} value={p.id} disabled={other(p)}>{p.name}, {p.currency} {signed(p.cents)}{other(p) ? ', another currency' : ''}</option>)}</select></label>}
+    {offered.length > 0 && lines.length < 20 && <label className="fromlist">Add from the price list<select onKeyDown={openFirst} value="" onChange={(e) => { const p = offered.find((x) => x.id === e.target.value); if (p) add(p); }}><option value="">Choose a package</option>{offered.map((p) => <option key={p.id} value={p.id} disabled={other(p)}>{p.name}, {p.currency} {signed(p.cents)}{other(p) ? ', another currency' : ''}</option>)}</select></label>}
     {lines.map((l, i) => <div key={i} className="line1"><input aria-label={`Line ${i + 1}, what`} placeholder="What" maxLength={200} value={l.text} aria-invalid={error && !l.text.trim() ? true : undefined} onChange={(e) => change(i, { text: e.target.value })} /><input aria-label={`Line ${i + 1}, amount`} placeholder="Amount" inputMode="decimal" value={l.amount} aria-invalid={error && bad === i ? true : undefined} onChange={(e) => change(i, { amount: e.target.value })} /><select aria-label={`Line ${i + 1} is a price or a reduction`} value={l.less ? 'less' : 'add'} onChange={(e) => change(i, { less: e.target.value === 'less' })}><option value="add">Price</option><option value="less">Reduction</option></select>{lines.length > 1 && <button type="button" className="btn icon" aria-label={`Remove line ${i + 1}`} onClick={() => set(lines.filter((_, j) => j !== i))}><X aria-hidden className="i" /></button>}</div>)}
     {lines.length < 20 && <button type="button" className="btn small" onClick={() => set([...lines, blankLine()])}><Plus aria-hidden className="i" />Add a line</button>}
     {error && <p id={id} className="err"><TriangleAlert aria-hidden className="i" />{error}</p>}</fieldset>;

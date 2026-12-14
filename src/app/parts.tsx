@@ -1,5 +1,5 @@
 // The component library. Every page is built from these. Looks live in app.css, meaning lives here.
-import { Component, useEffect, useRef, type ReactNode } from 'react';
+import { Component, useEffect, useRef, type KeyboardEvent as Pressed, type ReactNode } from 'react';
 import { Ban, Bot, Check, ChevronLeft, ChevronRight, Mail, Megaphone, MessageSquare, Phone, TriangleAlert, UserPlus, X, type LucideIcon } from 'lucide-react';
 import { counted, TODAY, dayNum, daysBetween, eventDate, month, shortDate, weekday, type Channel } from '../core/model.ts';
 import { alsoFor, digits, type Row } from '../core/rules.ts';
@@ -10,6 +10,12 @@ import { sawLeft, useSession } from './session.ts';
 import { useStore } from './store.tsx';
 import { useFound } from './found.ts';
 
+/** For a choice that acts at once. Where arrows and letters would choose while the list is closed, as on Windows, they open it instead. Enter chooses. */
+export const openFirst = (e: Pressed<HTMLSelectElement>) => {
+  const list = e.currentTarget; if (e.ctrlKey || e.metaKey || e.altKey || !list.showPicker || !(/^(Arrow|Page|Home|End)/.test(e.key) || (e.key.length === 1 && e.key !== ' '))) return;
+  try { if (list.matches(':open')) return; } catch { /* an older browser does not know :open */ }
+  try { list.showPicker(); e.preventDefault(); } catch { /* the browser opens it its own way */ }
+};
 /** The studio’s initials in a frame. */
 export const Seal = ({ name }: { name: string }) => <span className="seal" aria-hidden>{name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</span>;
 const ICONS: Record<Channel, LucideIcon> = { text: MessageSquare, email: Mail, phone: Phone, public: Megaphone };
@@ -86,7 +92,7 @@ export function Dial({ address }: { address: string }) {
 /** Who looks after an enquiry, changed in place. It never contacts the customer. */
 export function Owner({ row }: { row: Row }) {
   const { state, run, newKey } = useStore(), e = row.event!;
-  return <label className="owner">Looked after by<select value={e.owner ? state.looksAfter[e.id] ?? 'you' : ''} onChange={(x) => void run({ type: 'assign', key: newKey(), eventIds: [e.id], to: x.target.value })}>{!e.owner && <option value="">Nobody yet</option>}{TEAM.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>;
+  return <label className="owner">Looked after by<select onKeyDown={openFirst} value={e.owner ? state.looksAfter[e.id] ?? 'you' : ''} onChange={(x) => void run({ type: 'assign', key: newKey(), eventIds: [e.id], to: x.target.value })}>{!e.owner && <option value="">Nobody yet</option>}{TEAM.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>;
 }
 export function Pager({ page, pages, set, label }: { page: number; pages: number; set: (n: number) => void; label: string }) {
   return pages > 1 ? <nav className="pager" aria-label={label}><button className="btn" disabled={page === 0} onClick={() => set(page - 1)}><ChevronLeft aria-hidden className="i" />Previous</button><span>Page {page + 1} of {pages}</span><button className="btn" disabled={page >= pages - 1} onClick={() => set(page + 1)}>Next<ChevronRight aria-hidden className="i" /></button></nav> : null;
