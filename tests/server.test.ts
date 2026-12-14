@@ -124,3 +124,8 @@ test('an unexpected error gives a number that finds it in the log', async (t) =>
   globalThis.fetch = (async () => new Response(JSON.stringify({ detail: 'Something went wrong. Try again.' }), { status: 500, headers: { 'X-Request-Id': 'abcdef1234567890' } })) as typeof fetch;
   await assert.rejects(get('/leads'), (e: ApiError) => e.status === 500 && /number: abcdef12$/.test(e.message));
 });
+test('a new day is noticed also when the page’s own clock passed midnight first', async (t) => {
+  const { api, sync } = await start(t), { setNow } = await import('../src/core/model.ts'), was = api.now, version = sync.version; t.after(() => setNow(was));
+  setNow('2026-12-15T00:01'); api.now = '2026-12-15T00:01'; const n = api.requests.length; await sync.refresh();
+  assert.match(api.requests.slice(n).find((r) => r.path.startsWith('/state'))!.path, /^\/state/); assert.equal(sync.version, version); const heard = sync.snapshot.n; await sync.refresh(); assert.equal(sync.snapshot.n, heard, 'nothing new the second time'); assert.ok(heard > 1, 'the new day was read');
+});
