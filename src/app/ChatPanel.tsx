@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ArrowUp, Bot, Check, ChevronDown, CircleAlert, Copy, ExternalLink, Globe, LoaderCircle, Mail, Minus, PenLine, Phone, Search, SquarePen, Star, User, X, type LucideIcon } from 'lucide-react';
-import { nameOf } from '../core/rules.ts';
+import { labelOf } from '../core/rules.ts';
 import { Seg } from './parts.tsx';
 import { loadFound, useFound } from './found.ts';
 import { useKept, useStore } from './store.tsx';
@@ -18,7 +18,7 @@ function LeadCard({ l, busy }: { l: FoundLead; busy: boolean }) {
     <span className={`leadscore ${level}`} title={`${meaning}, ${l.score} out of 10`}><b aria-hidden>{l.score}</b><span className="sr">Score {l.score} of 10</span></span>
     <div className="leadwho"><h3>{name}</h3><small>{[l.matched_service && service(l.matched_service), town(l.location)].filter(Boolean).join(' in ')}</small></div>
     <button className="leadmore" aria-expanded={more} aria-label={`${more ? 'Less' : 'More'} about ${name}`} onClick={() => setMore(!more)}><ChevronDown aria-hidden className="i" /></button>
-    <div className={`need ${l.intent ?? 'unknown'}`}><strong>{l.intent === 'asked' ? 'Asked for this' : l.intent === 'likely' ? 'May need this' : l.intent === 'cold' ? 'Hasn’t asked' : 'Not checked'}</strong>{l.proof && <q>{l.proof}</q>}</div>
+    <div className={`need ${l.intent ?? 'unknown'}`}><strong>{l.intent === 'asked' ? 'Asked for this' : l.intent === 'likely' ? 'May need this' : l.intent === 'cold' ? 'Hasn’t asked' : 'Not checked'}</strong>{l.proof && !l.name.includes(l.proof) && <q>{l.proof}</q>}</div>
     {l.reason && <p>{l.reason}</p>}
     {more && <dl>{rest.length > 0 && <div><dt>Company</dt><dd>{rest.join(', ')}</dd></div>}{l.location && <div><dt>Address</dt><dd>{l.location}</dd></div>}{l.email && <div><dt>Email</dt><dd>{l.email}</dd></div>}<div><dt>Match</dt><dd>{meaning}, {l.score} out of 10</dd></div><div><dt>Found on</dt><dd>{SOURCES[l.source] ?? l.source}</dd></div></dl>}
     <div className="ways">{!l.blocked && phone && <a href={`tel:${phone}`}><Phone aria-hidden className="i" />{l.phone}</a>}{!l.blocked && l.email && <a href={`mailto:${encodeURIComponent(l.email)}`} title={l.email}><Mail aria-hidden className="i" />Email</a>}{!l.blocked && <button disabled={busy} onClick={() => ask(`Draft a message to ${name}`)}><PenLine aria-hidden className="i" />Draft</button>}<a href={`#/record/${l.event_id ?? l.id}`}><User aria-hidden className="i" />Open</a>{links.map(([u, t, I]) => <a key={t} className="only" href={u!} title={t} aria-label={`${t} of ${name}`} target="_blank" rel="noopener noreferrer"><I aria-hidden className="i" /></a>)}</div></li>;
@@ -41,7 +41,7 @@ function Draft({ text }: { text: string }) {
 /** Links to the customers an answer is about. */
 function Opens({ ids }: { ids: string[] }) {
   const { state, href } = useStore(), { leads } = useFound();
-  const list = [...new Set(ids)].flatMap((id) => { const e = state.events.find((x) => x.id === id), name = e ? nameOf(state, e) : state.archive.find((a) => a.id === id)?.name ?? leads?.find((l) => l.id === id)?.name.split(' | ')[0]; return name ? [{ id, name, what: e?.title }] : []; });
+  const list = [...new Set(ids)].flatMap((id) => { const e = state.events.find((x) => x.id === id), name = e ? labelOf(state, e) : state.archive.find((a) => a.id === id)?.name ?? leads?.find((l) => l.id === id)?.name.split(' | ')[0]; return name ? [{ id, name, what: e?.title }] : []; });
   return list.length ? <ul className="opens" aria-label="Open a record">{list.map((x) => <li key={x.id}><a className="btn small" href={href('record', x.id)}><span>{x.name}{x.what && <small>, {x.what.toLowerCase()}</small>}</span></a></li>)}</ul> : null;
 }
 function Offer({ id, search, busy }: { id: number; search: Wanted; busy?: boolean }) {

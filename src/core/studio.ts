@@ -199,7 +199,7 @@ export const weekendOf = (d: string) => { const n = new Date(`${d}T00:00Z`).getU
 export const GAP = /\[[^\]]*\]/;
 export function openingFor(s: Studio, r: Row): string { const t = opening(s, r); return s.signOff.trim() && r.event!.channel !== 'public' ? `${t}\n\n${s.signOff.trim()}` : t; }
 function opening(s: Studio, r: Row): string {
-  const e = r.event!, hi = `Hi ${r.who.split(' ')[0]}, this is ${STUDIO}`, why = e.channel === 'public' ? '' : r.task?.purpose;
+  const e = r.event!, hi = `${e.contactId ? `Hi ${r.who.split(' ')[0]}` : 'Hello'}, this is ${STUDIO}`, why = e.channel === 'public' ? '' : r.task?.purpose;
   if (e.stage === 'booked' && why !== 'review-reply') return `${hi}, about your ${e.title.toLowerCase()}${e.day ? ` on ${longDate(e.day)}` : ''}. [Write your message here]`;
   if (why === 'review-reply') return `${hi}. Thank you for your reply about your ${e.title.toLowerCase()}. [Write your answer here]`;
   if (why === 'follow-up') return `${hi}, getting back to you about your ${e.title.toLowerCase()}. [Write what you promised here]`;
@@ -225,5 +225,7 @@ export function milestones(s: Studio, e: EventRec): Mark[] {
   return out.sort((a, b) => a.day.localeCompare(b.day));
 }
 const rows = memo((s) => { const t = buildToday(s); return new Map([...t.queue, ...t.waiting, ...t.upcoming].map((r) => [r.id, r])); });
+/** A first name, or the whole title of a post whose author is not known. */
+export const shortOf = (l: Lead) => (l.row?.event && !l.row.event.contactId ? l.name : l.name.split(' ')[0]);
 export const rowFor = (s: Studio, id: string): Row | undefined => rows(s).get(id);
 export const daysLeft = (d: string) => { const n = daysBetween(TODAY, d); return n === 0 ? 'today' : n === 1 ? 'tomorrow' : n < 0 ? `${-n} ${n === -1 ? 'day' : 'days'} ago` : n < 60 ? `in ${n} days` : `in ${Math.round(n / 30.4)} months`; };

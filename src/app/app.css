@@ -270,3 +270,4 @@ button:disabled { cursor: default; }
 .ask.plain > .btn { margin-top: 0; } .meter { margin-bottom: 10px; } .lastrun .savedones { margin: 0; }
 .talks .tabs button { padding: 0 5px; font-size: 14px; } .talks .tabs .n { margin-left: 4px; }
 @container stage (max-width: 720px) { .ask { padding: 14px 16px; gap: 10px; margin-bottom: 12px; } .tools.row { flex-wrap: nowrap; gap: 6px; } .tools.row > * { flex: 1 1 0; } .tools.row select { padding: 0 24px 0 8px; background-position: right 6px center; font-size: 14px; text-overflow: ellipsis; } .waiting .btn { transform: translateY(-25px); } .offers .fresh { white-space: normal; } .finder .tools, .leads .tools { margin-bottom: 18px; } .finder .tabs { margin-bottom: 10px; } }
+.who .headline { color: var(--slate); overflow-wrap: anywhere; }

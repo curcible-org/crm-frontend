@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { act, dayUse, leadsFor, milestones, GAP, openingFor, pick, promises, rowFor, t12, weekendOf, willSay, type BookCommand } from '../src/core/studio.ts';
 import { makeStudio } from './sample.ts';
-import { buildToday, consequences, openTasks } from '../src/core/rules.ts';
+import { buildToday, consequences, labelOf, openTasks } from '../src/core/rules.ts';
 import { weekday } from '../src/core/model.ts';
 
 test('the fuller day keeps the same order and adds no new rule', () => {
@@ -60,4 +60,16 @@ test('a promised follow-up starts from the promise, a first reply still thanks t
   const s = makeStudio(), text = (id: string) => openingFor(s, rowFor(s, id)!);
   assert.match(text('e10'), /getting back to you about your maternity shoot/); assert.doesNotMatch(text('e10'), /Thank you for writing/); assert.match(text('e1'), /Thank you for writing/);
   assert.ok(GAP.test(text('e8')) && GAP.test(text('e10')), 'an owed answer leaves a marked gap'); assert.ok(!GAP.test(text('e1')) && !/budget/.test(text('e8')));
+});
+
+test('an enquiry without a name shows the post’s title, and no message ever uses it as a name', () => {
+  const title = 'Looking for a wedding photographer in October';
+  for (const id of ['e2', 'e8', 'e10', 'e15', 'e11']) {
+    const s = makeStudio(), e = s.events.find((x) => x.id === id)!; Object.assign(e, { contactId: null, headline: title });
+    assert.equal(rowFor(s, id)!.who, title); assert.equal(leadsFor(s).find((l) => l.id === id)!.name, title);
+    const text = openingFor(s, rowFor(s, id)!); assert.match(text, /^Hello, this is /); assert.ok(!/Looking|October|Name not known/.test(text));
+  }
+  const s = makeStudio(), e = s.events.find((x) => x.id === 'e8')!, name = rowFor(s, 'e8')!.who; e.headline = title; assert.equal(labelOf(s, e), name);
+  const n = s.events.find((x) => x.id === 'e11')!; n.headline = title; n.missing = []; const text = openingFor(s, rowFor(s, 'e11')!); assert.match(text, /^Hi \w+, .*I saw your post about/); assert.ok(!/Thank you for writing|  /.test(text));
+  e.contactId = null; e.headline = null; assert.equal(labelOf(s, e), 'Name not known');
 });

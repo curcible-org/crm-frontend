@@ -23,6 +23,9 @@ export const restrictionFor = (s: State, channel: Channel, address: string | nul
 
 export const openTasks = (s: State, eventId: string) => s.tasks.filter((t) => t.eventId === eventId && t.state === 'open').sort((a, b) => a.due.localeCompare(b.due) || a.id.localeCompare(b.id));
 export const nameOf = (s: State, e: EventRec) => s.contacts.find((c) => c.id === e.contactId)?.name ?? 'Name not known';
+/** What to call an enquiry on screen. A post's title is not a name, so it is never written to a customer. */
+export const labelOf = (s: State, e: EventRec) => (e.contactId ? nameOf(s, e) : e.headline || 'Name not known');
+const hello = (s: State, e: EventRec, word = 'Hi') => (e.contactId ? `${word} ${word === 'Hi' ? nameOf(s, e).split(' ')[0] : nameOf(s, e)}` : 'Hello');
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 function owedText(group: GroupId | 'waiting' | 'upcoming', due: string, timed: boolean, since: string) {
@@ -45,7 +48,7 @@ export function buildToday(s: State, filter: Filter = 'all'): Today {
     const group = answer ? 'answer' : task && task.due.slice(0, 10) < TODAY ? 'overdue' : task && task.due.slice(0, 10) === TODAY ? 'today' : e.stage === 'booked' ? 'upcoming' : 'waiting';
     const due = group === 'upcoming' ? `${e.day}T00:00` : task?.due ?? '';
     const row: Row = {
-      id: e.id, kind: 'event', title: e.title, place: e.place, who: nameOf(s, e), event: e, task, otherTasks: Math.max(0, tasks.length - 1),
+      id: e.id, kind: 'event', title: e.title, place: e.place, who: labelOf(s, e), event: e, task, otherTasks: Math.max(0, tasks.length - 1),
       why: group === 'upcoming' ? 'Booking confirmed' : group === 'waiting' ? e.waitingOn ?? task?.why ?? 'No reminder set' : task!.why,
       blocked: restrictionFor(s, e.channel, e.address), due, receivedAt: e.receivedAt, owner: e.owner, date: eventDate(e), day: e.day,
       owed: owedText(group, due, task?.timed ?? false, answer?.due ?? e.receivedAt),
@@ -93,12 +96,12 @@ export function actionsFor(s: State, r: Row): Action[] {
 // ---- drafts ----
 export function draftFor(s: State, e: EventRec): string {
   if (e.channel === 'public') return `Hello, ${STUDIO} here. We photograph celebrations like this one. Could you send us a private message with the date and the hall? We will reply there with a price.`;
-  const first = nameOf(s, e).split(' ')[0], asks = e.missing.map((m) => m.ask).join(' '), what = e.title.toLowerCase();
-  if (openTasks(s, e.id).some((t) => t.purpose === 'review-reply')) return `Hi ${first}, this is ${STUDIO}. Thank you for your reply about your ${what}. ${asks}`.trim();
+  const hi = hello(s, e), asks = e.missing.map((m) => m.ask).join(' '), what = e.title.toLowerCase();
+  if (openTasks(s, e.id).some((t) => t.purpose === 'review-reply')) return `${hi}, this is ${STUDIO}. Thank you for your reply about your ${what}. ${asks}`.trim();
   // They never wrote, so nothing may sound like an answer. The name can be a business, so it is used whole.
-  if (openTasks(s, e.id).some((t) => t.purpose === 'introduce')) return `Hello ${nameOf(s, e)}, this is ${STUDIO}. I am writing to introduce us: we are photographers. If you need photographs, may I send you a few examples of our work?`;
-  if (e.quote) return `Hi ${first}, this is ${STUDIO}. I am checking in on the quote we sent on ${longDate(e.quote.issued)} for your ${what}. Would you like anything changed? It is valid until ${longDate(e.quote.expires)}. ${asks}`.trim();
-  return `Hi ${first}, this is ${STUDIO}. Thank you for writing about your ${what}${e.day ? ` on ${longDate(e.day)}` : ''}. ${asks} We will check the calendar and reply with a price.`;
+  if (openTasks(s, e.id).some((t) => t.purpose === 'introduce')) return `${hello(s, e, 'Hello')}, this is ${STUDIO}. I am writing to introduce us: we are photographers. If you need photographs, may I send you a few examples of our work?`;
+  if (e.quote) return `${hi}, this is ${STUDIO}. I am checking in on the quote we sent on ${longDate(e.quote.issued)} for your ${what}. Would you like anything changed? It is valid until ${longDate(e.quote.expires)}. ${asks}`.trim();
+  return `${hi}, this is ${STUDIO}. ${e.headline ? 'I saw your post about' : 'Thank you for writing about'} your ${what}${e.day ? ` on ${longDate(e.day)}` : ''}. ${asks && `${asks} `}We will check the calendar and reply with a price.`;
 }
 /** A public reply must not carry private details. Returns the reasons it cannot be copied yet. */
 export function publicTextProblems(s: State, text: string): string[] {

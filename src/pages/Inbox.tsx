@@ -2,7 +2,7 @@
 import { useEffect, useRef } from 'react';
 import { ArrowLeft, Plus, Search } from 'lucide-react';
 import { eventDate } from '../core/model.ts';
-import { nameOf, type Row } from '../core/rules.ts';
+import { labelOf, type Row } from '../core/rules.ts';
 import { inbox } from '../core/crm.ts';
 import { rowFor, stamp, type Stray } from '../core/studio.ts';
 import { ChannelIcon, Empty, Flag, Head, Ready, SameDay, Tile } from '../app/parts.tsx';
@@ -38,7 +38,7 @@ function Open({ row }: { row: Row }) {
   return <>
     <section className="thread" aria-label={`Conversation with ${row.who}`}>
       <header><a className="btn icon backbtn" href={href('inbox')} aria-label="Back to Inbox"><ArrowLeft aria-hidden className="i" /></a><Tile day={row.day} note={row.date} /><div><h2 tabIndex={-1}>{row.who}</h2><p>{row.title}, {row.place}</p></div><a className="btn" href={href('record', row.id)}>Open record</a></header>
-      <ol ref={box} tabIndex={0} aria-label="Messages">{talk.map((m, i) => <li key={i} className={m.from}><p className="by">{m.from === 'customer' ? row.who.split(' ')[0] : 'You'}, {stamp(m.at)}, by {BY[m.channel].toLowerCase()}{m.via && `, from ${m.via}`}</p><p>{m.text}</p></li>)}</ol>
+      <ol ref={box} tabIndex={0} aria-label="Messages">{talk.map((m, i) => <li key={i} className={m.from}><p className="by">{m.from === 'customer' ? (row.event!.contactId ? row.who.split(' ')[0] : 'They') : 'You'}, {stamp(m.at)}, by {BY[m.channel].toLowerCase()}{m.via && `, from ${m.via}`}</p><p>{m.text}</p></li>)}</ol>
     </section>
     <aside className="reply" aria-label="What to do"><SameDay row={row} /><NextStep row={row} /></aside>
   </>;
@@ -46,8 +46,8 @@ function Open({ row }: { row: Row }) {
 /** Someone wrote from a number or address we do not know. A person decides who it is. Nothing is guessed. */
 function Place({ m }: { m: Stray }) {
   const { state, href, run, newKey, kept, open } = useStore(), away = async () => { if ((await run({ type: 'discard', key: newKey(), strayId: m.id })).ok) { location.hash = href('inbox'); focusOn('h1'); } }, p = `stray:${m.id}:`, f = useForm(p, (id) => { location.hash = href('inbox', id); focusOn('.next h2'); }), ref = useErrorFocus(f.errors), [who, setWho] = useKept(`${p}who`, ''), [q, setQ] = useKept(`${p}q`, '');
-  const live = state.events, maybe = live.filter((e) => m.maybe.includes(e.id)), s = q.trim().toLowerCase(), found = s.length > 1 ? live.filter((e) => !m.maybe.includes(e.id) && `${nameOf(state, e)} ${e.title}`.toLowerCase().includes(s)).slice(0, 6) : [];
-  const choice = (e: (typeof live)[number]) => <label key={e.id}><input type="radio" name="who" checked={who === e.id} onChange={() => setWho(e.id)} aria-invalid={f.errors?.eventId ? true : undefined} /><span><strong>{nameOf(state, e)}</strong> {e.title}, {eventDate(e)}{e.stage === 'booked' && ', booked'}</span></label>;
+  const live = state.events, maybe = live.filter((e) => m.maybe.includes(e.id)), s = q.trim().toLowerCase(), found = s.length > 1 ? live.filter((e) => !m.maybe.includes(e.id) && `${labelOf(state, e)} ${e.title}`.toLowerCase().includes(s)).slice(0, 6) : [];
+  const choice = (e: (typeof live)[number]) => <label key={e.id}><input type="radio" name="who" checked={who === e.id} onChange={() => setWho(e.id)} aria-invalid={f.errors?.eventId ? true : undefined} /><span><strong>{labelOf(state, e)}</strong> {e.title}, {eventDate(e)}{e.stage === 'booked' && ', booked'}</span></label>;
   return <>
     <section className="thread" aria-label={`Message from ${m.from}`}><header><a className="btn icon backbtn" href={href('inbox')} aria-label="Back to Inbox"><ArrowLeft aria-hidden className="i" /></a><div><h2 tabIndex={-1}>{m.from}</h2><p>Nobody on file has this {m.channel === 'email' ? 'address' : 'number'}</p></div></header>
       <ol aria-label="Messages"><li className="customer"><p className="by">{m.from}, {stamp(m.at)}, by {BY[m.channel].toLowerCase()}</p><p>{m.text}</p></li></ol></section>

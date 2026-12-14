@@ -18,6 +18,7 @@ export interface EventRec {
   onFile?: { channel: Channel; address: string };   // a second address we hold; never offered in place of a blocked one
   stage: 'new' | 'contacted' | 'replied' | 'quoted' | 'booked';
   receivedAt: string; origin: string; ref?: string;
+  headline?: string | null;                         // the post's title, for somebody whose name is not known
   words?: string;                                   // what the customer wrote or said
   missing: { label: string; ask: string }[];
   quote?: { version: number; amount: string; issued: string; expires: string };

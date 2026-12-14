@@ -45,7 +45,7 @@ const drop = (id: number) => set({ items: state.items.filter((x) => x.id !== id)
 const change = (id: number, c: object) => set({ items: state.items.map((x) => (x.id === id ? ({ ...x, ...c } as Item) : x)) });
 const searching = () => state.items.some((x) => x.kind === 'run' && !over(x.run));
 
-interface Said { id: string; role: 'user' | 'assistant' | 'page'; text: string; at: string; show?: string[] | null; open?: string[] | null; search?: Search | null }
+interface Said { id: string; role: 'user' | 'assistant' | 'page'; text: string; at: string; show?: string[] | null; open?: string[] | null; search?: Search | null; draft?: string | null }
 /** Shows the conversation of this person in this studio. Answers meant for another one are dropped. */
 export function openChat(space: string) {
   if (space === where) return;
@@ -58,7 +58,7 @@ export async function loadChat() {
   try {
     const [{ messages }, runs] = await Promise.all([get<{ messages: Said[] }>('/conversation'), recentRuns()]);
     if (here !== where || state.items.length) { if (here === where) set({ offline: false }); return; }
-    const items: New[] = messages.flatMap((m): New[] => m.role === 'user' ? [{ kind: 'me', text: m.text }] : m.role === 'assistant' ? [{ kind: 'bot', text: m.text, show: m.show ?? [], open: m.open ?? [] }] : []);
+    const items: New[] = messages.flatMap((m): New[] => m.role === 'user' ? [{ kind: 'me', text: m.text }] : m.role === 'assistant' ? [{ kind: 'bot', text: m.text, show: m.show ?? [], open: m.open ?? [], draft: m.draft }] : []);
     const last = messages.at(-1), on = runs.find((r) => !over(r) && r.search);
     if (last?.role === 'assistant' && last.search && !runs.some((r) => Date.parse(r.created_at) > Date.parse(last.at))) items.push({ kind: 'offer', search: last.search });
     if (on) items.push({ kind: 'run', search: on.search!, run: on });

@@ -12,6 +12,7 @@ import { copyLabel, firstOf, focusOn, useKept, useLog, useStore, useWrite } from
 const Card = ({ title, why, children, form }: { title: string; why?: ReactNode; children: ReactNode; form?: string }) => <section className="next" data-form={form}><h2 tabIndex={-1}>{title}</h2>{why && <p className="why">{why}</p>}{children}</section>;
 const after = () => focusOn('.next h2');
 
+const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
 export function NextStep({ row }: { row: Row }) {
   const { state, run, newKey, open } = useStore(), [anyway, setAnyway] = useState(false), e = row.event!, first = firstOf(row);
   const give = async (to: string) => { if ((await run({ type: 'assign', key: newKey(), eventIds: [e.id], to })).ok) after(); };
@@ -30,14 +31,14 @@ export function NextStep({ row }: { row: Row }) {
   if (!e.owner) return <Card title={`Who will answer ${first}?`} why={`Nobody has taken this yet. Choosing somebody does not contact ${first}.`}>
     <p className="acts"><button className="btn main" onClick={() => give('you')}>Assign to me</button>{TEAM.filter((m) => m.id !== 'you').map((m) => <button key={m.id} className="btn" onClick={() => give(m.id)}>{m.name}</button>)}</p></Card>;
   if (acts.length === 1 && !anyway) return <Card title={row.due ? `Nothing to do until ${row.due.slice(0, 10) <= addDays(TODAY, 6) ? weekday(row.due, true) : shortDate(row.due)}` : 'No reminder is set'} why={row.task ? `${row.task.why}.${e.waitingOn ? ` ${e.waitingOn}.` : ''}` : e.waitingOn ? `${e.waitingOn}.` : 'Set one so this is not forgotten.'}>
-    <p className="acts"><button className="btn main" onClick={() => open('reply', row)}>{first} replied</button><button className="btn" onClick={() => open('remind', row)}>{row.task ? 'Change reminder' : 'Set a reminder'}</button><button className="btn" onClick={() => { setAnyway(true); after(); }}>{e.channel === 'phone' ? 'Call now' : 'Write now'}</button></p></Card>;
+    <p className="acts"><button className="btn main" onClick={() => open('reply', row)}>{cap(first)} replied</button><button className="btn" onClick={() => open('remind', row)}>{row.task ? 'Change reminder' : 'Set a reminder'}</button><button className="btn" onClick={() => { setAnyway(true); after(); }}>{e.channel === 'phone' ? 'Call now' : 'Write now'}</button></p></Card>;
   return <Steps key={row.task?.id ?? 'x'} row={row} done={() => { setAnyway(false); after(); }} />;
 }
 
 /** The customer's last words, above the reply, where the conversation itself is further down the page. */
 export function Latest({ row }: { row: Row }) {
   const { state } = useStore(), m = state.threads[row.id]?.filter((x) => x.from === 'customer').at(-1);
-  return m ? <section className="latest"><h2>{firstOf(row)} said</h2><blockquote className="said">{m.text}</blockquote><p className="hint">{stamp(m.at)}{m.via && `, from ${m.via}`}</p></section> : null;
+  return m ? <section className="latest"><h2>{cap(firstOf(row))} said</h2><blockquote className="said">{m.text}</blockquote><p className="hint">{stamp(m.at)}{m.via && `, from ${m.via}`}</p></section> : null;
 }
 function Steps({ row, done }: { row: Row; done: () => void }) {
   const e = row.event!, call = e.channel === 'phone', first = firstOf(row), { open } = useStore(), [step, setStep] = useKept(`${row.id}:${row.task?.id}:step`, 1), w = useWrite(row), log = useLog(row, done), ref = useErrorFocus(log.errors);
@@ -51,12 +52,12 @@ function Steps({ row, done }: { row: Row; done: () => void }) {
     {step === 1 && !call && <>
       <Field label={e.channel === 'public' ? 'Reply that anyone can read' : `${e.channel === 'email' ? 'Email' : 'Text'} to ${e.address}`} error={w.problem} hint={e.channel === 'public' ? 'Leave out names, prices, emails and phone numbers.' : w.hint}>{(x) => <textarea {...x} ref={w.box} rows={6} value={w.text} onChange={(v) => w.setText(v.target.value)} />}</Field>
       {e.missing.length > 0 && e.channel !== 'public' && <fieldset className="asks"><legend>Ask about</legend>{e.missing.map((m) => <label key={m.label}><input type="checkbox" checked={w.text.includes(m.ask)} onChange={() => w.toggle(m.ask)} /><span>{m.label}</span></label>)}</fieldset>}
-      <p className="acts"><button className="btn main" disabled={w.problems.length > 0} onClick={async () => { if (await w.copy()) to(2); }}><Copy aria-hidden className="i" />{copyLabel[e.channel]}</button><button className="btn" onClick={() => open('reply', row)}>{first} replied</button>{e.channel === 'public' && <button className="btn" onClick={() => open('contact', row)}>Add their contact details</button>}</p>
+      <p className="acts"><button className="btn main" disabled={w.problems.length > 0} onClick={async () => { if (await w.copy()) to(2); }}><Copy aria-hidden className="i" />{copyLabel[e.channel]}</button><button className="btn" onClick={() => open('reply', row)}>{cap(first)} replied</button>{e.channel === 'public' && <button className="btn" onClick={() => open('contact', row)}>Add their contact details</button>}</p>
     </>}
     {step === 1 && call && <>
       <Dial address={e.address!} />
       <Answers row={row} answers={log.answers} legend="Ask while you are talking" />
-      <p className="acts"><button className="btn main" onClick={() => to(2)}>I called {first}</button><button className="btn" onClick={() => open('reply', row)}>{first} called me</button></p>
+      <p className="acts"><button className="btn main" onClick={() => to(2)}>I called {first}</button><button className="btn" onClick={() => open('reply', row)}>{cap(first)} called me</button></p>
       <p className="hint">Press it after you spoke or left a message.{e.missing.length > 0 && ' What you typed is saved with the call.'}</p>
     </>}
     {step === 2 && !call && <>

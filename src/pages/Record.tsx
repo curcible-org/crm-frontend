@@ -27,7 +27,7 @@ export function Record() {
     {i < 0 && !finished && <nav className="queue" aria-label="Back"><a className="link" href={href(PLACES[from] ? from : 'leads')}><ArrowLeft aria-hidden className="i" />{PLACES[from] ?? 'Leads'}</a><AgentOpen /></nav>}
     <header className="who">
       <Tile day={row.day} note={row.date} size="big" />
-      <div><h1 tabIndex={-1}>{name(row)}</h1><p>{row.title} in {row.place}{row.day && `, ${daysLeft(row.day)}`}</p>{days.length > 1 && <p>{days.length} days: {days.map(shortDate).join(' and ')}</p>}<Flag row={row} /></div>
+      <div><h1 tabIndex={-1}>{name(row)}</h1><p>{row.title} in {row.place}{row.day && `, ${daysLeft(row.day)}`}</p>{e.headline && <p className="headline">{e.contactId ? `Their post: ${e.headline}` : 'Name not known yet'}</p>}{days.length > 1 && <p>{days.length} days: {days.map(shortDate).join(' and ')}</p>}<Flag row={row} /></div>
       {<div className="whoacts"><Owner row={row} />
         {mine && <button className="btn" onClick={() => open('book', row)}>Confirm a booking</button>}
         {!lead && <Menu label={<>More<ChevronDown aria-hidden className="i" /></>}>
@@ -60,15 +60,15 @@ function Closed({ a }: { a: Archived }) {
   return <div className="page record"><nav className="queue" aria-label="Back"><a className="link" href={href('leads')}><ArrowLeft aria-hidden className="i" />Leads</a><AgentOpen /></nav>
     <header className="who"><Tile day={a.event?.day ?? null} note={a.date} size="big" /><div><h1 tabIndex={-1}>{a.name}</h1><p>{a.title} in {a.place}</p></div></header>
     <Ready what="this record"><div className="closedone"><section className="next"><h2 tabIndex={-1}>This enquiry is closed</h2><dl><div><dt>Why</dt><dd>{a.reason}</dd></div><div><dt>Closed on</dt><dd>{shortDate(a.on)}</dd></div>{a.booking && <div><dt>It was booked for</dt><dd>{a.booking.amount}, deposit {a.booking.deposit}</dd></div>}</dl>
-      {a.event && <><p>Opening it again puts {a.name.split(' ')[0]} on your list for today. {a.booking ? 'The day is not booked again.' : 'Nothing is sent.'}</p><p className="acts"><button className="btn main" onClick={reopen}>Open it again</button></p></>}</section>
-      {talk.length > 0 && <section><h2>What was said</h2><ol className="hist">{talk.map((m, i) => <li key={i}><time>{stamp(m.at)}</time><span>{m.from === 'customer' ? a.name.split(' ')[0] : 'You'}: {m.text}</span></li>)}</ol></section>}</div></Ready></div>;
+      {a.event && <><p>Opening it again puts {(a.name === 'Name not known' ? 'They' : a.name.split(' ')[0])} on your list for today. {a.booking ? 'The day is not booked again.' : 'Nothing is sent.'}</p><p className="acts"><button className="btn main" onClick={reopen}>Open it again</button></p></>}</section>
+      {talk.length > 0 && <section><h2>What was said</h2><ol className="hist">{talk.map((m, i) => <li key={i}><time>{stamp(m.at)}</time><span>{m.from === 'customer' ? (a.name === 'Name not known' ? 'They' : a.name.split(' ')[0]) : 'You'}: {m.text}</span></li>)}</ol></section>}</div></Ready></div>;
 }
 /** Messages, today, and the dates still to come, in one column. */
 function Diary({ row }: { row: Row }) {
   const { state } = useStore(), e = row.event!, talk = state.threads[e.id] ?? [], marks = milestones(state, e);
   const spine = [...talk.map((m) => ({ at: m.at, m, k: null })), ...marks.filter((k) => k.kind !== 'today' && !(k.kind === 'past' && talk.some((m) => m.at.slice(0, 10) === k.day))).map((k) => ({ at: `${k.day}T${k.day > TODAY ? '23:59' : '00:00'}`, m: null, k })), { at: `${TODAY}T23:58`, m: null, k: null }].sort((x, y) => x.at.localeCompare(y.at));
   return <section><h2>Day by day</h2><ol className="spine">{spine.map(({ m, k }, n) => m
-    ? <li key={n} className={m.from}><time>{month(m.at)} {dayNum(m.at)}<small>{clock(m.at)}</small></time><div><p className="by">{m.from === 'customer' ? row.who : 'You'}, by {BY[m.channel].toLowerCase()}{m.via && `, from ${m.via}`}</p><p>{m.text}</p></div></li>
+    ? <li key={n} className={m.from}><time>{month(m.at)} {dayNum(m.at)}<small>{clock(m.at)}</small></time><div><p className="by">{m.from === 'customer' ? (e.contactId ? row.who : 'They') : 'You'}, by {BY[m.channel].toLowerCase()}{m.via && `, from ${m.via}`}</p><p>{m.text}</p></div></li>
     : k ? <li key={n} className={`mark ${k.kind}`}><time>{month(k.day)} {dayNum(k.day)}</time><p><strong>{k.label === 'Was due' ? 'Your reminder was due' : k.label}</strong>{k.day > TODAY && ` ${daysLeft(k.day)}`}</p></li>
     : <li key={n} className="now"><span>Today, {month(TODAY)} {dayNum(TODAY)}</span></li>)}</ol>
     {!talk.length && <p className="hint">No messages are kept for this event.</p>}</section>;

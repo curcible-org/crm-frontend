@@ -2,7 +2,7 @@
 import { ArrowLeft, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { TODAY, addDays, dayNum, longDate, month, shortDate, weekday } from '../core/model.ts';
 import { roomOn } from '../core/capacity.ts';
-import { dayUse, daysLeft, leadsFor, memberName, weekendOf, type Lead } from '../core/studio.ts';
+import { shortOf, dayUse, daysLeft, leadsFor, memberName, weekendOf, type Lead } from '../core/studio.ts';
 import { Empty, Head, Key, Places, Ready, Seg, Stage, contests, kindOf } from '../app/parts.tsx';
 import { useKept, useStore } from '../app/store.tsx';
 
@@ -65,7 +65,7 @@ function OneDay({ day }: { day: string }) {
       const e = l.row!.event!, said = state.threads[e.id]?.filter((x) => x.from === 'customer').at(-1), b = state.bookings[e.id];
       return <li key={l.id} className={kindOf(l)}><h2><a href={href('record', l.id)}>{l.name}</a></h2><p>{l.title} in {l.place}</p>{l.days.length > 1 && <p>Takes {l.days.length} days: {l.days.map(shortDate).join(' and ')}</p>}{said && <blockquote>{said.text}</blockquote>}
         <dl><div><dt>Stage</dt><dd><Stage lead={l} /></dd></div>{b ? <><div><dt>Photographer</dt><dd>{memberName(b.by)}</dd></div><div><dt>Amount</dt><dd>{b.amount}</dd></div></> : <><div><dt>First wrote</dt><dd>{shortDate(e.receivedAt)}</dd></div><div><dt>Quote</dt><dd>{e.quote ? `${e.quote.amount}, ends ${shortDate(e.quote.expires)}` : 'Not sent'}</dd></div><div><dt>Still unknown</dt><dd>{e.missing.length ? e.missing.map((m) => m.label).join(', ') : 'Nothing'}</dd></div><div><dt>Next</dt><dd>{l.next}</dd></div></>}</dl>
-        <p className="acts"><a className="btn" href={href('record', l.id)}>Open {l.name.split(' ')[0]}</a>{!b && e.owner && day >= TODAY && <button className="btn" onClick={() => open('book', l.row)}>Book {l.name.split(' ')[0]}</button>}</p></li>;
+        <p className="acts"><a className="btn" href={href('record', l.id)}>{l.row?.event?.contactId ? `Open ${l.name.split(' ')[0]}` : 'Open record'}</a>{!b && e.owner && day >= TODAY && <button className="btn" onClick={() => open('book', l.row)}>{l.row?.event?.contactId ? `Book ${shortOf(l)}` : 'Book this'}</button>}</p></li>;
     })}</ul>}</Ready>
   </div>;
 }

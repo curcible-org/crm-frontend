@@ -3,7 +3,7 @@ import { ArrowRight } from 'lucide-react';
 import { NOW, TODAY, addDays, dayNum, longDate, weekday } from '../core/model.ts';
 import type { Row } from '../core/rules.ts';
 import { roomOn } from '../core/capacity.ts';
-import { buildToday, clock, dayUse, daysLeft, leadsFor, promises } from '../core/studio.ts';
+import { shortOf, buildToday, clock, dayUse, daysLeft, leadsFor, promises } from '../core/studio.ts';
 import { AgentOpen, Flag, Nothing, Places, Ready, Tile, Verb, Warnings, contests } from '../app/parts.tsx';
 import { useFound } from '../app/found.ts';
 import { BestNew } from '../app/Opportunities.tsx';
@@ -22,7 +22,7 @@ export function Today() {
         {known ? <Tile day={TODAY} size="big" /> : <span className="tile big" aria-hidden />}
         <div><h1 tabIndex={-1}>{known ? `${weekday(TODAY, true)}, ${longDate(TODAY).split(', ')[1]}` : 'Today'}</h1>
           {known && <p role="status">{t.queue.length === 0 ? 'Nothing is due.' : <>{waiting > 0 && `${waiting} ${waiting === 1 ? 'person is' : 'people are'} waiting. `}{late > 0 && `${late} ${late === 1 ? 'promise is' : 'promises are'} late.`}</>}</p>}</div>
-        {known && start && <a className="btn main" href={href('record', start.id)}>Start with {start.who.split(' ')[0]}<ArrowRight aria-hidden className="i" /></a>}
+        {known && start && <a className="btn main" href={href('record', start.id)}>Start with {start.event && !start.event.contactId ? 'the first one' : start.who.split(' ')[0]}<ArrowRight aria-hidden className="i" /></a>}
         <AgentOpen />
       </header>
       <ol className="week" aria-label="This week">{!known ? week.map((d) => <li key={d}><span>&nbsp;</span></li>) : week.map((d) => {
@@ -39,7 +39,7 @@ export function Today() {
           <Group id="loose" title="Any time today" rows={loose} when={() => ['Today', '']} />
         </div>
         <aside className="near" aria-label="Dates to know about">
-          {clash.length > 0 && <section><h2>Multiple enquiries for the same date</h2><ul>{clash.slice(0, 4).map((c) => <li key={c.day}><a href={href('calendar', c.day)} className="care"><Tile day={c.day} /><span><strong>{c.use.leads.slice(0, 3).map((l) => l.name.split(' ')[0]).join(', ')}{c.use.leads.length > 3 && ` and ${c.use.leads.length - 3} more`}</strong><Places room={c.room} /></span></a></li>)}</ul>{clash.length > 4 && <a className="link" href={href('calendar')}>All {clash.length} in Calendar</a>}</section>}
+          {clash.length > 0 && <section><h2>Multiple enquiries for the same date</h2><ul>{clash.slice(0, 4).map((c) => <li key={c.day}><a href={href('calendar', c.day)} className="care"><Tile day={c.day} /><span><strong>{c.use.leads.slice(0, 3).map(shortOf).join(', ')}{c.use.leads.length > 3 && ` and ${c.use.leads.length - 3} more`}</strong><Places room={c.room} /></span></a></li>)}</ul>{clash.length > 4 && <a className="link" href={href('calendar')}>All {clash.length} in Calendar</a>}</section>}
           {shoots.length > 0 && <section><h2>Next shoots</h2><ul>{shoots.map((d) => { const l = starts(d)[0]; return <li key={d.day}><a href={href('record', l.id)}><Tile day={d.day} /><span><strong>{l.name}{starts(d).length > 1 && ` and ${starts(d).length - 1} more`}</strong><span>{l.title}, {l.place}</span><span>{daysLeft(d.day)}{l.days.length > 1 && `, for ${l.days.length} days`}</span></span></a></li>; })}</ul><a className="link" href={href('bookings')}>All bookings</a></section>}
         </aside>
       </div></Ready>
