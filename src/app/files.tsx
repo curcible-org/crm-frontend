@@ -7,8 +7,8 @@ import { get, post, said, save } from './api.ts';
 import { whenAt } from './session.ts';
 import { focusOn, useKept, useStore } from './store.tsx';
 
-const OUT = [['customers', 'Customers', 'Names, numbers, emails and notes, and who must not be contacted'], ['shoots', 'Shoots', 'Every enquiry and booking, also closed ones, with the amounts'], ['payments', 'Payments', 'Every payment and refund, also those that were crossed out'], ['leads', 'Found leads', 'What your searches found']] as const;
-export const getFile = (what: string) => (what === 'leads' ? save('/leads/export.csv', 'leads.csv') : save(`/export/${what}`, `${what}.csv`, 'POST'));
+const OUT = [['customers', 'Customers', 'Names, numbers, emails and notes, and who must not be contacted'], ['shoots', 'Shoots', 'Every enquiry and booking, also closed ones, with the amounts'], ['payments', 'Payments', 'Every payment and refund, also those that were crossed out'], ['blocked', 'Do not contact', 'Every blocked number and email, also those without a customer, with the reason'], ['leads', 'Found leads', 'What your searches found']] as const;
+export const getFile = (what: string) => (what === 'leads' ? save('/leads/export.csv', 'leads.csv') : save(`/export/${what}`, `${what === 'blocked' ? 'do-not-contact' : what}.csv`, 'POST'));
 export function Files() {
   const { say, href } = useStore(), [busy, setBusy] = useState(''), going = useRef(false);
   const take = async (what: string, name: string) => { if (going.current) return; going.current = true; setBusy(what); try { await getFile(what); say(`${name} downloaded.`); } catch (e) { say(said(e), true); } finally { going.current = false; setBusy(''); } };

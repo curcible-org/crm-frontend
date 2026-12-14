@@ -106,8 +106,8 @@ test('step 9: saving a list, taking it back, and files out', only, async (t) => 
   const ana = (await people()).find((c) => c.name === 'Ana Cruz')!; assert.equal(ana.from, 'Imported'); assert.ok(sync.state!.restrictions.some((r) => r.address === 'ana@example.com')); assert.equal(JSON.stringify(sync.state!.tasks.slice(0, JSON.parse(today).length)), today);
   const last = (await get<any>('/imports')).last; assert.deepEqual([last.id, last.added, last.filled], [f.id, 1, 1]);
   const file = async (path: string) => (await fetch(`${REAL}${path}`, { method: 'POST', headers: { 'X-CRM': '1', 'X-Workspace': (await get<any>('/me')).workspace.id } })).text();
-  assert.match(await file('/export/customers'), /Ana Cruz,,,ana@example\.com,,,ana@example\.com/); assert.match(await file(`/customers/${ana.id}/export`), /From an import/); for (const x of ['shoots', 'payments']) assert.match(await file(`/export/${x}`), /^\uFEFF?id,/);
-  assert.deepEqual(await post(`/imports/${f.id}/undo`, { key: key() }), { removed: 1, kept: [] }); assert.deepEqual((await people()).find((c) => c.name === 'Grace Holt')!.ways!.map((w) => w.address), ['416 555 0199']); assert.equal((await get<any>('/imports')).last, null);
+  assert.match(await file('/export/customers'), /Ana Cruz,,,ana@example\.com,,,ana@example\.com/); assert.match(await file(`/customers/${ana.id}/export`), /From an import/); for (const x of ['shoots', 'payments']) assert.match(await file(`/export/${x}`), /^\uFEFF?id,/); const undone = /email,ana@example\.com,,From an import,Rae Lin,\d{4}/; assert.match(await file('/export/blocked'), /email,ana@example\.com,Ana Cruz,From an import,Rae Lin,\d{4}/);
+  assert.deepEqual(await post(`/imports/${f.id}/undo`, { key: key() }), { removed: 1, kept: [] }); assert.match(await file('/export/blocked'), undone); assert.deepEqual((await people()).find((c) => c.name === 'Grace Holt')!.ways!.map((w) => w.address), ['416 555 0199']); assert.equal((await get<any>('/imports')).last, null);
 });
 
 test('steps 4 and 5: payments, and what follows a shoot', only, async (t) => {
