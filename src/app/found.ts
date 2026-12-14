@@ -67,7 +67,7 @@ export function suggest(kept: Map<string, unknown>, values: Record<string, unkno
 /** Under the monthly amount in Settings: what one search can cost, and whether the typed amount allows one. */
 export function costText(most: number | null | undefined, typed: string) {
   if (!most) return '';
-  return `One search can cost up to US$${(Math.ceil(most * 100 - 1e-6) / 100).toFixed(2)}.${typed.trim() && Number(typed) < most ? ' That’s less than one search can cost, so no search will start.' : ''}`;
+  return `One search can cost up to US$${(Math.ceil(most * 100 - 1e-6) / 100).toFixed(2)}.${typed.trim() && Number(typed) < most ? ' Your amount is less than that, so no search will start.' : ''}`;
 }
 /** What to read and do next while there are no leads: it depends on how the last search went. */
 export function emptyText(runs: Run[]): [title: string, text: string] {
