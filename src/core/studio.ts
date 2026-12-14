@@ -56,6 +56,8 @@ export const speaker = (m: Pick<Msg, 'by'>) => {
   if (!m.by) return TEAM.filter((x) => x.signs_in).length > 1 ? 'The studio' : 'You';
   const of = TEAM.find((x) => x.id === m.by) ?? (TEAM.filter((x) => (x.full ?? x.name) === m.by).length === 1 ? TEAM.find((x) => x.full === m.by) : undefined); return of?.name ?? m.by;
 };
+/** The same in the middle of a sentence. Only "you" is small, a name never is. */
+export const byWhom = (by?: string) => { const who = speaker({ by }); return who === 'You' || who === 'The studio' ? who.toLowerCase() : who; };
 export const memberName = (id = 'you') => TEAM.find((m) => m.id === id)?.name ?? (id === 'you' ? 'You' : 'Someone who left');
 export interface Archived { id: string; name: string; title: string; place: string; date: string; reason: string; on: string; origin?: string; event?: EventRec; booking?: Booking }
 /** A message that could not be tied to one customer. It waits for a person, it is never guessed. */

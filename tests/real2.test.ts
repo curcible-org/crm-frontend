@@ -9,6 +9,7 @@ import { customers } from '../src/core/customers.ts';
 import { dueNow, isDone, partOf, stepsOf, ticked } from '../src/core/after.ts';
 import { nameless, type Gone } from '../src/core/erase.ts';
 import { TODAY, addDays } from '../src/core/model.ts';
+import { byWhom, rowFor } from '../src/core/studio.ts';
 import { WORDS } from '../src/core/templates.ts';
 import { lineOf, quoteText, quotesOf, total, type Typed } from '../src/core/stage2.ts';
 
@@ -73,6 +74,11 @@ test('step 2: who did what, and allowing contact again', only, async (t) => {
     await run({ ...lift, reason: 'They called on Monday' }); assert.deepEqual(sync.state!.restrictions, []); assert.ok(sync.state!.history.some((h) => h.subjectId === id && /They called on Monday/.test(h.text)));
     const x = (await log('kind=contact')).entries[0]; assert.equal(x.reason, 'They called on Monday'); assert.ok(e(id) && e(other));
   });
+});
+
+test('who marked a customer do not contact: "you" for yourself, the name for a colleague', only, async () => {
+  const { sync, run, add } = await studio('blocked'), id = await add('Grace Holt', '416 555 0199'), { as } = await join('blocked'); as('owner'); await sync.refresh(true); await run({ type: 'restrict', eventId: id, reason: 'Asked by phone' });
+  const by = () => byWhom(rowFor(sync.state!, id)!.blocked!.by); assert.equal(by(), 'you'); as('ben'); const ben = new Sync(); await ben.refresh(); assert.equal(byWhom(rowFor(ben.state!, id)!.blocked!.by), 'Rae Lin'); as('owner');
 });
 
 test('step 6: templates', only, async (t) => {

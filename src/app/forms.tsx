@@ -7,7 +7,7 @@ import { daysOf, roomOn } from '../core/capacity.ts';
 import { EXAMPLE, formatCents, readAmount } from '../core/money.ts';
 import { blankLine, quoteText, quotesOf, signed, total, type Typed } from '../core/stage2.ts';
 import { CANCELLED, LOST, isRemote, type AnyCommand, type CrmCommand } from '../core/crm.ts';
-import { TEAM, rowFor, sameDay, stamp, willSay, type BookCommand } from '../core/studio.ts';
+import { byWhom, TEAM, rowFor, sameDay, stamp, willSay, type BookCommand } from '../core/studio.ts';
 import { Places } from './parts.tsx';
 import { Lines, useCopy } from './quotes.tsx';
 import { EraseForm } from './erase.tsx';
@@ -266,7 +266,7 @@ function Add({ done, contactId }: { done: P['done']; contactId?: string }) {
 }
 export function Restriction({ row }: { row: Row }) {
   const r = row.blocked!, file = row.event?.onFile;
-  return <div className="blocked" role="group" data-form="restriction" aria-label="Contact restriction"><p><strong><Ban aria-hidden className="i" />Do not contact</strong></p><p>{r.reason}. Set by {r.by.toLowerCase()} on {shortDate(r.on)} for {r.address}.</p>{file && <p>There is a {file.channel} number on file too. Please do not use it instead.</p>}</div>;
+  return <div className="blocked" role="group" data-form="restriction" aria-label="Contact restriction"><p><strong><Ban aria-hidden className="i" />Do not contact</strong></p><p>{r.reason}. Set by {byWhom(r.by)} on {shortDate(r.on)} for {r.address}.</p>{file && <p>There is a {file.channel} number on file too. Please do not use it instead.</p>}</div>;
 }
 
 const TITLE: Record<FormId, string> = { eraseRecord: 'Delete this record', reply: 'Record their reply', close: 'Close this follow-up', note: 'Write a note', contact: 'Contact details', message: 'Add a message you received', take: 'Take this lead', deferLead: 'Put this lead off', dismissLead: 'Dismiss this lead', customer: 'Customer', merge: 'Join two records', add: 'New enquiry', book: 'Confirm a booking', quote: 'Record a quote you sent', remind: 'Set a reminder', lose: 'Close this enquiry', restrict: 'Mark do not contact', pay: 'Record a payment', refund: 'Record a refund', crossOut: 'Cross out', plan: 'What is due when', steps: 'Steps after this shoot', erase: 'Delete this customer', change: 'Change this booking', cancel: 'Cancel this booking', details: 'Change the details' };
