@@ -13,7 +13,7 @@ export interface FoundLead {
 export interface Search { type: 'individual' | 'business'; city: string; radius_miles: number; services: string[]; details?: string; target_clients?: string[]; experience_level?: string | null; portfolio_url?: string | null }
 export interface Step { id: string; node: string; source: string | null; status: string; summary: string }
 export interface Run { run_id: string; status: string; errors: string[]; steps: Step[]; created_at: string; finished_at: string | null; search?: Search | null; cost_usd?: number | null; new_leads?: number; leads?: FoundLead[] }
-export interface Searches { runs: Run[]; spent_usd: number; allowance_usd: number; unknown_cost_runs: number; saved?: Saved[] }
+export interface Searches { runs: Run[]; spent_usd: number; allowance_usd: number; unknown_cost_runs: number; saved?: Saved[]; /** the server's sentence, while no search can start */ paused?: string | null }
 interface Found { leads: FoundLead[] | null; searches: Searches | null; offline: boolean }
 export const over = (r: Run) => r.status === 'completed' || r.status === 'failed';
 

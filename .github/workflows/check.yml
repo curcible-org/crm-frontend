@@ -1,0 +1,25 @@
+# Builds the pages, runs every test and looks for known problems in the packages. It needs no secret.
+name: Check
+on: push
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      # After the tests, so a problem in a package doesn't hide a broken page.
+      - run: npm audit --audit-level=high
+        if: ${{ !cancelled() }}
