@@ -163,8 +163,8 @@ test('a public reply does not ask again for what is known', () => {
   assert.match(draftFor(s, { ...e, day: null, missing: [place] }), /message with the date and the place\?/); assert.match(draftFor(s, { ...e, day: '2027-06-12', missing: [place] }), /message with the place\?/); assert.match(draftFor(s, { ...e, day: '2027-06-12', missing: [] }), /private message\?/);
 });
 test('7.6: a line in a conversation names who in the studio said it', () => {
-  makeStudio(); const was = TEAM; setTeam([{ id: 'you', name: 'You', role: 'owner', role_title: '', shoots: true, signs_in: true }, { id: 'm2', name: 'Asha Raman', role: 'owner', role_title: '', shoots: true, signs_in: true }]);
-  assert.deepEqual([speaker({ by: 'you' }), speaker({ by: 'm2' }), speaker({})], ['You', 'Asha Raman', 'The studio']); setTeam([{ id: 'you', name: 'You', role: 'owner', role_title: '', shoots: true, signs_in: true }]); assert.equal(speaker({}), 'You'); setTeam(was);
+  makeStudio(); const was = TEAM; setTeam([{ id: 'you', name: 'You', full: 'Rae Lin', role: 'owner', role_title: '', shoots: true, signs_in: true }, { id: 'm2', name: 'Asha Raman', role: 'owner', role_title: '', shoots: true, signs_in: true }]);
+  assert.deepEqual(['you', 'Rae Lin', 'Asha Raman', 'Left Since', undefined].map((by) => speaker({ by })), ['You', 'You', 'Asha Raman', 'Left Since', 'The studio']); setTeam([...TEAM, { ...TEAM[1], id: 'm3', name: 'Rae Lin' }]); assert.equal(speaker({ by: 'Rae Lin' }), 'Rae Lin'); setTeam([{ id: 'you', name: 'You', role: 'owner', role_title: '', shoots: true, signs_in: true }]); assert.equal(speaker({}), 'You'); setTeam(was);
 });
 test('a booked customer shows the booking, and no end of a quote', () => {
   const s = makeStudio(), e = s.events.find((x) => x.stage === 'booked')!, quote = { version: 1, amount: 'CAD 900', issued: '2026-12-01', expires: '2026-12-28' }, marks = milestones(s, { ...e, quote }).map((m) => m.label);

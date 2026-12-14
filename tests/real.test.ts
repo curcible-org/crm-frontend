@@ -62,6 +62,7 @@ test('every request of the pages is understood by the real backend', only, async
     await run({ type: 'contact', eventId: id, name: 'Grace Holt', channel: 'email', address: `grace-${now}@example.com` });
     await run({ type: 'learn', eventId: id, answers: { Budget: '900' }, day: addDays(TODAY, 60), more: [addDays(TODAY, 61)], place: 'Toronto' });
     await run({ type: 'quote', eventId: id, amount: '1850.50', currency: 'CAD', expires: addDays(TODAY, 20), next: addDays(TODAY, 5), confirmed: true });
+    const lines = () => (sync.state!.threads as Record<string, { from: string; by?: string }[]>)[id].filter((m) => m.from === 'studio'); assert.ok(lines().length > 1); assert.ok(lines().every((m) => m.by === 'Rae Lin'), JSON.stringify(lines()));
     const book = { type: 'book', eventId: id, day: addDays(TODAY, 60), more: [], amount: '1850.50', currency: 'CAD', evidence: 'Signed contract', deposit: false, by: 'you' };
     await run(book); await run({ ...book, amount: '1900', change: true }); await run({ type: 'deposit', eventId: id, confirmed: true });
     await run({ type: 'cancel', eventId: id, reason: 'The customer cancelled', keep: true });
@@ -104,6 +105,19 @@ test('every request of the pages is understood by the real backend', only, async
     const at = await post<Me>('/invites/accept', { token }); assert.equal(at.workspaces.length, 2);
     const other = at.workspaces.find((w) => w.id !== me.workspace.id)!; assert.equal((await post<Me>('/workspace/switch', { id: other.id })).workspace.id, other.id);
     await assert.rejects(post('/auth/new-password', { access_token: 'not-a-link', password }), (e: ApiError) => e.status < 500 && e.status !== 422);
-    jar = owner; await post('/auth/sign-out');
+    jar = owner;
+  });
+  await t.test('the studio is deleted, kept, and deleted together with the account of its only owner', async () => {
+    type Closed = Me & { workspace: { deleted_on?: string | null } };
+    await assert.rejects(post('/workspace/delete', { name: me.workspace.name, password: 'wrong-password' }), (e: ApiError) => e.status !== 401 && /password/i.test(e.message));
+    await assert.rejects(post('/workspace/delete', { name: 'Another', password }), (e: ApiError) => e.status === 422 && /name/.test(e.message));
+    await assert.rejects(post('/me/delete', { password }), (e: ApiError) => /studio/.test(e.message));
+    await post('/workspace/delete', { name: me.workspace.name, password });
+    await assert.rejects(get('/state'), (e: ApiError) => e.status === 403 && e.code === 'closing');
+    const at = await get<Closed>('/me'); assert.equal(at.workspace.id, me.workspace.id); const left = (Date.parse(at.workspace.deleted_on!) - Date.now()) / 864e5; assert.ok(left > 6.9 && left < 7.1);
+    const guest = `guest-${now}@example.com`, owner = jar; jar = ''; await post('/auth/sign-in', { email: guest, password }); const theirs = await get<Me>('/me'); assert.ok(theirs.workspaces.every((w) => w.id !== me.workspace.id)); jar = owner;
+    assert.ok(!(await post<Closed>('/workspace/keep')).workspace.deleted_on); await get('/state');
+    await post('/workspace/delete', { name: me.workspace.name, password }); await post('/me/delete', { password }); jar = '';
+    await assert.rejects(post('/auth/sign-in', { email, password }), refused(401));
   });
 });
