@@ -9,6 +9,7 @@ import { customers } from '../src/core/customers.ts';
 import { dueNow, isDone, partOf, stepsOf, ticked } from '../src/core/after.ts';
 import { nameless, type Gone } from '../src/core/erase.ts';
 import { TODAY, addDays } from '../src/core/model.ts';
+import { WORDS } from '../src/core/templates.ts';
 import { lineOf, quoteText, quotesOf, total, type Typed } from '../src/core/stage2.ts';
 
 const REAL = process.env.REAL2 ?? '', only = { skip: REAL ? false : 'set REAL2 to the address of a second stage development backend' };
@@ -81,6 +82,7 @@ test('step 6: templates', only, async (t) => {
   const wrong = async (x: object) => { const r = await send({ ...one, ...x }); assert.equal(r.ok, false); return r.errors!; };
   assert.match((await wrong({ text: 'Hi {frist name}' })).text, /frist name/); assert.deepEqual(Object.keys(await wrong({ name: '' })), ['name']);
   await run({ ...one, id: all()[0].id, for: 'text', name: 'Short' }); assert.deepEqual([all()[0].name, all()[0].subject], ['Short', '']);
+  const every = WORDS.map((w) => `{${w}}`).join(' '); await run({ ...one, id: all()[0].id, text: every }); assert.equal(all()[0].text, every, 'the server knows every word the page offers');
   await run({ type: 'templateOff', id: all()[0].id }); assert.equal(all().length, 0);
 });
 
