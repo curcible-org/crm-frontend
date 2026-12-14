@@ -21,24 +21,41 @@ let found: Found = { leads: null, searches: null, offline: false }, where = '', 
 const listeners = new Set<() => void>();
 const set = (f: Partial<Found>) => { found = { ...found, ...f }; listeners.forEach((g) => g()); };
 export const useFound = () => useSyncExternalStore((f) => { listeners.add(f); return () => listeners.delete(f); }, () => found);
+export const foundNow = () => found;
 /** Another studio starts with nothing from the one before. Answers still on their way are dropped. */
 export function openFound(space: string) { if (space === where) return; where = space; clearTimeout(timer); set({ leads: null, searches: null, offline: false }); }
 const still = <T,>(p: Promise<T>) => { const here = where; return p.then((x) => { if (here !== where) throw new Error('Another studio is open now.'); return x; }); };
 
-export async function loadLeads() { const here = where; try { const leads = await still(get<FoundLead[]>('/leads')); set({ leads, offline: false }); } catch { if (here === where) set({ offline: true }); } }
+let asked = 0, shown = 0, readAt = 0;
+/** The same answer again changes nothing, so the page stays as it is. */
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+export async function loadLeads() {
+  const here = where, turn = ++asked;
+  try {
+    const leads = await still(get<FoundLead[]>('/leads')); if (turn < shown) return; // a late answer never replaces a newer one
+    shown = turn; if (found.offline || !same(leads, found.leads)) set({ leads, offline: false });
+  } catch { if (here === where && turn > shown) set({ offline: true }); }
+}
+let askedRuns = 0, shownRuns = 0;
 export async function loadSearches() {
-  const here = where, was = found.searches?.runs.filter((r) => !over(r)).map((r) => r.run_id) ?? [];
+  const here = where, turn = ++askedRuns, was = found.searches?.runs.filter((r) => !over(r)).map((r) => r.run_id) ?? [];
   clearTimeout(timer);
   try {
     const searches = await still(get<Searches>('/searches')), on = searches.runs.some((r) => !over(r));
-    set({ searches, offline: false });
+    if (turn < shownRuns) return;
+    shownRuns = turn; clearTimeout(timer);
+    if (found.offline || !same(searches, found.searches)) set({ searches, offline: false });
     if (was.some((id) => searches.runs.some((r) => r.run_id === id && over(r)))) void loadLeads();
     if (on) void loadLeads(); // they are saved as each source finishes
     if (on) timer = setTimeout(() => void loadSearches(), 4000);
-  } catch { if (here === where) { set({ offline: true }); if (was.length) timer = setTimeout(() => void loadSearches(), 8000); } }
+  } catch { if (here === where && turn > shownRuns) { clearTimeout(timer); set({ offline: true }); if (was.length) timer = setTimeout(() => void loadSearches(), 8000); } }
 }
 export const recentRuns = async () => { await loadSearches(); return found.searches?.runs ?? []; };
-export const loadFound = () => { void loadLeads(); void loadSearches(); };
+export const loadFound = () => { readAt = Date.now(); void loadLeads(); void loadSearches(); };
+/** Pages that show found leads. While one is open, what colleagues and saved searches do arrives by itself. */
+export const SHOWS_FOUND = ['today', 'leads', 'finder'], EVERY = 30_000;
+/** Asks again in the background. Opening two pages quickly, or coming back to the window, asks once. */
+export const refreshFound = () => { if (Date.now() - readAt > 2000) loadFound(); };
 export const readLead = (id: string) => still(get<FoundLead>(`/leads/${encodeURIComponent(id)}`));
 export const readSearch = (id: string) => still(get<Run>(`/searches/${encodeURIComponent(id)}`));
 let starting: ReturnType<typeof begin> | null = null;
@@ -64,6 +81,8 @@ export function suggest(kept: Map<string, unknown>, values: Record<string, unkno
     kept.set(was, v);
   }
 }
+/** Whether somebody has changed something in the form since it was filled in. */
+export const changed = (kept: Map<string, unknown>, keys: string[]) => keys.some((k) => kept.has(k) && JSON.stringify(kept.get(k)) !== JSON.stringify(kept.get(`${k}:suggested`)));
 /** Under the monthly amount in Settings: what one search can cost, and whether the typed amount allows one. */
 export function costText(most: number | null | undefined, typed: string) {
   if (!most) return '';

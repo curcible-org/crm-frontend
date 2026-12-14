@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { PASSWORD, makeApi } from '../dev/fake-api.ts';
 import { ApiError, get, post, setBase, setWorkspace } from '../src/app/api.ts';
-import { nextSearch, suggest, type Run, type Search } from '../src/app/found.ts';
+import { changed, foundNow, loadLeads, loadSearches, nextSearch, openFound, suggest, type Run, type Search } from '../src/app/found.ts';
 import { CONFLICT, Sync } from '../src/app/sync.ts';
 
 // The browser keeps the cookie. Here this does.
@@ -139,6 +139,22 @@ test('14.14: a new search starts from Settings when those are newer, and what is
   assert.equal(nextSearch(w, [])!.city, 'Ottawa'); assert.equal(nextSearch({}, []), null); assert.equal(nextSearch({ search_changed_at: '2027-01-01T00:00:00Z' }, runs), old);
   const kept = new Map<string, unknown>(); suggest(kept, { city: 'Toronto', kinds: ['wedding'] }); kept.set('city', 'Hamilton'); suggest(kept, { city: 'Ottawa', kinds: ['newborn'] });
   assert.equal(kept.get('city'), 'Hamilton'); assert.deepEqual(kept.get('kinds'), ['newborn']);
+});
+test('what a colleague searches and takes arrives on a page that stayed open', async (t) => {
+  const { api } = await start(t), s = api.spaces.s1 as any, wait = async () => { await loadLeads(); await loadSearches(); }; openFound('test-1'); t.after(() => openFound('')); await wait();
+  const before = foundNow(); assert.ok(before.leads!.length); await wait(); assert.equal(foundNow(), before, 'the same answer changes nothing on the page');
+  const run: any = { run_id: 'r-asha', status: 'running', errors: [], steps: [], created_at: '2026-12-14T15:00:00Z', finished_at: null, search: null }; s.runs.unshift(run); s.leads.unshift({ ...s.leads[0], id: 'l-asha', name: 'Found by Asha' }); await wait();
+  assert.equal(foundNow().searches!.runs[0].run_id, 'r-asha'); assert.equal(foundNow().leads![0].name, 'Found by Asha');
+  run.status = 'completed'; run.finished_at = '2026-12-14T15:01:00Z'; s.leads[0].status = 'dismissed'; await wait(); assert.equal(foundNow().leads!.find((l) => l.id === 'l-asha')!.status, 'dismissed');
+});
+test('a late answer never replaces a newer one, and an earlier one is still used', async (t) => {
+  await start(t); openFound('test-2'); t.after(() => openFound('')); const was = globalThis.fetch, let_ = [] as (() => void)[]; let n = 0; t.after(() => { globalThis.fetch = was; });
+  globalThis.fetch = (async () => { const id = `l${++n}`; await new Promise<void>((f) => { let_.push(f); }); return new Response(JSON.stringify([{ id, name: id }]), { headers: { 'content-type': 'application/json' } }); }) as typeof fetch;
+  const a = loadLeads(), b = loadLeads(), c = loadLeads(); while (let_.length < 3) await new Promise((f) => setTimeout(f)); let_[0](); await a; assert.equal(foundNow().leads![0].id, 'l1'); let_[2](); await c; let_[1](); await b; assert.equal(foundNow().leads![0].id, 'l3');
+});
+test('a search form that somebody has changed is known', () => {
+  const kept = new Map<string, unknown>(), keys = ['city', 'kinds']; assert.equal(changed(kept, keys), false); suggest(kept, { city: 'Toronto', kinds: ['wedding'] }); assert.equal(changed(kept, keys), false);
+  kept.set('kinds', ['newborn']); assert.equal(changed(kept, keys), true); kept.set('kinds', ['wedding']); assert.equal(changed(kept, keys), false);
 });
 test('a paused search and a missing invitation are said in the server’s words', async (t) => {
   const { api } = await start(t); api.paused = 'Searches are paused until January 1.'; assert.equal((await get<any>('/searches')).paused, api.paused);

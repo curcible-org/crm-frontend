@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { LoaderCircle, Search as Glass, TriangleAlert } from 'lucide-react';
 import { del, patch, post, said } from '../app/api.ts';
-import { emptyText, loadSearches, missing, nextSearch, over, startSearch, suggest, useFound, type FoundLead, type Run, type Saved, type Search } from '../app/found.ts';
+import { changed, emptyText, loadSearches, missing, nextSearch, over, startSearch, suggest, useFound, type FoundLead, type Run, type Saved, type Search } from '../app/found.ts';
 import { distance, fits, milesFrom, mostOf, shown, unitOf } from '../app/distance.ts';
 import { service, words, serviceCode, SERVICES, SOURCES } from '../app/leadchat.ts';
 import { Progress } from '../app/ChatPanel.tsx';
@@ -62,8 +62,11 @@ function SavedSearches({ saved, owner, last }: { saved: Saved[]; owner: boolean;
   </details>;
 }
 /** What to look for. It starts from the last search of this studio, or from what Settings says it does. */
-function Ask({ last, busy, paused }: { last: Search | null; busy: boolean; paused: boolean }) {
-  const { kept } = useStore(), unit = unitOf(), far = `find:${unit}`, first = { 'find:city': last?.city ?? '', [far]: shown(last?.radius_miles ?? 25), 'find:kinds': last?.services ?? [], 'find:type': last?.type ?? 'individual', 'find:who': last?.target_clients?.join(', ') ?? '', 'find:level': last?.experience_level ?? '', 'find:site': last?.portfolio_url ?? '', 'find:details': last?.details ?? '' };
+function Ask({ last: newest, busy, paused }: { last: Search | null; busy: boolean; paused: boolean }) {
+  const { kept } = useStore(), unit = unitOf(), far = `find:${unit}`, from = useRef(newest);
+  // A colleague's search can arrive while somebody fills this in. Then every field stays, so nobody pays for a mix of two searches.
+  if (!changed(kept, ['find:city', far, 'find:kinds', 'find:type', 'find:who', 'find:level', 'find:site', 'find:details']) && !kept.get('find:other')) from.current = newest;
+  const last = from.current, first = { 'find:city': last?.city ?? '', [far]: shown(last?.radius_miles ?? 25), 'find:kinds': last?.services ?? [], 'find:type': last?.type ?? 'individual', 'find:who': last?.target_clients?.join(', ') ?? '', 'find:level': last?.experience_level ?? '', 'find:site': last?.portfolio_url ?? '', 'find:details': last?.details ?? '' };
   suggest(kept, first);
   const [errors, setErrors] = useKept<Record<string, string> | undefined>('find:errors', undefined), [sending, setSending] = useKept('find:sending', false), ref = useErrorFocus(errors);
   const [city, setCity] = useKept('find:city', ''), [miles, setMiles] = useKept(far, shown(25)), [kinds, setKinds] = useKept<string[]>('find:kinds', []), [other, setOther] = useKept('find:other', '');

@@ -3,7 +3,7 @@ import { consequences, publicTextProblems, type Command, type Row } from '../cor
 import { NOW, TOMORROW, type Channel } from '../core/model.ts';
 import type { AnyCommand, CrmCommand } from '../core/crm.ts';
 import { GAP, openingFor, type Studio } from '../core/studio.ts';
-import { loadFound, loadLeads } from './found.ts';
+import { EVERY, SHOWS_FOUND, loadFound, loadLeads, refreshFound } from './found.ts';
 import { keptFor, spaceOf, useMe } from './session.ts';
 import { Sync, type Same, type Saved } from './sync.ts';
 
@@ -32,10 +32,14 @@ export function StoreProvider({ route, children }: { route: Route; children: Rea
   const [message, setMessage] = useState<Store['message']>(null), [form, setForm] = useState<Store['form']>(null);
   useEffect(() => {
     sync.open(); loadFound();
-    const back = () => { if (!document.hidden) { void sync.refresh(); sync.tick(); } };
-    document.addEventListener('visibilitychange', back); addEventListener('online', back);
-    return () => { sync.close(); document.removeEventListener('visibilitychange', back); removeEventListener('online', back); };
+    const back = () => { if (!document.hidden) { void sync.refresh(); sync.tick(); refreshFound(); } };
+    document.addEventListener('visibilitychange', back); addEventListener('online', back); addEventListener('focus', refreshFound);
+    return () => { sync.close(); document.removeEventListener('visibilitychange', back); removeEventListener('online', back); removeEventListener('focus', refreshFound); };
   }, [sync]);
+  useEffect(() => {
+    if (!SHOWS_FOUND.includes(route.page)) return;
+    refreshFound(); const t = setInterval(() => { if (!document.hidden) refreshFound(); }, EVERY); return () => clearInterval(t);
+  }, [route.page]);
   // Going to another page closes an open form. What was typed is kept for when it is opened again.
   useEffect(() => setForm(null), [route.page, route.id]);
   const say = (text: string, bad = false, undo?: () => void) => setMessage({ text, bad, undo, n: ++n });
