@@ -91,3 +91,18 @@ test('step 9: reading a list of customers', only, async (t) => {
   const c = await check(f.id, { columns: f.guess }); assert.deepEqual(c.counts, { new: 1, known: 1, twice: 1, unread: 1 }); assert.deepEqual(c.rows[0].matches[0].adds, ['grace@example.com']); assert.equal(c.rows[1].blocked, true); assert.equal((await check(f.id, { columns: f.guess, state: 'twice', page: 0 })).rows[0].n, 4);
   await del(`/imports/${f.id}`); await assert.rejects(check(f.id, { columns: f.guess }), bad(404, /no longer here/)); assert.equal((await get<any>('/imports')).open, null);
 });
+
+test('step 9: saving a list, taking it back, and files out', only, async (t) => {
+  const { sync, add } = await studio('saved'); if (!(await has('/imports'))) return t.skip('this backend has no import');
+  await add('Grace Holt', '416 555 0199'); await sync.refresh(); const today = JSON.stringify(sync.state!.tasks), people = async () => { await sync.refresh(); return sync.state!.contacts; };
+  const f = await post<FileRead>('/imports', new Blob(['Name,Mobile,Email,Opt out\nGrace H,416 555 0199,grace@example.com,\nAna Cruz,,ana@example.com,yes\nTom Reed,,tom@example.com,\n']));
+  const look = () => post<Checked>(`/imports/${f.id}/check`, { columns: f.guess }), send = (x: object) => post<any>(`/imports/${f.id}/run`, { columns: f.guess, known: 'fill', choices: {}, key: key(), ...x }), old = (await look()).checked;
+  await post('/commands', { command: { type: 'customer', key: key(), contactId: null, name: 'Thomas', ways: [{ kind: 'email', address: 'tom@example.com' }], note: '', sure: true }, seen: null });
+  await assert.rejects(send({ checked: old }), (e: ApiError) => e.status === 409 && e.code === 'changed'); assert.ok(!(await people()).some((c) => c.name === 'Ana Cruz'));
+  const same = { checked: (await look()).checked, key: key() }, answer = await send(same); assert.deepEqual(answer, { added: 1, filled: 1, skipped: 1 }); assert.deepEqual(await send(same), answer);
+  const ana = (await people()).find((c) => c.name === 'Ana Cruz')!; assert.equal(ana.from, 'Imported'); assert.ok(sync.state!.restrictions.some((r) => r.address === 'ana@example.com')); assert.equal(JSON.stringify(sync.state!.tasks.slice(0, JSON.parse(today).length)), today);
+  const last = (await get<any>('/imports')).last; assert.deepEqual([last.id, last.added, last.filled], [f.id, 1, 1]);
+  const file = async (path: string) => (await fetch(`${REAL}${path}`, { method: 'POST', headers: { 'X-CRM': '1', 'X-Workspace': (await get<any>('/me')).workspace.id } })).text();
+  assert.match(await file('/export/customers'), /Ana Cruz,,,ana@example\.com,,,ana@example\.com/); assert.match(await file(`/customers/${ana.id}/export`), /From an import/);
+  assert.deepEqual(await post(`/imports/${f.id}/undo`, { key: key() }), { removed: 1, kept: [] }); assert.deepEqual((await people()).find((c) => c.name === 'Grace Holt')!.ways!.map((w) => w.address), ['416 555 0199']); assert.equal((await get<any>('/imports')).last, null);
+});
