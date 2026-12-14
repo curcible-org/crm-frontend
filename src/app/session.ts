@@ -3,14 +3,14 @@ import { useSyncExternalStore } from 'react';
 import { setStudio } from '../core/model.ts';
 import { openFound } from './found.ts';
 import { openChat } from './leadchat.ts';
-import { ApiError, get, onRefused, onSignedOut, post } from './api.ts';
+import { ApiError, get, onRefused, onSignedOut, post, setWorkspace } from './api.ts';
 
 export type Role = 'owner' | 'member';
 /** The least a studio works for. One for each currency and way of paying. */
 export interface Lowest { currency: 'CAD' | 'USD'; per: 'job' | 'hour' | 'day'; cents: number }
 export interface Workspace { id: string; name: string; role: Role; timezone: string; country: 'CA' | 'US'; currency: 'CAD' | 'USD'; allowance_usd: number; services?: string[]; service_areas?: { city: string; radius_miles: number }[]; portfolio_url?: string | null; lowest?: Lowest[] }
 export interface Me { user: { id: string; name: string; email: string }; workspace: Workspace; workspaces: { id: string; name: string; role: Role }[] }
-interface Session { status: 'loading' | 'out' | 'in' | 'offline' | 'none'; me: Me | null; ended: boolean; left: string } // ended: it stopped while somebody was working. none: signed in, but in no studio. left: the studio they can no longer open
+interface Session { status: 'loading' | 'out' | 'in' | 'offline' | 'none'; me: Me | null; ended: boolean; left: string } // ended: it stopped while somebody was working. none: signed in, but in no studio. left: why another studio is open now
 
 let session: Session = { status: 'loading', me: null, ended: false, left: '' };
 const listeners = new Set<() => void>();
@@ -27,7 +27,7 @@ export const keptFor = (where: string) => { if (!typed.has(where)) typed.set(whe
 
 const tabs = typeof BroadcastChannel === 'undefined' || typeof window === 'undefined' ? null : new BroadcastChannel('crm-session');
 const tell = () => tabs?.postMessage('changed');
-export const enter = (me: Me) => { setStudio(me.workspace.name); openFound(spaceOf(me)); openChat(spaceOf(me)); set({ status: 'in', me, ended: false }); };
+export const enter = (me: Me) => { setWorkspace(me.workspace.id); setStudio(me.workspace.name); openFound(spaceOf(me)); openChat(spaceOf(me)); set({ status: 'in', me, ended: false }); };
 export async function loadMe() {
   try { enter(await get<Me>('/me')); }
   catch (e) { if (e instanceof ApiError && e.status === 401) set({ status: 'out', me: null }); else if (e instanceof ApiError && e.status === 403) { openFound(''); openChat(''); set({ status: 'none', me: null }); } else if (session.status !== 'in') set({ status: 'offline' }); }
@@ -44,12 +44,15 @@ export async function signOut() {
 export async function switchTo(id: string) { const me = await post<Me>('/workspace/switch', { id }); typed.clear(); location.hash = '#/today'; enter(me); tell(); }
 export const changeWorkspace = (workspace: Workspace) => enter({ ...session.me!, workspace, workspaces: session.me!.workspaces.map((w) => (w.id === workspace.id ? { ...w, name: workspace.name } : w)) });
 onSignedOut(() => { if (session.status === 'in') set({ status: 'out', me: null, ended: true }); });
-/** Removed from the studio while it was open: the server moves the person to another one, or says there is none. */
+/** The server has another studio open: this person was removed from the old one, or changed studio in another tab. */
 let asking = false;
 onRefused(() => {
   if (asking || session.status !== 'in') return;
   asking = true; const old = session.me!.workspace;
-  void loadMe().finally(() => { asking = false; if (session.me && session.me.workspace.id !== old.id) { typed.delete(`${session.me.user.id}:${old.id}`); location.hash = '#/today'; set({ left: old.name }); } });
+  void loadMe().finally(() => { asking = false; if (session.me && session.me.workspace.id !== old.id) {
+    const still = session.me.workspaces.some((x) => x.id === old.id); if (!still) typed.delete(`${session.me.user.id}:${old.id}`);
+    location.hash = '#/today'; set({ left: still ? `You changed studio in another tab. Nothing was saved in ${old.name} just now.` : `You can no longer open ${old.name}.` });
+  } });
 });
 export const sawLeft = () => set({ left: '' });
 // The cookie is shared by every tab. Another tab that changed studio must not leave this one saving into the wrong one.

@@ -87,6 +87,7 @@ function Root() {
       // Going back to the page before returns to the same place on it, with the cursor on the row that was opened.
       if (t.at(-1)?.hash === to) back = t.pop()!; else { t.push({ hash: now, top, link }); back = null; }
       now = to; top = 0; link = ''; set(read());
+      if (matchMedia('(max-width: 760px)').matches) setChat(false); // there it covers the whole page
       const go = back; setTimeout(() => { const m = main(); if (!go || !m) return; m.scrollTop = go.top; top = go.top; const a = go.link && m.querySelector<HTMLElement>(`a[href="${CSS.escape(go.link).replace(/\\([#/])/g, '$1')}"]`); if (a) a.focus({ preventScroll: true }); }, 70);
     };
     addEventListener('hashchange', f); document.addEventListener('scroll', scrolled, true); document.addEventListener('click', clicked, true);

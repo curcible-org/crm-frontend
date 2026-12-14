@@ -8,6 +8,8 @@ import { SOURCES, service } from './leadchat.ts';
 const POSTS = ['Reddit', 'Upwork'];
 export const nameOf = (l: FoundLead) => l.name.split(' | ')[0];
 export const eventOf = (l: FoundLead) => (l.matched_service ? service(l.matched_service) : 'Photography');
+/** The kind of shoot and the name, without saying the same thing twice. */
+export const titleOf = (l: FoundLead) => { const kind = eventOf(l), name = nameOf(l); return name.toLowerCase().includes(kind.toLowerCase().replace(/s$/, '')) ? name : `${kind}: ${name}`; };
 export const sourceOf = (l: FoundLead) => SOURCES[l.source] ?? l.source;
 export const isPost = (l: FoundLead) => POSTS.includes(sourceOf(l));
 export const stageOf = (l: FoundLead) => ({ new: 'Found', taken: 'Taken', deferred: 'Put off', dismissed: 'Dismissed' })[l.status ?? 'new'] ?? 'Found';
@@ -46,6 +48,8 @@ export const pays = (l: FoundLead) => {
 export const paidBy = (l: FoundLead) => (pays(l) ? (l.opportunity!.basis === 'stated' ? 'They named it' : 'From your own prices') : '');
 export const whyOf = (l: FoundLead) => l.opportunity?.reasons[0] ?? (l.proof || `${needOf(l)}.`);
 export const wantedOn = (l: FoundLead) => (l.wanted_on ? (/^\d{4}-\d\d-\d\d$/.test(l.wanted_on) ? shortDate(l.wanted_on) : l.wanted_on) : '');
+/** A post is as fresh as the day it was written. A business did not ask for anything: it was only found. */
+export const seen = (l: FoundLead, now = Date.now()) => { const t = age(l, now); return l.intent === 'asked' || l.posted_at || t === 'Not known' ? t : `Found ${t.toLowerCase()}`; };
 export const age = (l: FoundLead, now = Date.now()) => {
   const h = Math.max(0, (now - Date.parse(since(l))) / 36e5); if (Number.isNaN(h)) return 'Not known';
   const say = (n: number, x: string) => `${n} ${x}${n === 1 ? '' : 's'} ago`; return h < 1 ? 'Within the hour' : h < 24 ? say(Math.floor(h), 'hour') : h < 24 * 60 ? say(Math.floor(h / 24), 'day') : say(Math.floor(h / 24 / 30), 'month');

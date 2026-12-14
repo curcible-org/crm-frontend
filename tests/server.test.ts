@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { PASSWORD, makeApi } from '../dev/fake-api.ts';
-import { ApiError, get, post, setBase } from '../src/app/api.ts';
+import { ApiError, get, post, setBase, setWorkspace } from '../src/app/api.ts';
 import { CONFLICT, Sync } from '../src/app/sync.ts';
 
 // The browser keeps the cookie. Here this does.
@@ -13,6 +13,7 @@ async function start(t: any, email = 'owner@example.com') {
   const { api, server } = makeApi(); await new Promise<void>((f) => server.listen(0, '127.0.0.1', f)); setBase(`http://127.0.0.1:${(server.address() as AddressInfo).port}`); jar = '';
   t.after(() => { server.closeAllConnections(); server.close(); });
   await post('/auth/sign-in', { email, password: PASSWORD });
+  setWorkspace((await get<{ workspace: { id: string } }>('/me')).workspace.id);
   const sync = new Sync(); await sync.refresh(); return { api, sync };
 }
 const add = (key: string, x = {}) => ({ type: 'addEnquiry' as const, key, name: 'Grace Holt', via: 'text' as const, address: '416 555 0199', celebration: 'Maternity shoot', city: 'Toronto', day: '', referral: '', words: 'Somewhere warm.', ...x });
@@ -66,7 +67,7 @@ test('a member may not change the numbers, and reads the reason', async (t) => {
   const { sync } = await start(t, 'member@example.com'), r = await sync.run({ type: 'capacity', key: 'k1', usual: 2, most: 3 }); assert.match(r.errors!.form, /owner/);
 });
 test('another studio has its own records', async (t) => {
-  const { sync } = await start(t); assert.ok(sync.state!.events.length); await post('/workspace/switch', { id: 's3' });
+  const { sync } = await start(t); assert.ok(sync.state!.events.length); await post('/workspace/switch', { id: 's3' }); setWorkspace('s3');
   const next = new Sync(); await next.refresh(); assert.equal(next.state!.events.length, 0); assert.equal(next.state!.strays.length, 0);
 });
 test('an answer that arrives after leaving a studio is dropped', async (t) => {
@@ -98,4 +99,12 @@ test('a lead that never asked gets a first introduction, not an answer', async (
 test('somebody who is in no studio any more can still sign out', async (t) => {
   const { api } = await start(t, 'member@example.com'); api.spaces.s1.team = api.spaces.s1.team.filter((m) => m.user !== 'u2');
   await assert.rejects(get('/me'), (e: ApiError) => e.status === 403); await post('/auth/sign-out'); await assert.rejects(get('/me'), (e: ApiError) => e.status === 401);
+});
+test('another tab changed studio: a save from here is refused, and lands in neither studio', async (t) => {
+  const { api, sync } = await start(t), session = await import('../src/app/session.ts'); (globalThis as any).location ??= { hash: '' }; await session.loadMe();
+  api.users.find((u) => u.id === 'u1')!.at = 's3'; // what another tab does
+  const before = api.spaces.s1.state.events.length, r = await sync.run(add('k9')); assert.equal(r.ok, false);
+  assert.equal(api.spaces.s1.state.events.length, before); assert.equal(api.spaces.s3.state.events.length, 0);
+  for (let i = 0; i < 40 && !session.space().endsWith(':s3'); i++) await new Promise((f) => setTimeout(f, 10));
+  assert.equal(session.space().endsWith(':s3'), true);
 });

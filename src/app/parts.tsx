@@ -58,7 +58,7 @@ export function Verb({ row }: { row: Row }) {
 export function Warnings() {
   const { state, href, offline, again } = useStore(), over = crowded(state), { left } = useSession();
   return offline || over.length || left ? <section className="warnings" aria-label="Warnings">
-    {left && <p role="alert"><TriangleAlert aria-hidden className="i" /><span><strong>You can no longer open {left}.</strong> This is another studio you work in.</span><button className="link" onClick={sawLeft}>Close</button></p>}
+    {left && <p role="alert"><TriangleAlert aria-hidden className="i" /><span><strong>{left}</strong> This is another studio you work in.</span><button className="link" onClick={sawLeft}>Close</button></p>}
     {offline && <p><TriangleAlert aria-hidden className="i" /><span><strong>The server is not answering.</strong> This page may be out of date, and changes cannot be saved now.</span><button className="link" onClick={again}>Try again</button></p>}
     {over.map((r) => <p key={r.day}><TriangleAlert aria-hidden className="i" /><span><strong>{shortDate(r.day)} has {r.booked.length} bookings but takes {r.limit}.</strong></span><a className="link" href={href('calendar', r.day)}>Look at the day</a></p>)}
   </section> : null;

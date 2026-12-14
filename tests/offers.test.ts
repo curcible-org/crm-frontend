@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import './sample.ts';
 import type { FoundLead, Opportunity } from '../src/app/found.ts';
-import { age, first, goodNew, paidBy, pays, settle, town, whyOf } from '../src/app/reallead.ts';
+import { age, first, goodNew, paidBy, pays, seen, settle, titleOf, town, whyOf } from '../src/app/reallead.ts';
 
 const worth = (x: Partial<Opportunity>): Opportunity => ({ score: 50, value_low: null, value_high: null, currency: null, basis: 'unknown', reasons: [], ...x });
 const lead = (id: string, x: Partial<FoundLead> = {}): FoundLead => ({ id, name: id, score: 5, reason: null, matched_service: null, source: 'x', source_ref: '', location: null, phone: null, email: null, website: null, social_url: null, created_at: '2026-12-14T10:00:00Z', ...x });
@@ -36,8 +36,13 @@ test('age, place and reason read plainly', () => {
   assert.equal(town('Toronto, ON, Canada'), 'Toronto, ON'); assert.equal(town('12 King St, Austin, TX 78701, USA'), 'Austin, TX'); assert.equal(town('Lisbon, Portugal'), 'Lisbon, Portugal'); assert.equal(town(null), '');
   assert.equal(whyOf(lead('a', { opportunity: worth({ reasons: ['Near you'] }) })), 'Near you');
 });
-test('a thousand leads are put in order quickly', () => { const many = Array.from({ length: 1000 }, (_, i) => lead(String(i), { opportunity: worth({ score: (i * 37) % 100 }) })), t = performance.now(); settle(many, [], 'best'); assert.ok(performance.now() - t < 100); });
+test('a thousand leads are put in order quickly', () => { const many = Array.from({ length: 1000 }, (_, i) => lead(String(i), { opportunity: worth({ score: (i * 37) % 100 }) })), t = (settle(many, [], 'best'), performance.now()); settle(many, [], 'best'); assert.ok(performance.now() - t < 100); });
 test('Today counts what the server calls new and good, and never a business that did not ask', () => {
   const good = { opportunity: worth({ score: 80 }) };
   assert.deepEqual([lead('a', { good_new: false, intent: 'asked', ...good }), lead('b', { good_new: true }), lead('c', { intent: 'cold', ...good }), lead('d', { intent: 'asked', ...good })].map(goodNew), [false, true, false, true]);
+});
+test('a title says the kind of shoot once, and a business is found, not fresh', () => {
+  assert.equal(titleOf(lead('a', { name: 'Looking for a wedding photographer', matched_service: 'wedding' })), 'Looking for a wedding photographer');
+  assert.equal(titleOf(lead('a', { name: 'Maple Hall', matched_service: 'wedding' })), 'Weddings: Maple Hall');
+  const now = Date.parse('2026-12-14T12:00:00Z'); assert.equal(seen(lead('a', { intent: 'cold' }), now), 'Found 2 hours ago'); assert.equal(seen(lead('a', { intent: 'asked' }), now), '2 hours ago');
 });

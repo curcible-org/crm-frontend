@@ -89,7 +89,7 @@ const answer = (who: string) => (who === 'new' ? { sure: true } : who ? { contac
 type L = { lead: FoundLead; done: (id?: string) => void };
 function Take({ lead, done }: L) {
   const p = `${lead.id}:take:`, f = useForm(p, done), [who, setWho] = useKept(`${p}who`, ''), cmd: AnyCommand = { type: 'takeLead', key: f.key, leadId: lead.id, ...answer(who) }, name = leadName(lead);
-  return <Shell name="take" busy={f.busy} errors={f.errors} command={cmd} submit="Make it an enquiry" onSubmit={() => f.send(cmd)} after={`${name} goes on your list for today, with ${lead.intent === 'asked' ? 'a reply' : 'a first introduction'} to write. Nothing is sent.`}>
+  return <Shell name="take" busy={f.busy} errors={f.errors} command={cmd} submit="Take" onSubmit={() => f.send(cmd)} after={`${name} goes on your list for today, with ${lead.intent === 'asked' ? 'a reply' : 'a first introduction'} to write. Nothing is sent.`}>
     {f.matches?.length ? <Who matches={f.matches} who={who} set={setWho} error={f.errors?.match} /> : <p>{lead.intent === 'asked' ? `${name} asked for a photographer.` : `${name} has not asked for a photographer. You would write first.`}</p>}
   </Shell>;
 }
@@ -258,7 +258,7 @@ export function Restriction({ row }: { row: Row }) {
   return <div className="blocked" role="group" data-form="restriction" aria-label="Contact restriction"><p><strong><Ban aria-hidden className="i" />Do not contact</strong></p><p>{r.reason}. Set by {r.by.toLowerCase()} on {shortDate(r.on)} for {r.address}.</p>{file && <p>There is a {file.channel} number on file too. Please do not use it instead.</p>}</div>;
 }
 
-const TITLE: Record<FormId, string> = { reply: 'Record their reply', close: 'Close this follow-up', note: 'Write a note', contact: 'Contact details', message: 'Add a message you received', take: 'Make this an enquiry', deferLead: 'Put this lead off', dismissLead: 'Dismiss this lead', add: 'New enquiry', book: 'Confirm a booking', quote: 'Record a quote you sent', remind: 'Set a reminder', lose: 'Close this enquiry', restrict: 'Mark do not contact', deposit: 'Record the deposit', change: 'Change this booking', cancel: 'Cancel this booking', details: 'Change the details' };
+const TITLE: Record<FormId, string> = { reply: 'Record their reply', close: 'Close this follow-up', note: 'Write a note', contact: 'Contact details', message: 'Add a message you received', take: 'Take this lead', deferLead: 'Put this lead off', dismissLead: 'Dismiss this lead', add: 'New enquiry', book: 'Confirm a booking', quote: 'Record a quote you sent', remind: 'Set a reminder', lose: 'Close this enquiry', restrict: 'Mark do not contact', deposit: 'Record the deposit', change: 'Change this booking', cancel: 'Cancel this booking', details: 'Change the details' };
 export function Forms() {
   const { form, shut, go, state } = useStore(), { leads } = useFound(), ref = useRef<HTMLDialogElement>(null), lead = leads?.find((l) => l.id === form?.leadId);
   // The record as it is now, not as it was when the form was opened.

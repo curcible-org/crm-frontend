@@ -263,3 +263,10 @@ button:disabled { cursor: default; }
 
 .whynot { display: block; font-style: normal; color: var(--sindoor); } .otherdays select { width: auto; }
 .reasons { display: grid; gap: 6px; padding-left: 18px; list-style: disc; }
+
+/* ---- after the review ---- */
+.need { font-weight: 600; color: var(--slate); } .need.asked { color: var(--peacock-down); background: var(--sky); border-radius: 4px; padding: 1px 6px; margin-right: 2px; } .need:not(.asked)::after { content: '.'; }
+.waiting { position: sticky; top: 8px; height: 0; z-index: 4; display: flex; justify-content: center; align-items: flex-start; } .waiting .btn { transform: translateY(-14px); box-shadow: 0 2px 10px rgb(20 40 50 / 25%); }
+.ask.plain > .btn { margin-top: 0; } .meter { margin-bottom: 10px; } .lastrun .savedones { margin: 0; }
+.talks .tabs button { padding: 0 5px; font-size: 14px; } .talks .tabs .n { margin-left: 4px; }
+@container stage (max-width: 720px) { .ask { padding: 14px 16px; gap: 10px; margin-bottom: 12px; } .tools.row { flex-wrap: nowrap; gap: 6px; } .tools.row > * { flex: 1 1 0; } .tools.row select { padding: 0 24px 0 8px; background-position: right 6px center; font-size: 14px; text-overflow: ellipsis; } .waiting .btn { transform: translateY(-25px); } .offers .fresh { white-space: normal; } .finder .tools, .leads .tools { margin-bottom: 18px; } .finder .tabs { margin-bottom: 10px; } }

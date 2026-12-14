@@ -38,7 +38,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
   spaces.s1.runs = [{ run_id: 'r1', status: 'completed', errors: ['Instagram was left out, because the search reached its limit.'], steps: [], created_at: '2026-12-13T14:56:00Z', finished_at: '2026-12-13T15:00:00Z', search: ask, cost_usd: 0.31, new_leads: 6 }]; spaces.s1.spent = 0.31;
   const sessions: Record<string, string> = {}; let n = 1; const id = (p: string) => `${p}${++n}x`;
   const api = { spaces, users, sessions, now, down: '' as '' | 'before' | 'after', slow: 0, requests: [] as { method: string; path: string; body: any }[], lastInvite: '' };
-  const refuse = (status: number, detail: string): never => { throw { status, detail }; };
+  const refuse = (status: number, detail: string, code?: string): never => { throw { status, detail, code }; };
 
   const view = (s: Space, me: Any) => { const { receipts: _, failNextSave: _f, ...state } = swap(s.state, me.id, 'you') as Any; return { state, version: s.version, now: api.now, team: s.team.map(({ user: _u, ...m }) => ({ ...m, id: m.id === me.id ? 'you' : m.id })) }; };
   function command(s: Space, me: Any, c: AnyCommand & Any, seen: number) {
@@ -75,7 +75,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     return answer({ ok: true, message, subject_id: subject });
   }
 
-  async function route(method: string, path: string, query: URLSearchParams, body: Any, user: Any | null, cookie: (v: string) => void): Promise<any> {
+  async function route(method: string, path: string, query: URLSearchParams, body: Any, user: Any | null, cookie: (v: string) => void, q?: IncomingMessage): Promise<any> {
     const start = (u: Any) => { const t = `t${Math.random()}`; sessions[t] = u.id; cookie(t); }, strong = () => { if ((body.password ?? '').length < 8) refuse(400, 'Use at least 8 characters.'); };
     if (path === '/auth/sign-in') { const u = users.find((x) => x.email === body.email?.toLowerCase() && x.password === body.password); if (!u) return refuse(400, 'The email or the password is not right.'); start(u); return { status: 'signed_in' }; }
     if (path === '/auth/sign-up') {
@@ -97,6 +97,8 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     if (user.at && path !== '/me' && !mine().some((x) => x.w.id === user.at)) return refuse(403, 'You can no longer open this studio.');
     if (path === '/me' && !mine().some((x) => x.w.id === user.at)) user.at = mine()[0]?.w.id ?? user.at;
     const s = mine().find((x) => x.w.id === user.at) ?? mine()[0]; if (!s) return refuse(403, 'You are not in a studio.');
+    const named = q?.headers['x-workspace'];
+    if (path !== '/me' && path !== '/workspace/switch' && path !== '/invites/accept' && q && (named ? named !== s.w.id : method !== 'GET')) return refuse(409, 'Another studio is open now.', 'other_studio');
     const me = s.team.find((m) => m.user === user.id)!, owner = () => { if (me.role !== 'owner') refuse(403, 'Only an owner can do this.'); }, who = () => ({ user: { id: user.id, name: user.name, email: user.email }, workspace: { ...s.w, role: me.role }, workspaces: mine().map((x) => ({ id: x.w.id, name: x.w.name, role: x.team.find((m) => m.user === user.id)!.role })) });
     const real = (x: string) => (x === 'you' ? me.id : x), searches = () => ({ runs: s.runs, spent_usd: s.spent, allowance_usd: s.w.allowance_usd, unknown_cost_runs: s.runs.filter((r) => r.cost_usd == null && r.finished_at).length, saved: s.saved }), shown = (l: Any) => { const { their_words: _t, facts: _f, ...x } = l; return x; };
     const [, a, b] = path.split('/');
@@ -146,8 +148,8 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     if (api.slow) await new Promise((f) => setTimeout(f, api.slow));
     if (api.down === 'before') { q.socket.destroy(); return; }
     if (method !== 'GET' && q.headers['x-crm'] !== '1') return send(403, { detail: 'This request did not come from the app.' });
-    try { const x = await route(method, path, url.searchParams, body, user, (v) => r.setHeader('Set-Cookie', `crm=${v}; Path=/; HttpOnly; SameSite=Lax${v ? '' : '; Max-Age=0'}`)); if (api.down === 'after') { q.socket.destroy(); return; } if (x === null) { r.writeHead(204).end(); return; } send(200, x); }
-    catch (e: any) { if (e.status) send(e.status, { detail: e.detail }); else { console.error(e); send(500, { detail: 'Internal Server Error' }); } }
+    try { const x = await route(method, path, url.searchParams, body, user, (v) => r.setHeader('Set-Cookie', `crm=${v}; Path=/; HttpOnly; SameSite=Lax${v ? '' : '; Max-Age=0'}`), q); if (api.down === 'after') { q.socket.destroy(); return; } if (x === null) { r.writeHead(204).end(); return; } send(200, x); }
+    catch (e: any) { if (e.status) send(e.status, { detail: e.detail, code: e.code }); else { console.error(e); send(500, { detail: 'Internal Server Error' }); } }
   });
   return { ...api, api, server, add: addDays };
 }
