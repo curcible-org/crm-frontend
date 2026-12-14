@@ -1,0 +1,312 @@
+// Pure rules shared by every study. No study has its own ordering, validation or transitions.
+import { NOW, TODAY, aChannel, addDays, clock, daysBetween, eventDate, longDate, minutesSince, shortDate } from './model.ts';
+import type { Channel, EventRec, Restriction, Source, State, Task } from './model.ts';
+import { ASK } from './fixtures.ts';
+
+export type GroupId = 'answer' | 'overdue' | 'today' | 'verify';
+export type Filter = 'all' | 'mine' | 'unassigned';
+export interface Row {
+  id: string; kind: 'event' | 'source'; title: string; place: string; who: string; why: string;
+  event?: EventRec; source?: Source; task?: Task; blocked: Restriction | null; otherTasks: number;
+  due: string; receivedAt: string; owner: 'you' | null; date: string; day: string | null;
+  owed: { big: string; small: string };
+}
+export interface Today { groups: { id: GroupId; label: string; rows: Row[] }[]; queue: Row[]; waiting: Row[]; upcoming: Row[]; partials: Source[] }
+
+export const GROUP_LABEL: Record<GroupId, string> = { answer: 'Answer first', overdue: 'Overdue', today: 'Due today', verify: 'Check the post' };
+
+export const digits = (s: string) => s.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+const sameAddress = (channel: Channel, a: string, b: string) => (channel === 'email' ? a.trim().toLowerCase() === b.trim().toLowerCase() : digits(a) === digits(b));
+export const restrictionFor = (s: State, channel: Channel, address: string | null) =>
+  (address && s.restrictions.find((r) => r.channel === channel && sameAddress(channel, r.address, address))) || null;
+
+export const openTasks = (s: State, eventId: string) => s.tasks.filter((t) => t.eventId === eventId && t.state === 'open').sort((a, b) => a.due.localeCompare(b.due) || a.id.localeCompare(b.id));
+export const nameOf = (s: State, e: EventRec) => s.contacts.find((c) => c.id === e.contactId)?.name ?? 'Name not known';
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+function owedText(group: GroupId | 'waiting' | 'upcoming', due: string, timed: boolean, since: string) {
+  if (group === 'answer') { const m = minutesSince(since); if (m < 1) return { big: 'Received', small: 'just now' }; return { big: m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h` : plural(Math.floor(m / 1440), 'day'), small: 'waiting' }; }
+  if (group === 'overdue') return { big: plural(daysBetween(due, TODAY), 'day'), small: 'overdue' };
+  if (group === 'today') return timed ? { big: clock(due), small: 'today' } : { big: 'Today', small: 'no set time' };
+  if (group === 'verify') { const n = daysBetween(since, TODAY); return n === 0 ? { big: 'Today', small: 'found' } : { big: plural(n, 'day'), small: 'since found' }; }
+  return { big: due ? shortDate(due) : 'No date', small: group === 'waiting' ? 'check again' : 'confirmed' };
+}
+
+const byUrgency = (a: Row, b: Row) => a.due.localeCompare(b.due) || a.receivedAt.localeCompare(b.receivedAt) || a.id.localeCompare(b.id);
+
+/** UX-01 order: replies and unanswered complete enquiries, overdue promises, today's tasks, unverified sources. One row per subject. */
+export function buildToday(s: State, filter: Filter = 'all'): Today {
+  const bucket: Record<GroupId, Row[]> = { answer: [], overdue: [], today: [], verify: [] };
+  const waiting: Row[] = [], upcoming: Row[] = [];
+  for (const e of s.events) {
+    const tasks = openTasks(s, e.id), answer = tasks.find((t) => t.purpose === 'respond' || t.purpose === 'review-reply');
+    const task = answer ?? tasks[0];             // a reply or an unanswered enquiry outranks the event's other tasks
+    const group = answer ? 'answer' : task && task.due.slice(0, 10) < TODAY ? 'overdue' : task && task.due.slice(0, 10) === TODAY ? 'today' : e.stage === 'booked' ? 'upcoming' : 'waiting';
+    const due = group === 'upcoming' ? `${e.day}T00:00` : task?.due ?? '';
+    const row: Row = {
+      id: e.id, kind: 'event', title: e.title, place: e.place, who: nameOf(s, e), event: e, task, otherTasks: Math.max(0, tasks.length - 1),
+      why: group === 'upcoming' ? 'Booking confirmed' : group === 'waiting' ? e.waitingOn ?? task?.why ?? 'No reminder set' : task!.why,
+      blocked: restrictionFor(s, e.channel, e.address), due, receivedAt: e.receivedAt, owner: e.owner, date: eventDate(e), day: e.day,
+      owed: owedText(group, due, task?.timed ?? false, answer?.due ?? e.receivedAt),
+    };
+    (group === 'waiting' ? waiting : group === 'upcoming' ? upcoming : bucket[group]).push(row);
+  }
+  for (const src of s.sources) {
+    if (!src.post || (src.status !== 'unverified' && src.status !== 'deferred')) continue;
+    const later = src.status === 'deferred' && (src.revisitOn ?? '') > TODAY;
+    (later ? waiting : bucket.verify).push({
+      id: src.id, kind: 'source', title: src.post.celebration, place: src.post.eventCity, who: 'Author not known', source: src, blocked: null, otherTasks: 0,
+      why: later ? `Post put off: ${src.reason}` : src.post.access === 'restricted' ? 'The original is in a members-only group' : 'The original post is not checked yet',
+      due: later ? `${src.revisitOn}T23:59` : src.receivedAt, receivedAt: src.receivedAt, owner: null, date: src.post.dateText, day: null,
+      owed: later ? { big: shortDate(src.revisitOn!), small: 'look again' } : owedText('verify', src.receivedAt, false, src.receivedAt),
+    });
+  }
+  const keep = (r: Row) => filter === 'all' || (filter === 'mine' ? r.owner === 'you' : r.owner === null);
+  const groups = (['answer', 'overdue', 'today', 'verify'] as GroupId[]).map((id) => ({ id, label: GROUP_LABEL[id], rows: bucket[id].filter(keep).sort(byUrgency) })).filter((g) => g.rows.length);
+  return {
+    groups, queue: groups.flatMap((g) => g.rows),
+    waiting: waiting.filter(keep).sort((a, b) => Number(!a.due) - Number(!b.due) || byUrgency(a, b)),
+    upcoming: upcoming.filter(keep).sort(byUrgency), partials: s.sources.filter((x) => x.status === 'partial'),
+  };
+}
+
+// ---- what can be done ----
+export type ActionId = 'claim' | 'write' | 'log' | 'reply' | 'close' | 'verify' | 'defer' | 'dismiss' | 'restriction';
+export interface Action { id: ActionId; label: string }
+const writeLabel: Record<Channel, string> = { text: 'Prepare text', email: 'Prepare email', phone: 'Log call', public: 'Prepare reply' };
+export const logLabel: Record<Channel, string> = { text: 'Log text sent', email: 'Log email sent', phone: 'Log call', public: 'Log public reply' };
+
+/** The first action is the primary one. Blocked or impossible actions are left out and explained in words, never shown as dead buttons. */
+export function actionsFor(s: State, r: Row): Action[] {
+  const dismiss: Action = { id: 'dismiss', label: 'Dismiss' }, defer: Action = { id: 'defer', label: 'Defer' }, check: Action = { id: 'verify', label: 'Review original' };
+  if (r.source) return r.source.post!.access === 'restricted' ? [defer, dismiss] : [check, defer, dismiss];
+  const e = r.event!, reply: Action = { id: 'reply', label: 'Record reply' };
+  if (e.stage === 'booked') return [];
+  const due = openTasks(s, e.id).some((t) => t.due.slice(0, 10) <= TODAY);
+  if (r.blocked) return due ? [{ id: 'restriction', label: 'See restriction' }, reply, { id: 'close', label: 'Close follow-up' }] : [reply];
+  if (!due) return [reply];
+  if (!e.owner) return [{ id: 'claim', label: 'Claim' }, reply];
+  return e.channel === 'phone' ? [{ id: 'log', label: 'Log call' }, reply] : [{ id: 'write', label: writeLabel[e.channel] }, { id: 'log', label: logLabel[e.channel] }, reply];
+}
+
+// ---- drafts ----
+export function draftFor(s: State, e: EventRec): string {
+  if (e.channel === 'public') return 'Hello, Photo Factory here. We photograph celebrations like this one. Could you send us a private message with the date and the hall? We will reply there with a price.';
+  const first = nameOf(s, e).split(' ')[0], asks = e.missing.map((m) => m.ask).join(' '), what = e.title.toLowerCase();
+  if (openTasks(s, e.id).some((t) => t.purpose === 'review-reply')) return `Hi ${first}, this is Photo Factory. Thank you for your reply about your ${what}. ${asks}`.trim();
+  if (e.quote) return `Hi ${first}, this is Photo Factory. I am checking in on the quote we sent on ${longDate(e.quote.issued)} for your ${what}. Would you like anything changed? It is valid until ${longDate(e.quote.expires)}. ${asks}`.trim();
+  return `Hi ${first}, this is Photo Factory. Thank you for writing about your ${what}${e.day ? ` on ${longDate(e.day)}` : ''}. ${asks} We will check the calendar and reply with a price.`;
+}
+/** A public reply must not carry private details. Returns the reasons it cannot be copied yet. */
+export function publicTextProblems(s: State, text: string): string[] {
+  const out: string[] = [];
+  if (/[\w.+-]+@[\w-]+\.\w+/.test(text)) out.push('an email address');
+  if (/(?:\d[\s().-]*){7,}/.test(text)) out.push('a phone number');
+  if (/(?:[$€£]|CAD|USD)\s?\d/i.test(text)) out.push('a price');
+  if (s.contacts.some((c) => text.toLowerCase().includes(c.name.toLowerCase()))) out.push('a customer’s name');
+  return out;
+}
+
+// ---- commands ----
+export type Next = { on: string } | { none: string };
+export type Command =
+  | { type: 'receiveForm'; ref: string; completeness: 'complete' | 'partial'; phone: string; at: string }
+  | { type: 'claim'; key: string; eventId: string }
+  | { type: 'logContact'; key: string; eventId: string; channel: Channel; at: string; confirmed: boolean; next: Next }
+  | { type: 'recordReply'; key: string; eventId: string; at: string; note: string }
+  | { type: 'closeFollowUp'; key: string; eventId: string; reason: string }
+  | { type: 'verify'; key: string; sourceId: string; confirmed: boolean }
+  | { type: 'defer'; key: string; sourceId: string; on: string; reason: string }
+  | { type: 'dismiss'; key: string; sourceId: string; reason: string }
+  | { type: 'resolvePartial'; key: string; sourceId: string; decision: 'link' | 'separate' }
+  | { type: 'addEnquiry'; key: string; name: string; via: Channel; address: string; celebration: string; city: string; day: string; referral: string; words: string };
+export interface Result { state: State; ok: boolean; message: string; errors?: Record<string, string>; replayed?: boolean; subjectId?: string }
+
+const no = (state: State, errors: Record<string, string>): Result => ({ state, ok: false, message: Object.values(errors)[0], errors });
+
+export function apply(prev: State, cmd: Command): Result {
+  const key = cmd.type === 'receiveForm' ? '' : cmd.key, digest = JSON.stringify(cmd);
+  if (key && prev.receipts[key]) {
+    return prev.receipts[key] === digest ? { state: prev, ok: true, replayed: true, message: 'Already recorded. Nothing was repeated.' } : no(prev, { form: 'This action was already used with different details.' });
+  }
+  if (key && prev.failNextSave) return no({ ...prev, failNextSave: false }, { form: 'Not saved. Your text is still here. Try again.' });
+  const s: State = structuredClone(prev);
+  const id = (p: string) => `${p}${++s.seq}`;
+  const note = (subjectId: string, text: string, at = NOW, by = 'You') => { s.history.push({ id: id('h'), subjectId, at, by, text }); };
+  const done = (message: string, subjectId?: string): Result => { if (key) s.receipts[key] = digest; return { state: s, ok: true, message, subjectId }; };
+  const ev = 'eventId' in cmd ? s.events.find((e) => e.id === cmd.eventId) : undefined;
+  const src = 'sourceId' in cmd ? s.sources.find((x) => x.id === cmd.sourceId) : undefined;
+  if (('eventId' in cmd && !ev) || ('sourceId' in cmd && !src)) return no(prev, { form: 'This record is no longer here.' });
+
+  switch (cmd.type) {
+    case 'receiveForm': {
+      const have = s.sources.find((x) => x.kind === 'web' && x.ref === cmd.ref);
+      if (have) return { state: prev, ok: true, replayed: true, message: have.status === 'partial' ? `${cmd.ref} is already on file as unfinished.` : `${cmd.ref} was already received. No new task, no new alert.`, subjectId: have.eventId ?? undefined };
+      // shortcut: new complete enquiries are not simulated; the fixture one arrives already stored.
+      if (cmd.completeness === 'complete') return no(prev, { form: 'Only the fixture enquiry is complete in this prototype.' });
+      const match = s.events.find((e) => e.address && e.channel !== 'email' && digits(e.address) === digits(cmd.phone) && daysBetween(e.receivedAt, cmd.at) <= 1);
+      s.sources.push({ id: id('p'), kind: 'web', ref: cmd.ref, receivedAt: cmd.at, eventId: null, status: 'partial', phone: digits(cmd.phone), possibleMatch: match?.id });
+      return done(`${cmd.ref} received unfinished. It stays out of the queue.`);
+    }
+    case 'claim': {
+      if (ev!.owner) return no(prev, { form: 'This enquiry already has an owner.' });
+      ev!.owner = 'you'; note(ev!.id, 'Claimed. No contact recorded');
+      return done('Claimed. The customer is still waiting for a reply.', ev!.id);
+    }
+    case 'logContact': {
+      const e = ev!, block = restrictionFor(s, e.channel, e.address), errors: Record<string, string> = {};
+      if (block) return no(prev, { form: `Do not contact: ${block.reason}. No other channel is offered instead.` });
+      if (!e.owner) return no(prev, { form: 'Claim this enquiry first.' });
+      if (cmd.channel !== e.channel) return no(prev, { form: `This customer asked for ${aChannel(e.channel)}. Another channel is not used in its place.` });
+      if (!cmd.at) errors.at = 'Enter when you made contact.'; else if (cmd.at > NOW) errors.at = 'This time has not happened yet.'; else if (cmd.at < e.receivedAt) errors.at = 'This is before the enquiry arrived.';
+      if ('on' in cmd.next) { if (!cmd.next.on) errors.next = 'Choose a day to check again.'; else if (cmd.next.on <= TODAY) errors.next = 'Choose a day after today.'; else if (e.day && cmd.next.on >= e.day) errors.next = 'Choose a day before the event.'; }
+      else if (!cmd.next.none.trim()) errors.next = 'Say why no reminder is needed.';
+      if (!cmd.confirmed) errors.confirmed = 'Confirm that you made this contact yourself.';
+      if (Object.keys(errors).length) return no(prev, errors);
+      for (const t of s.tasks) if (t.eventId === e.id && t.state === 'open') t.state = 'done';
+      if (e.stage !== 'quoted') e.stage = 'contacted';
+      note(e.id, `${{ text: 'Text sent', email: 'Email sent', phone: 'Call made', public: 'Public reply posted' }[e.channel]}. Reported by staff`, cmd.at);
+      if ('on' in cmd.next) {
+        s.tasks.push({ id: id('t'), eventId: e.id, purpose: 'check-back', state: 'open', due: `${cmd.next.on}T23:59`, timed: false, why: 'Check whether they replied' });
+        e.waitingOn = 'Waiting for the customer to reply';
+        return done(`Contact reported. Check again ${shortDate(cmd.next.on)}. The app sent nothing.`, e.id);
+      }
+      e.waitingOn = `No reminder: ${cmd.next.none.trim()}`;
+      return done('Contact reported. No reminder set. The app sent nothing.', e.id);
+    }
+    case 'recordReply': {
+      const e = ev!, said = cmd.note.trim(), who = nameOf(s, e);
+      if (!cmd.at) return no(prev, { at: 'Enter when the reply arrived.' });
+      if (cmd.at > NOW) return no(prev, { at: 'This time has not happened yet.' });
+      if (cmd.at < e.receivedAt) return no(prev, { at: 'This is before the enquiry arrived.' });
+      const mine = s.tasks.filter((t) => t.eventId === e.id && t.state === 'open'), old = mine.filter((t) => t.purpose !== 'review-reply');
+      for (const t of old) t.state = 'cancelled';
+      if (old.length === mine.length) s.tasks.push({ id: id('t'), eventId: e.id, purpose: 'review-reply', state: 'open', due: cmd.at, timed: true, why: e.contactId ? `${who.split(' ')[0]} replied. Read it and answer` : 'The author replied. Read it and answer' });
+      if (e.stage !== 'quoted') e.stage = 'replied';
+      if (said) e.words = said;
+      e.waitingOn = undefined;
+      note(e.id, `Reply received. ${old.length ? 'Old follow-up cancelled' : 'No follow-up was open'}${said ? `. “${said}”` : ''}`, cmd.at, e.contactId ? who : 'Post author');
+      const others = s.events.filter((x) => x.contactId && x.contactId === e.contactId && x.id !== e.id).map((o) => o.title).join(', ');
+      return done(`Reply recorded.${old.length ? ' Its old follow-up is cancelled.' : ''}${others ? ` ${others} is unchanged.` : ''}`, e.id);
+    }
+    case 'closeFollowUp': {
+      const why = cmd.reason.trim();
+      if (!why) return no(prev, { reason: 'Say why this follow-up is closed.' });
+      for (const t of s.tasks) if (t.eventId === ev!.id && t.state === 'open') t.state = 'cancelled';
+      ev!.waitingOn = `Follow-up closed: ${why}`; note(ev!.id, `Follow-up closed: ${why}. No contact recorded`);
+      return done('Follow-up closed. No contact recorded.', ev!.id);
+    }
+    case 'verify': {
+      const p = src!.post;
+      if (!p || (src!.status !== 'unverified' && src!.status !== 'deferred')) return no(prev, { form: 'This post was already handled.' });
+      if (p.access === 'restricted') return no(prev, { form: 'The original cannot be opened, so it cannot be checked. Defer or dismiss it.' });
+      if (!cmd.confirmed) return no(prev, { confirmed: 'Confirm that the original is a real request.' });
+      const e: EventRec = { id: id('e'), title: p.celebration, place: p.eventCity, contactId: null, day: null, dayNote: p.dateText, owner: 'you', channel: 'public', address: null, stage: 'new', receivedAt: src!.receivedAt, origin: 'Public post', words: p.excerpt, missing: [ASK.date, ASK.budget, ASK.place] };
+      s.events.push(e); src!.status = 'linked'; src!.eventId = e.id; src!.revisitOn = undefined;
+      s.tasks.push({ id: id('t'), eventId: e.id, purpose: 'public-reply', state: 'open', due: `${TODAY}T23:59`, timed: false, why: 'Post checked. Reply there and ask for details in private' });
+      note(e.id, 'Original post checked. Event created from it');
+      return done('Post checked. It is now an event with one task: reply to the post.', e.id);
+    }
+    case 'defer': {
+      const errors: Record<string, string> = {}, why = cmd.reason.trim();
+      if (!cmd.on) errors.on = 'Choose a day to look again.'; else if (cmd.on <= TODAY) errors.on = 'Choose a day after today.';
+      if (!why) errors.reason = 'Say why it is put off.';
+      if (Object.keys(errors).length) return no(prev, errors);
+      src!.status = 'deferred'; src!.revisitOn = cmd.on; src!.reason = why; note(src!.id, `Put off until ${shortDate(cmd.on)}: ${why}`);
+      return done(`Put off until ${shortDate(cmd.on)}. No contact recorded.`, src!.id);
+    }
+    case 'dismiss': {
+      const why = cmd.reason.trim();
+      if (!why) return no(prev, { reason: 'Say why it is dismissed.' });
+      src!.status = 'dismissed'; src!.reason = why; note(src!.id, `Dismissed: ${why}`);
+      return done('Dismissed. No contact recorded.', src!.id);
+    }
+    case 'resolvePartial': {
+      if (src!.status !== 'partial' || !src!.possibleMatch) return no(prev, { form: 'This was already settled.' });
+      const target = src!.possibleMatch, link = cmd.decision === 'link';
+      src!.status = link ? 'linked' : 'separate'; if (link) src!.eventId = target;
+      note(target, `Unfinished enquiry ${src!.ref} ${link ? 'linked by hand' : 'kept separate'}`);
+      return done(link ? 'Linked as a second source. Still one event and one task.' : 'Kept separate. It stays out of the queue.', target);
+    }
+    case 'addEnquiry': {
+      const errors: Record<string, string> = {}, a = cmd.address.trim();
+      if (cmd.name.trim().length < 2) errors.name = 'Enter the customer’s name.';
+      if (cmd.via === 'email') { if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(a)) errors.address = 'Enter an address like name@example.com.'; } else if (digits(a).length !== 10) errors.address = 'Enter a 10-digit number.';
+      if (!cmd.celebration.trim()) errors.celebration = 'Say what they are celebrating.';
+      if (!cmd.city.trim()) errors.city = 'Enter the city.';
+      if (cmd.day && cmd.day < TODAY) errors.day = 'This date has passed.';
+      if (Object.keys(errors).length) return no(prev, errors);
+      const c = { id: id('c'), name: cmd.name.trim() }; s.contacts.push(c);
+      const e: EventRec = {
+        id: id('e'), title: cmd.celebration.trim(), place: cmd.city.trim(), contactId: c.id, day: cmd.day || null, dayNote: cmd.day ? undefined : 'Date not confirmed', owner: 'you', channel: cmd.via, address: a, stage: 'new',
+        receivedAt: NOW, origin: 'Added by hand', words: cmd.words.trim() || undefined, referral: cmd.referral || undefined, missing: [...(cmd.day ? [] : [ASK.date]), ASK.budget, ASK.place],
+      };
+      s.events.push(e); s.sources.push({ id: id('m'), kind: 'manual', ref: key, receivedAt: NOW, eventId: e.id, status: 'linked' });
+      s.tasks.push({ id: id('t'), eventId: e.id, purpose: 'respond', state: 'open', due: NOW, timed: true, why: cmd.referral ? `Referred by ${cmd.referral}, no reply yet` : 'Added by hand, no reply yet' });
+      note(e.id, `Enquiry added by hand${cmd.referral ? `. Referred by ${cmd.referral}` : ''}`);
+      return done('Enquiry added: one event, one task. No alert and no message sent.', e.id);
+    }
+  }
+}
+
+/** What a command would change, worked out by running it on a copy. */
+export function consequences(s: State, cmd: Command): string[] {
+  const r = apply({ ...s, failNextSave: false }, cmd);
+  if (!r.ok || r.replayed) return [];
+  const word: Record<Task['purpose'], string> = { respond: 'first reply', 'review-reply': 'reply review', 'public-reply': 'post reply', 'quote-review': 'quote review', call: 'call', 'follow-up': 'follow-up', 'check-back': 'check-back' };
+  const out: string[] = [];
+  for (const t of r.state.tasks) {
+    const before = s.tasks.find((x) => x.id === t.id);
+    if (before && before.state !== t.state) out.push(`${t.state === 'done' ? 'Finishes' : 'Cancels'} the ${word[t.purpose]}`);
+    if (!before) out.push(t.purpose === 'check-back' ? `Reminds you ${shortDate(t.due)}` : `Opens one task: ${word[t.purpose]}`);
+  }
+  return [...out, 'Adds one line to the history', 'Sends nothing'];
+}
+
+// ---- system state, in words ----
+export interface Notice { id: 'intake' | 'alert' | 'finder'; level: 'ok' | 'warn'; title: string; detail: string; eventId?: string }
+export function notices(s: State): Notice[] {
+  const c = s.conditions, alert = s.jobs[0], last = c.queue === 'clear' ? 'Fri, Dec 11 at 16:02' : 'today at 09:18';
+  const out: Notice[] = [c.intake === 'receiving' ? { id: 'intake', level: 'ok', title: 'Website intake receiving', detail: `Last enquiry ${last}` }
+    : { id: 'intake', level: 'warn', title: 'Website intake unverified', detail: `New enquiries may be missing. The last one arrived ${last}. Check the studio inbox before you trust this list.` }];
+  if (alert) out.push(c.alert === 'sent' ? { id: 'alert', level: 'ok', title: 'Studio alert sent', detail: `For ${alert.ref}` }
+    : { id: 'alert', level: 'warn', title: 'Studio alert failed', detail: `No alert reached the studio for ${alert.ref}. The enquiry itself is saved here.`, eventId: s.events.find((e) => e.ref === alert.ref)?.id });
+  out.push(c.finder === 'zero' ? { id: 'finder', level: 'ok', title: 'Finder completed', detail: '0 new requests at 07:06' }
+    : c.finder === 'failed' ? { id: 'finder', level: 'warn', title: 'Finder failed', detail: 'Today’s search stopped at 07:04. Results are unavailable and the cost was not reported.' }
+    : { id: 'finder', level: 'warn', title: 'Finder outcome unknown', detail: 'Today’s search started at 07:00 and never reported back. It may have found requests. The cost is unknown.' });
+  return out;
+}
+export function emptyMessage(s: State, filter: Filter): { title: string; detail: string; clear: boolean } {
+  if (filter !== 'all') return { title: filter === 'mine' ? 'Nothing assigned to you is due.' : 'Nothing unassigned is due.', detail: 'Other work may be hidden by this filter.', clear: false };
+  const bad = notices(s).filter((n) => n.level === 'warn' && n.id !== 'alert');
+  return bad.length ? { title: 'Nothing is listed, but the list may be incomplete.', detail: bad.map((n, i) => (i ? n.title[0].toLowerCase() + n.title.slice(1) : n.title)).join(' and ') + '.', clear: false }
+    : { title: 'No work due today.', detail: 'Website intake is receiving, and the finder completed with 0 new requests.', clear: true };
+}
+export const TOMORROW = addDays(TODAY, 1);
+
+// ---- context, stated from the record ----
+export interface Fact { label: string; value: string; from: string }
+export function factsFor(s: State, r: Row): Fact[] {
+  const p = r.source?.post;
+  if (p) return [
+    { label: 'Event date', value: `${p.dateText} (approximate)`, from: 'Read from the post' }, { label: 'Event place', value: p.eventCity, from: 'Read from the post' },
+    { label: 'Found by', value: `A ${p.searchedCity} search`, from: `Finder, ${shortDate(r.receivedAt)}` },
+    { label: 'Original', value: p.access === 'restricted' ? `${p.foundIn}. It cannot be opened` : `${p.foundIn}. Not checked yet`, from: 'Finder' },
+    { label: 'Contact details', value: 'None. The author left no name, email or phone', from: 'Read from the post' },
+  ];
+  const e = r.event!, by = e.origin === 'Website form' ? 'Website form' : e.origin === 'Public post' ? 'Public post' : 'Added by you', out: Fact[] = [];
+  out.push({ label: 'Event date', value: e.day ? `${longDate(e.day)}, ${e.day.slice(0, 4)}` : `${e.dayNote}${/confirmed/.test(e.dayNote ?? '') ? '' : ' (approximate)'}`, from: by }, { label: 'Place', value: e.place, from: by });
+  if (e.stage !== 'booked') out.push({ label: 'Reply by', value: e.address ? `${{ text: 'Text', email: 'Email', phone: 'Phone', public: '' }[e.channel]}, ${e.address}${r.blocked ? '. Do not contact' : ''}` : 'Public reply to the post. No private address known', from: by });
+  if (e.quote) out.push({ label: 'Quote', value: `Version ${e.quote.version}, ${e.quote.amount}. Sent ${shortDate(e.quote.issued)}, valid until ${shortDate(e.quote.expires)}`, from: 'Quote record' });
+  if (e.referral) out.push({ label: 'Referred by', value: `${e.referral}. Kept as the source, not as a customer`, from: 'Added by you' });
+  out.push({ label: 'Received', value: `${e.receivedAt.slice(0, 10) === TODAY ? 'Today' : shortDate(e.receivedAt)} at ${clock(e.receivedAt)}${e.ref ? `, ${e.ref}` : ''}`, from: e.origin });
+  return out;
+}
+export function whyHere(t: Today, r: Row): string {
+  const g = t.groups.find((x) => x.rows.some((y) => y.id === r.id))?.id;
+  if (!g) return r.event?.stage === 'booked' ? 'Booked work sits outside the queue.' : 'Nothing is due from you today, so it sits outside the queue.';
+  return { answer: 'Replies and complete enquiries come before everything else, longest wait first.', overdue: 'Overdue promises come after customers waiting for an answer.', today: 'Due today, so it comes after anything overdue. Set times come first.', verify: 'Posts nobody has checked come last. They are not customers yet.' }[g];
+}
+export const alsoFor = (s: State, r: Row) => (r.event?.contactId ? s.events.filter((e) => e.contactId === r.event!.contactId && e.id !== r.id) : []);
+export const matchFor = (s: State, r: Row) => s.sources.find((x) => x.status === 'partial' && x.possibleMatch === r.id);
+export const historyFor = (s: State, r: Row) => s.history.filter((h) => h.subjectId === r.id).sort((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id, 'en', { numeric: true }));

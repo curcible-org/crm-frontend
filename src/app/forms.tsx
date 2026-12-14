@@ -1,0 +1,213 @@
+// Every form that changes a record, in one dialog. The daily work (write, send, remind) has its own place: NextStep.tsx.
+import { cloneElement, useEffect, useId, useRef, type FormEvent, type ReactNode } from 'react';
+import { Ban, Plus, TriangleAlert, X } from 'lucide-react';
+import { NOW, PLANNERS, TODAY, addDays, longDate, shortDate, type Channel } from '../core/model.ts';
+import { TOMORROW, consequences, type Command, type Row } from '../core/rules.ts';
+import { daysOf, roomOn } from '../core/capacity.ts';
+import { EXAMPLE } from '../core/money.ts';
+import { CANCELLED, LOST, type CrmCommand } from '../core/crm.ts';
+import { TEAM, sameDay, willSay, type BookCommand } from '../core/studio.ts';
+import { Places } from './parts.tsx';
+import { focusOn, useAnswers, useForm, useKept, useStore, type Errors, type FormId } from './store.tsx';
+
+export function Field({ label, error, hint, children }: { label: string; error?: string; hint?: string; children: (p: { id: string; 'aria-describedby'?: string; 'aria-invalid'?: true }) => ReactNode }) {
+  const id = useId();
+  return <div className="field"><label htmlFor={id}>{label}</label>{children({ id, 'aria-describedby': error || hint ? `${id}n` : undefined, 'aria-invalid': error ? true : undefined })}{(error || hint) && <p id={`${id}n`} className={error ? 'err' : 'hint'}>{error && <TriangleAlert aria-hidden className="i" />}{error || hint}</p>}</div>;
+}
+export function Tick({ label, checked, set, error }: { label: string; checked: boolean; set: (v: boolean) => void; error?: string }) {
+  const id = useId();
+  return <div className="tick"><label><input type="checkbox" checked={checked} onChange={(e) => set(e.target.checked)} aria-invalid={error ? true : undefined} aria-describedby={error ? id : undefined} /><span>{label}</span></label>{error && <p id={id} className="err"><TriangleAlert aria-hidden className="i" />{error}</p>}</div>;
+}
+/** Moves the cursor to the first problem after a save is refused. */
+export function useErrorFocus(errors: Errors) {
+  const ref = useRef<HTMLFormElement>(null);
+  useEffect(() => { if (errors) (ref.current?.querySelector<HTMLElement>('.formerr, [aria-invalid]'))?.focus(); }, [errors]);
+  return ref;
+}
+export const FormError = ({ text }: { text?: string }) => (text ? <p className="formerr" tabIndex={-1} role="alert"><TriangleAlert aria-hidden className="i" />{text}</p> : null);
+
+const RULES = new Set(['receiveForm', 'claim', 'logContact', 'recordReply', 'closeFollowUp', 'verify', 'defer', 'dismiss', 'resolvePartial', 'addEnquiry']);
+function Shell({ name, errors, command, submit, onSubmit, after, onCancel, back = 'Cancel', children }: { name: string; errors: Errors; command: CrmCommand; submit: string | null; onSubmit: () => void; after?: string; onCancel?: () => void; back?: string; children: ReactNode }) {
+  const { state, shut } = useStore(), ref = useErrorFocus(errors), will = after ?? (RULES.has(command.type) ? willSay(consequences(state, command as Command)) : '');
+  return (
+    <form ref={ref} data-form={name} noValidate onSubmit={(e: FormEvent) => { e.preventDefault(); if (submit) onSubmit(); }}>
+      <FormError text={errors?.form} />{children}
+      {will && <p className="will"><strong>When you save:</strong> {will}</p>}
+      <p className="acts">{submit && <button className="btn main" type="submit">{submit}</button>}<button className="btn" type="button" onClick={() => { onCancel?.(); shut(); }}>{submit ? back : 'Close'}</button></p>
+    </form>
+  );
+}
+type P = { row: Row; done: (id?: string) => void };
+const first = (row: Row) => row.who.split(' ')[0];
+
+/** The questions still open for this customer, each with a place for the answer. */
+export function Answers({ row, legend, answers: [v, set] }: { row: Row; legend: string; answers: ReturnType<typeof useAnswers> }) {
+  const open = row.event!.missing;
+  return open.length ? <fieldset className="answers"><legend>{legend}</legend>{open.map((m) => <Field key={m.label} label={m.label} hint={m.ask}>{(a) => <input {...a} type={m.label === 'Exact date' ? 'date' : 'text'} min={m.label === 'Exact date' ? TODAY : undefined} value={v[m.label] ?? ''} autoComplete="off" onChange={(x) => set({ ...v, [m.label]: x.target.value })} />}</Field>)}</fieldset> : null;
+}
+/** The further days of one event, for example the evening before a wedding. */
+function OtherDays({ days, set, error }: { days: string[]; set: (d: string[]) => void; error?: string }) {
+  const id = useId();
+  return <fieldset className="otherdays" aria-describedby={error ? id : undefined}><legend>{days.length ? 'Other days of this event' : 'Does it take more than one day?'}</legend>
+    {days.map((d, i) => <p key={i}><input type="date" aria-label={`Other day ${i + 1}`} aria-invalid={error ? true : undefined} min={TODAY} value={d} onChange={(x) => set(days.map((y, j) => (j === i ? x.target.value : y)))} /><button type="button" className="btn icon" aria-label={`Remove other day ${i + 1}`} onClick={() => set(days.filter((_, j) => j !== i))}><X aria-hidden className="i" /></button></p>)}
+    {days.length < 6 && <button type="button" className="btn small" onClick={() => set([...days, ''])}><Plus aria-hidden className="i" />Add a day</button>}
+    {error && <p id={id} className="err"><TriangleAlert aria-hidden className="i" />{error}</p>}</fieldset>;
+}
+
+function Reply({ row, done }: P) {
+  const { kept } = useStore(), answers = useAnswers(row), [learned] = answers, p = `${row.id}:reply:`, f = useForm(p, (id) => { kept.delete(`${row.id}:learn`); done(id); }), [at, setAt] = useKept(`${p}at`, NOW), [note, setNote] = useKept(`${p}note`, ''), cmd: CrmCommand = { type: 'recordReply', key: f.key, eventId: row.id, at, note, learned };
+  return <Shell name="reply" errors={f.errors} command={cmd} submit="Save their reply" onSubmit={() => f.send(cmd)}>
+    <Field label="What they said" hint="You can leave this empty. It is added to this event only.">{(x) => <textarea {...x} rows={4} value={note} onChange={(v) => setNote(v.target.value)} />}</Field>
+    <Answers row={row} answers={answers} legend="Did they answer any of these?" />
+    <Field label="When it arrived" error={f.errors?.at}>{(x) => <input {...x} type="datetime-local" value={at} max={NOW} onChange={(v) => setAt(v.target.value)} />}</Field>
+  </Shell>;
+}
+const WHY = { close: ['Close follow-up', 'Why close it'], defer: ['Put off post', 'Why later'], dismiss: ['Dismiss post', 'Why dismiss it'] } as const;
+function Reason({ row, done, kind }: P & { kind: keyof typeof WHY }) {
+  const p = `${row.id}:${kind}:`, f = useForm(p, done), [reason, setReason] = useKept(`${p}reason`, ''), [on, setOn] = useKept(`${p}on`, ''), key = f.key;
+  const cmd: Command = kind === 'close' ? { type: 'closeFollowUp', key, eventId: row.id, reason } : kind === 'defer' ? { type: 'defer', key, sourceId: row.id, on, reason } : { type: 'dismiss', key, sourceId: row.id, reason };
+  return <Shell name={kind} errors={f.errors} command={cmd} submit={WHY[kind][0]} onSubmit={() => f.send(cmd)}>
+    {kind === 'defer' && <Field label="Look again on" error={f.errors?.on}>{(x) => <input {...x} type="date" value={on} min={TOMORROW} onChange={(v) => setOn(v.target.value)} />}</Field>}
+    <Field label={WHY[kind][1]} error={f.errors?.reason}>{(x) => <input {...x} type="text" value={reason} onChange={(v) => setReason(v.target.value)} />}</Field>
+  </Shell>;
+}
+function Verify({ row, done }: P) {
+  const p = `${row.id}:verify:`, f = useForm(p, done), [sure, setSure] = useKept(`${p}sure`, false), post = row.source!.post!, cmd: Command = { type: 'verify', key: f.key, sourceId: row.id, confirmed: sure };
+  return <Shell name="verify" errors={f.errors} command={cmd} submit="Make it a lead" onSubmit={() => f.send(cmd)}>
+    <figure className="post"><blockquote><strong>{post.title}</strong><p>{post.excerpt}</p></blockquote><figcaption>{post.foundIn}. This is a stored copy. In the real app this is where you open the original.</figcaption></figure>
+    <Tick label="I looked at the original. It is a real request and still open" checked={sure} set={setSure} error={f.errors?.confirmed} />
+    <p className="hint">The lead will have no name, phone or email. You can only reply where the post is.</p>
+  </Shell>;
+}
+
+/** Confirming a booking, or changing one. The places on every day are counted first, and a day that is full asks a different question instead of the same one again. */
+function Book({ row, done, change = false }: P & { change?: boolean }) {
+  const { state, href, shut, kept } = useStore(), e = row.event!, was = change ? state.bookings[e.id] : undefined, p = `${e.id}:${change ? 'change' : 'book'}:`, f = useForm(p, done), price = (was?.amount ?? e.quote?.amount)?.split(' ') ?? [], x = f.errors;
+  // What was prepared belongs to this quote, this day and this booking. When one of them changes, or on Cancel, the form starts again from the record.
+  const basis = JSON.stringify([e.day, state.moreDays[e.id], e.quote?.version, was]), forget = () => { for (const k of [...kept.keys()]) if (k.startsWith(p)) kept.delete(k); };
+  if (kept.get(`${p}basis`) !== basis) { const key = kept.get(`${p}key`); forget(); kept.set(`${p}key`, key); kept.set(`${p}basis`, basis); }
+  const [day, setDay] = useKept(`${p}day`, e.day ?? ''), [more, setMore] = useKept<string[]>(`${p}more`, () => state.moreDays[e.id] ?? []), [amount, setAmount] = useKept(`${p}amount`, price[1] ?? ''), [currency, setCurrency] = useKept<BookCommand['currency']>(`${p}cur`, (price[0] as 'CAD') ?? ''), [evidence, setEvidence] = useKept(`${p}ev`, was?.evidence ?? ''), [deposit, setDeposit] = useKept(`${p}dep`, was?.deposit === 'received');
+  const held = change ? daysOf(state, e) : [], keeps = held.includes(day), room = roomOn(state, day, e.id), n = room.booked.length, next = n + 1, full = !!day && !keeps && room.left === 0, closed = !!day && !keeps && room.limit === 0, extra = full && room.mayAdd, others = more.filter((d) => d && d !== day), days = [day, ...others].filter(Boolean);
+  const busyOn = (id: string) => days.flatMap((d) => roomOn(state, d, e.id).booked).find((b) => (state.bookings[b.id]?.by ?? 'you') === id), shooters = TEAM.filter((m) => m.shoots), free = shooters.filter((m) => !busyOn(m.id)), usual = free.find((m) => m.id === (was?.by ?? 'you'))?.id ?? '';
+  // The answers about an extra shoot belong to these days and to the bookings on them, as they were. If any of that changes, they start empty.
+  const beside = room.booked.map((b) => b.id), about = `${days}:${days.flatMap((d) => roomOn(state, d, e.id).booked.map((b) => state.history.filter((h) => h.subjectId === b.id && h.text.startsWith('Booking ')).at(-1)?.id ?? b.id))}`, [by, setBy] = useKept(`${p}by:${about}`, extra && !change ? '' : usual), [why, setWhy] = useKept(`${p}why:${about}`, '');
+  const want = sameDay(state, day, e.id).filter((l) => l.turn !== 'booked'), nobody = !!day && !free.length, stop = closed || (full && !room.mayAdd) || nobody, nameOf = (b: { contactId: string | null }) => state.contacts.find((c) => c.id === b.contactId)?.name ?? 'Name not known', names = room.booked.map(nameOf);
+  const cmd: BookCommand = { type: 'book', key: f.key, eventId: e.id, day, more: others, amount, currency, evidence, deposit, by: by || 'nobody', extra: extra ? { limit: next, why, beside } : undefined, ...(change && { change }) };
+  const photographer = <select value={by} onChange={(v) => setBy(v.target.value)}><option value="">Choose</option>{shooters.map((m) => <option key={m.id} value={m.id} disabled={!!busyOn(m.id)}>{m.name}{busyOn(m.id) ? ', already booked that day' : ''}</option>)}</select>;
+  return <Shell name={change ? 'change' : 'book'} errors={x} command={cmd} submit={stop ? null : extra ? `Book as shoot ${next} of ${next} that day` : change ? 'Save changes' : 'Confirm booking'} onSubmit={() => f.send(cmd)} onCancel={forget}
+    after={stop ? '' : change ? `The booking is updated. ${first(row)} is not told. Nothing is sent.${days.length && row.task && row.task.due.slice(0, 10) > [...days].sort().at(-1)! ? ` A reminder is set for ${shortDate(row.task.due.slice(0, 10))}, after the event.` : ''}` : `${e.day && e.day !== day ? `The event moves to ${shortDate(day)}. ` : ''}Follow-ups for ${first(row)} are finished.${row.task?.purpose === 'review-reply' ? ' Their last message still needs an answer.' : ''}${extra ? ` ${shortDate(day)} takes ${next} shoots from now on.` : ''} Nothing is sent.`}>
+    <Field label="Event date" error={x?.day}>{(a) => <input {...a} type="date" value={day} min={keeps ? undefined : TODAY} onChange={(v) => setDay(v.target.value)} />}</Field>
+    <OtherDays days={more} set={setMore} error={x?.more} />
+    {day && <section className={`daybox ${full ? 'stop' : ''}`} aria-label="Openings on this day">
+      <p className="daybox-top"><strong>{longDate(day)}</strong><Places room={keeps ? roomOn(state, day) : room} /></p>
+      {keeps && <p>This booking already has this day.</p>}
+      {closed ? <p>The studio is closed on this day: {room.why}.</p> : n > 0 && <p>{names.join(' and ')} {n === 1 ? 'is' : 'are'} booked{full ? ', so this day is full.' : '.'}</p>}
+      {want.length > 0 && <p>{want.map((l) => l.name).join(' and ')} also {want.length === 1 ? 'wants' : 'want'} this day. Booking {first(row)} does not tell them.</p>}
+      {others.map((d) => { const r = roomOn(state, d, held.includes(d) ? '' : e.id), too = sameDay(state, d, e.id).filter((l) => l.turn !== 'booked'); return <p key={d} className="daybox-top"><strong>{longDate(d)}</strong><Places room={r} />{r.booked.some((b) => b.id !== e.id) && <span>{r.booked.filter((b) => b.id !== e.id).map(nameOf).join(' and ')} booked.</span>}{too.length > 0 && <span>{too.map((l) => l.name).join(' and ')} also {too.length === 1 ? 'wants' : 'want'} it.</span>}</p>; })}
+      {stop && <p><strong>{closed ? 'Open the day in Settings to book it.' : full && !room.mayAdd ? `${state.capacity.most} is the most you allow on one day, so ${first(row)} cannot be booked here.` : `Nobody is free. Everyone who takes photographs is already booked${others.length ? ' on one of these days' : ' that day'}.`}</strong> {(closed || !nobody) && <a className="link" href={href('settings')} onClick={shut}>Open booking settings</a>}</p>}
+      {extra && !stop && <><p>To add shoot number {next}, someone else has to photograph it. This answer is for {first(row)} only. Another booking on this day will ask again.</p>
+        <Field label={`Who photographs ${first(row)}`} error={x?.by}>{(a) => cloneElement(photographer, a)}</Field>
+        <Field label={next === 2 ? 'How you will cover both' : `How you will cover all ${next}`} error={x?.extra} hint="For example: Kiran leads a second team from 10 AM">{(a) => <input {...a} type="text" value={why} onChange={(v) => setWhy(v.target.value)} />}</Field></>}
+      {x?.room && <p className="err" role="alert"><TriangleAlert aria-hidden className="i" />{x.room}</p>}
+    </section>}
+    {!stop && <>
+      <div className="pair"><Field label="Agreed amount" error={x?.amount} hint={`For example ${EXAMPLE}.${!change && e.quote ? ` Quote version ${e.quote.version} was ${e.quote.amount}.` : ''}`}>{(a) => <input {...a} inputMode="decimal" value={amount} onChange={(v) => setAmount(v.target.value)} />}</Field>
+        <Field label="Currency" error={x?.currency}>{(a) => <Currency a={a} value={currency} set={setCurrency} />}</Field></div>
+      {!extra && <Field label="Who photographs it" error={x?.by}>{(a) => cloneElement(photographer, a)}</Field>}
+      <Field label="What confirms it" error={x?.evidence} hint="For example: signed agreement, December 14">{(a) => <input {...a} type="text" value={evidence} onChange={(v) => setEvidence(v.target.value)} />}</Field>
+      <Tick label="The deposit has been received" checked={deposit} set={setDeposit} />
+    </>}
+  </Shell>;
+}
+/** Cancelling gives the days back. What happens to the customer afterwards is a choice, not a side effect. */
+function Cancel({ row, done }: P) {
+  const { state } = useStore(), p = `${row.id}:cancel:`, f = useForm(p, done), [reason, setReason] = useKept(`${p}why`, ''), [keep, setKeep] = useKept<boolean | null>(`${p}keep`, null), cmd: CrmCommand = { type: 'cancel', key: f.key, eventId: row.id, reason, keep: !!keep }, days = daysOf(state, row.event!).map(shortDate).join(' and ');
+  return <Shell name="cancel" errors={f.errors} command={cmd} back="Keep the booking" submit="Cancel this booking" onSubmit={() => { if (keep === null) f.setErrors({ ...(reason ? {} : { reason: 'Choose why.' }), keep: 'Choose what happens to the enquiry.' }); else f.send(cmd); }} after={`${days} can be booked by somebody else. ${first(row)} is not told.${keep ? ' They go on your list for today.' : keep === false && row.task?.purpose === 'review-reply' ? ' Their last message is not answered yet.' : ''}${state.bookings[row.id]?.deposit === 'received' ? ' A deposit is on record. Any refund is yours to arrange.' : ''}`}>
+    <Field label="Why" error={f.errors?.reason}>{(a) => <select {...a} value={reason} onChange={(v) => setReason(v.target.value)}><option value="">Choose</option>{CANCELLED.map((r) => <option key={r}>{r}</option>)}</select>}</Field>
+    <fieldset className="when"><legend>What happens to the enquiry</legend>
+      <label><input type="radio" name="keep" checked={keep === true} aria-invalid={f.errors?.keep ? true : undefined} onChange={() => setKeep(true)} /><span><strong>Keep it open</strong> They may still book another day</span></label>
+      <label><input type="radio" name="keep" checked={keep === false} onChange={() => setKeep(false)} /><span><strong>Close it</strong> It moves to Archived. You can open it again</span></label>
+      {f.errors?.keep && <p className="err"><TriangleAlert aria-hidden className="i" />{f.errors.keep}</p>}</fieldset>
+  </Shell>;
+}
+/** What the customer told us. A booked day is changed under Change booking, because places have to be counted. */
+function Details({ row, done }: P) {
+  const { state } = useStore(), e = row.event!, p = `${row.id}:details:`, f = useForm(p, done), x = f.errors, asks = [...(state.known[e.id] ?? []), ...e.missing.filter((m) => m.label !== 'Exact date')];
+  const [day, setDay] = useKept(`${p}day`, e.day ?? ''), [more, setMore] = useKept<string[]>(`${p}more`, () => state.moreDays[e.id] ?? []), [place, setPlace] = useKept(`${p}place`, e.place), [a, setA] = useKept<Record<string, string>>(`${p}a`, () => Object.fromEntries((state.known[e.id] ?? []).map((k) => [k.label, k.value]))), cmd: CrmCommand = { type: 'learn', key: f.key, eventId: e.id, answers: a, day, more, place };
+  return <Shell name="details" errors={x} command={cmd} submit="Save details" onSubmit={() => f.send(cmd)} after="The record is updated. Nothing is sent.">
+    {e.stage !== 'booked' && <><Field label="Event date" error={x?.day} hint="Leave empty if they do not know yet">{(i) => <input {...i} type="date" min={TODAY} value={day} onChange={(v) => setDay(v.target.value)} />}</Field><OtherDays days={more} set={setMore} error={x?.more} /></>}
+    <Field label="City or place" error={x?.place}>{(i) => <input {...i} type="text" value={place} onChange={(v) => setPlace(v.target.value)} />}</Field>
+    {asks.map((m) => <Field key={m.label} label={m.label} hint={m.ask}>{(i) => <input {...i} type="text" value={a[m.label] ?? ''} autoComplete="off" onChange={(v) => setA({ ...a, [m.label]: v.target.value })} />}</Field>)}
+  </Shell>;
+}
+const Currency = ({ a, value, set }: { a: object; value: string; set: (v: 'CAD') => void }) => <select {...a} value={value} onChange={(v) => set(v.target.value as 'CAD')}><option value="">Choose</option><option value="CAD">CAD, Canadian dollars</option><option value="USD">USD, US dollars</option></select>;
+
+function Quote({ row, done }: P) {
+  const e = row.event!, p = `${e.id}:quote:`, f = useForm(p, done), x = f.errors, quote = e.quote?.amount.split(' ') ?? [];
+  const [amount, setAmount] = useKept(`${p}amount`, quote[1] ?? ''), [currency, setCurrency] = useKept<'CAD' | 'USD' | ''>(`${p}cur`, (quote[0] as 'CAD') ?? ''), [expires, setExpires] = useKept(`${p}exp`, addDays(TODAY, 14)), [next, setNext] = useKept(`${p}next`, addDays(TODAY, 3)), [confirmed, setConfirmed] = useKept(`${p}sure`, false);
+  const cmd: CrmCommand = { type: 'quote', key: f.key, eventId: e.id, amount, currency, expires, next, confirmed };
+  return <Shell name="quote" errors={x} command={cmd} submit="Save quote" onSubmit={() => f.send(cmd)} after={`The stage becomes Quoted and we remind you ${next ? shortDate(next) : 'on the day you choose'}. Nothing is sent.`}>
+    <div className="pair"><Field label="Amount you quoted" error={x?.amount} hint={`For example ${EXAMPLE}.`}>{(a) => <input {...a} inputMode="decimal" value={amount} onChange={(v) => setAmount(v.target.value)} />}</Field><Field label="Currency" error={x?.currency}>{(a) => <Currency a={a} value={currency} set={setCurrency} />}</Field></div>
+    <div className="pair"><Field label="Quote ends on" error={x?.expires}>{(a) => <input {...a} type="date" min={TOMORROW} value={expires} onChange={(v) => setExpires(v.target.value)} />}</Field><Field label="Remind me on" error={x?.next}>{(a) => <input {...a} type="date" min={TOMORROW} value={next} onChange={(v) => setNext(v.target.value)} />}</Field></div>
+    <Tick label={`I sent this quote to ${first(row)} myself`} checked={confirmed} set={setConfirmed} error={x?.confirmed} />
+  </Shell>;
+}
+function Remind({ row, done }: P) {
+  const p = `${row.id}:remind:`, f = useForm(p, done), x = f.errors, [on, setOn] = useKept(`${p}on`, row.task && row.task.due.slice(0, 10) > TODAY ? row.task.due.slice(0, 10) : TOMORROW), [why, setWhy] = useKept(`${p}why`, row.task?.why ?? '');
+  const cmd: CrmCommand = { type: 'remind', key: f.key, eventId: row.id, on, why };
+  return <Shell name="remind" errors={x} command={cmd} submit="Set reminder" onSubmit={() => f.send(cmd)} after={`${row.task ? 'The old reminder is replaced. ' : ''}Nothing is sent to ${first(row)}.`}>
+    <Field label="Remind me on" error={x?.on}>{(a) => <input {...a} type="date" min={TOMORROW} value={on} onChange={(v) => setOn(v.target.value)} />}</Field>
+    <Field label="What to do then" error={x?.why}>{(a) => <input {...a} type="text" value={why} onChange={(v) => setWhy(v.target.value)} />}</Field>
+  </Shell>;
+}
+function Lose({ row, done }: P) {
+  const p = `${row.id}:lose:`, f = useForm(p, done), [reason, setReason] = useKept(`${p}why`, ''), cmd: CrmCommand = { type: 'lose', key: f.key, eventId: row.id, reason };
+  return <Shell name="lose" errors={f.errors} command={cmd} submit="Close enquiry" onSubmit={() => f.send(cmd)} after={`It leaves your lists and its reminder is cancelled. You can still find it under Archived. ${first(row)} is not told.`}>
+    <Field label="Why it ended" error={f.errors?.reason}>{(a) => <select {...a} value={reason} onChange={(v) => setReason(v.target.value)}><option value="">Choose</option>{LOST.map((r) => <option key={r}>{r}</option>)}</select>}</Field>
+  </Shell>;
+}
+function Restrict({ row, done }: P) {
+  const p = `${row.id}:restrict:`, f = useForm(p, done), [reason, setReason] = useKept(`${p}why`, ''), cmd: CrmCommand = { type: 'restrict', key: f.key, eventId: row.id, reason };
+  return <Shell name="restrict" errors={f.errors} command={cmd} submit="Mark do not contact" onSubmit={() => f.send(cmd)} after={`${row.event!.channel === 'email' ? 'Emails to' : 'Calls and texts to'} ${row.event!.address} are blocked on every event that uses it. Their own messages can still be recorded.`}>
+    <Field label="Who asked, and how" error={f.errors?.reason} hint={`For example: ${first(row)} asked by phone on December 14`}>{(a) => <input {...a} type="text" value={reason} onChange={(v) => setReason(v.target.value)} />}</Field>
+  </Shell>;
+}
+function Deposit({ row, done }: P) {
+  const { state } = useStore(), p = `${row.id}:deposit:`, f = useForm(p, done), [confirmed, setConfirmed] = useKept(`${p}sure`, false), cmd: CrmCommand = { type: 'deposit', key: f.key, eventId: row.id, confirmed };
+  return <Shell name="deposit" errors={f.errors} command={cmd} submit="Record deposit" onSubmit={() => f.send(cmd)}>
+    <p>Agreed amount {state.bookings[row.id]?.amount}. This app does not take or check payments.</p>
+    <Tick label="I have seen this payment myself" checked={confirmed} set={setConfirmed} error={f.errors?.confirmed} />
+  </Shell>;
+}
+function Add({ done }: { done: P['done'] }) {
+  const f = useForm('add:', done), keep = (k: string, d = '') => useKept(`add:${k}`, d), e = f.errors;
+  const [name, setName] = keep('name'), [via, setVia] = keep('via', 'phone'), [address, setAddress] = keep('address'), [celebration, setCelebration] = keep('celebration'), [city, setCity] = keep('city'), [day, setDay] = keep('day'), [referral, setReferral] = keep('referral'), [words, setWords] = keep('words');
+  const cmd: Command = { type: 'addEnquiry', key: f.key, name, via: via as Channel, address, celebration, city, day, referral, words };
+  const text = (label: string, value: string, set: (v: string) => void, error?: string, type = 'text') => <Field label={label} error={error}>{(x) => <input {...x} type={type} value={value} autoComplete="off" onChange={(v) => set(v.target.value)} />}</Field>;
+  return <Shell name="add" errors={e} command={cmd} submit="Add enquiry" onSubmit={() => f.send(cmd)}>
+    <div className="pair">{text('Customer’s name', name, setName, e?.name)}{text('What they are celebrating', celebration, setCelebration, e?.celebration)}</div>
+    <fieldset className="opts"><legend>They want a reply by</legend>{(['phone', 'text', 'email'] as const).map((c) => <label key={c}><input type="radio" name="via" checked={via === c} onChange={() => setVia(c)} /><span>{{ phone: 'Phone', text: 'Text', email: 'Email' }[c]}</span></label>)}</fieldset>
+    <div className="pair">{text(via === 'email' ? 'Email address' : 'Phone number', address, setAddress, e?.address, via === 'email' ? 'email' : 'tel')}{text('City', city, setCity, e?.city)}</div>
+    <div className="pair"><Field label="Event date" error={e?.day} hint="Leave empty if they do not know yet">{(x) => <input {...x} type="date" value={day} min={TODAY} onChange={(v) => setDay(v.target.value)} />}</Field>
+      <Field label="Referred by" hint="So you remember who sent them">{(x) => <select {...x} value={referral} onChange={(v) => setReferral(v.target.value)}><option value="">Nobody</option>{PLANNERS.map((p) => <option key={p}>{p}</option>)}</select>}</Field></div>
+    <Field label="What they said" hint="You can leave this empty">{(x) => <textarea {...x} rows={3} value={words} onChange={(v) => setWords(v.target.value)} />}</Field>
+  </Shell>;
+}
+export function Restriction({ row }: { row: Row }) {
+  const r = row.blocked!, file = row.event?.onFile;
+  return <div className="blocked" role="group" data-form="restriction" aria-label="Contact restriction"><p><strong><Ban aria-hidden className="i" />Do not contact</strong></p><p>{r.reason}. Set by {r.by.toLowerCase()} on {shortDate(r.on)} for {r.address}.</p>{file && <p>There is a {file.channel} number on file too. Please do not use it instead.</p>}</div>;
+}
+
+const TITLE: Record<FormId, string> = { reply: 'Record their reply', close: 'Close this follow-up', verify: 'Check the original post', defer: 'Put this post off', dismiss: 'Dismiss this post', add: 'New enquiry', book: 'Confirm a booking', quote: 'Record a quote you sent', remind: 'Set a reminder', lose: 'Close this enquiry', restrict: 'Mark do not contact', deposit: 'Record the deposit', change: 'Change this booking', cancel: 'Cancel this booking', details: 'Change the details' };
+export function Forms() {
+  const { form, shut, go } = useStore(), ref = useRef<HTMLDialogElement>(null), row = form?.row;
+  useEffect(() => { const d = ref.current; if (form && d && !d.open) d.showModal(); if (!form && d?.open) d.close(); }, [form]);
+  const done = (id?: string) => { const was = form!.id; shut(); if ((was === 'add' || was === 'verify') && id) go('record', id); else if ((was === 'lose' || (was === 'cancel' && !id)) && location.hash.startsWith('#/record')) go('leads'); else focusOn('h1'); };
+  return (
+    <dialog ref={ref} className="form" aria-labelledby="formtitle" onClose={shut} onClick={(e) => { if (e.target === ref.current) shut(); }}>
+      {form && <div className="inner"><header><h2 id="formtitle">{TITLE[form.id]}</h2><button className="btn icon" aria-label="Close this form" onClick={shut}><X aria-hidden className="i" /></button></header>
+        {row && <p className="about">{row.who}, {row.title.toLowerCase()}</p>}
+        {form.id === 'add' ? <Add done={done} /> : form.id === 'reply' ? <Reply row={row!} done={done} /> : form.id === 'verify' ? <Verify row={row!} done={done} /> : form.id === 'book' || form.id === 'change' ? <Book key={form.id} row={row!} done={done} change={form.id === 'change'} /> : form.id === 'cancel' ? <Cancel row={row!} done={done} /> : form.id === 'details' ? <Details row={row!} done={done} /> : form.id === 'quote' ? <Quote row={row!} done={done} /> : form.id === 'remind' ? <Remind row={row!} done={done} /> : form.id === 'lose' ? <Lose row={row!} done={done} /> : form.id === 'restrict' ? <Restrict row={row!} done={done} /> : form.id === 'deposit' ? <Deposit row={row!} done={done} /> : <Reason row={row!} done={done} kind={form.id} />}</div>}
+    </dialog>
+  );
+}
