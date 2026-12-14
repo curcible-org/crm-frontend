@@ -119,11 +119,11 @@ export function Ready({ what, children }: { what: string; children: ReactNode })
 export function Toast() {
   const { message, hush } = useStore();
   useEffect(() => { if (!message) return; const t = setTimeout(hush, message.bad ? 12000 : 8000); return () => clearTimeout(t); }, [message?.n]);
-  return <div className="toast" role="status">{message && <div className={message.bad ? 'bad' : ''} key={message.n}>{message.bad ? <TriangleAlert aria-hidden className="i" /> : <Check aria-hidden className="i" />}<p>{message.text}</p><button className="btn icon" aria-label="Dismiss message" onClick={hush}><X aria-hidden className="i" /></button></div>}</div>;
+  return <div className="toast" role="status">{message && <div className={message.bad ? 'bad' : ''} key={message.n}>{message.bad ? <TriangleAlert aria-hidden className="i" /> : <Check aria-hidden className="i" />}<p>{message.text}</p>{message.undo && <button className="btn undo" onClick={() => { message.undo!(); hush(); }}>Undo</button>}<button className="btn icon" aria-label="Dismiss message" onClick={hush}><X aria-hidden className="i" /></button></div>}</div>;
 }
 export class Failsafe extends Component<{ children: ReactNode }, { broken: boolean }> {
   state = { broken: false };
   static getDerivedStateFromError() { return { broken: true }; }
-  render() { return this.state.broken ? <main style={{ padding: 32 }}><h1>This screen stopped working</h1><p>What was saved is safe. Reload to carry on.</p><a className="btn main" href="?">Reload</a></main> : this.props.children; }
+  render() { return this.state.broken ? <main className="page"><h1>This screen stopped working</h1><p>What was saved is safe. Reload to carry on.</p><a className="btn main" href="?">Reload</a></main> : this.props.children; }
 }
 export const todayCount = (s: Studio) => buildToday(s).queue.length;

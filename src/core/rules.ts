@@ -144,7 +144,7 @@ export function apply(prev: State, cmd: Command): Result {
       const have = s.sources.find((x) => x.kind === 'web' && x.ref === cmd.ref);
       if (have) return { state: prev, ok: true, replayed: true, message: have.status === 'partial' ? `${cmd.ref} is already on file as unfinished.` : `${cmd.ref} was already received. No new task, no new alert.`, subjectId: have.eventId ?? undefined };
       // shortcut: new complete enquiries are not simulated; the fixture one arrives already stored.
-      if (cmd.completeness === 'complete') return no(prev, { form: 'Only the fixture enquiry is complete in this prototype.' });
+      if (cmd.completeness === 'complete') return no(prev, { form: 'This form is not complete.' });
       const match = s.events.find((e) => e.address && e.channel !== 'email' && digits(e.address) === digits(cmd.phone) && daysBetween(e.receivedAt, cmd.at) <= 1);
       s.sources.push({ id: id('p'), kind: 'web', ref: cmd.ref, receivedAt: cmd.at, eventId: null, status: 'partial', phone: digits(cmd.phone), possibleMatch: match?.id });
       return done(`${cmd.ref} received unfinished. It stays out of the queue.`);

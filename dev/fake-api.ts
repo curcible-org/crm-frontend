@@ -85,11 +85,11 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     }
     if (path === '/auth/reset') return {};
     if (path === '/auth/new-password') { strong(); if (body.access_token !== 'good') refuse(400, 'This link does not work any more. Ask for a new one.'); users[0].password = body.password; start(users[0]); return { status: 'signed_in' }; }
-    const inv = /^\/invites\/([^/]+)(\/accept)?$/.exec(path);
-    if (inv && method === 'GET') { const s = Object.values(spaces).find((x) => x.invites.some((i) => i.token === inv[1])); return s ? { studio: s.w.name, email: s.invites.find((i) => i.token === inv[1]).email } : refuse(404, 'This invitation does not work any more.'); }
+    const given = () => Object.values(spaces).find((x) => x.invites.some((i) => i.token === body.token)) ?? refuse(404, 'This invitation does not work any more.');
+    if (path === '/invites/look') { const s = given(); return { studio: s.w.name, email: s.invites.find((i) => i.token === body.token)!.email }; }
     if (!user) return refuse(401, 'Sign in first.');
     const mine = () => Object.values(spaces).filter((s) => s.team.some((m) => m.user === user.id));
-    if (inv?.[2]) { const s = Object.values(spaces).find((x) => x.invites.some((i) => i.token === inv[1]))!; if (!s) refuse(404, 'This invitation does not work any more.'); const i = s.invites.find((x) => x.token === inv[1]); if (i.email !== user.email) refuse(403, 'This invitation is for another email address.'); s.team.push({ ...member(id('m'), user.id, user.name, i.role, ''), shoots: i.shoots }); s.invites = s.invites.filter((x) => x !== i); user.at = s.w.id; s.version++; }
+    if (path === '/invites/accept') { const s = given(), i = s.invites.find((x) => x.token === body.token)!; if (i.email !== user.email) refuse(403, 'This invitation is for another email address.'); s.team.push({ ...member(id('m'), user.id, user.name, i.role, ''), shoots: i.shoots }); s.invites = s.invites.filter((x) => x !== i); user.at = s.w.id; s.version++; }
     const s = mine().find((x) => x.w.id === user.at) ?? mine()[0]; if (!s) return refuse(403, 'You are not in a studio.');
     const me = s.team.find((m) => m.user === user.id)!, owner = () => { if (me.role !== 'owner') refuse(403, 'Only an owner can do this.'); }, who = () => ({ user: { id: user.id, name: user.name, email: user.email }, workspace: { ...s.w, role: me.role }, workspaces: mine().map((x) => ({ id: x.w.id, name: x.w.name, role: x.team.find((m) => m.user === user.id)!.role })) });
     const real = (x: string) => (x === 'you' ? me.id : x), searches = () => ({ runs: s.runs, spent_usd: s.spent, allowance_usd: s.w.allowance_usd, unknown_cost_runs: s.runs.filter((r) => r.cost_usd == null && r.finished_at).length }), shown = (l: Any) => { const { their_words: _t, facts: _f, ...x } = l; return x; };

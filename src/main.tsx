@@ -1,25 +1,14 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Bell, Camera, CalendarDays, ChartNoAxesColumn, Inbox as InboxIcon, Menu as MenuIcon, Plus, Search, Settings as SettingsIcon, SquareKanban, Sun, Telescope, Users, X, type LucideIcon } from 'lucide-react';
 import { ChatPanel } from './app/ChatPanel.tsx';
 import { Forms } from './app/forms.tsx';
-import { Failsafe, Seal, Toast, todayCount } from './app/parts.tsx';
+import { Failsafe, Head, Seal, Toast, todayCount } from './app/parts.tsx';
 import { Account } from './app/Account.tsx';
 import { loadMe, spaceOf, useMe, useSession } from './app/session.ts';
 import { StoreProvider, focusOn, useStore, type Route } from './app/store.tsx';
 import { inbox } from './core/crm.ts';
-import { Bookings } from './pages/Bookings.tsx';
-import { Calendar } from './pages/Calendar.tsx';
-import { Finder } from './pages/Finder.tsx';
-import { FollowUps } from './pages/FollowUps.tsx';
-import { Inbox } from './pages/Inbox.tsx';
-import { Leads } from './pages/Leads.tsx';
-import { Pipeline } from './pages/Pipeline.tsx';
-import { Record as CustomerRecord } from './pages/Record.tsx';
 import { GATES, Gate, Invite } from './pages/Gate.tsx';
-import { Reports } from './pages/Reports.tsx';
-import { Settings } from './pages/Settings.tsx';
-import { Today } from './pages/Today.tsx';
 import './app/app.css';
 
 // Three groups: people to answer, days to fill, and looking further.
@@ -28,7 +17,15 @@ const NAV: [string, string, LucideIcon][][] = [
   [['pipeline', 'Pipeline', SquareKanban], ['calendar', 'Calendar', CalendarDays], ['bookings', 'Bookings', Camera]],
   [['finder', 'Lead Finder', Telescope], ['reports', 'Reports', ChartNoAxesColumn], ['settings', 'Settings', SettingsIcon]],
 ];
-const PAGES: Record<string, () => ReactNode> = { today: Today, inbox: Inbox, followups: FollowUps, leads: Leads, record: CustomerRecord, pipeline: Pipeline, calendar: Calendar, bookings: Bookings, finder: Finder, reports: Reports, settings: Settings };
+// Each page is loaded when it is first opened. The others follow when the browser has nothing else to do.
+const FILES = {
+  today: () => import('./pages/Today.tsx').then((m) => m.Today), inbox: () => import('./pages/Inbox.tsx').then((m) => m.Inbox), followups: () => import('./pages/FollowUps.tsx').then((m) => m.FollowUps), leads: () => import('./pages/Leads.tsx').then((m) => m.Leads),
+  record: () => import('./pages/Record.tsx').then((m) => m.Record), pipeline: () => import('./pages/Pipeline.tsx').then((m) => m.Pipeline), calendar: () => import('./pages/Calendar.tsx').then((m) => m.Calendar), bookings: () => import('./pages/Bookings.tsx').then((m) => m.Bookings),
+  finder: () => import('./pages/Finder.tsx').then((m) => m.Finder), reports: () => import('./pages/Reports.tsx').then((m) => m.Reports), settings: () => import('./pages/Settings.tsx').then((m) => m.Settings),
+};
+const PAGES: Record<string, ComponentType> = Object.fromEntries(Object.entries(FILES).map(([id, load]) => [id, lazy(() => load().then((page) => ({ default: page })))]));
+/** The page’s own heading and grey lines stay in place while it loads. */
+const Opening = ({ title }: { title: string }) => <div className="page"><Head title={title} /><div className="reading" role="status"><span className="sr">Opening {title}</span><i /><i /><i /><i /></div></div>;
 const TITLES: Record<string, string> = { record: 'Customer record', ...Object.fromEntries(NAV.flat().map(([id, label]) => [id, label])) };
 
 function App() {
@@ -52,26 +49,29 @@ function App() {
         <nav aria-label="Main">{NAV.map((g, i) => <div key={i}>{g.map(link)}</div>)}</nav>
         <Account />
       </aside>
-      <main ref={main} key={`${route.page}/${route.page === 'inbox' ? '' : route.id ?? ''}`}>{Page ? <Page /> : <div className="page"><h1 tabIndex={-1}>There is no page here</h1><a className="btn" href={href('today')}>Go to Today</a></div>}</main>
+      <main ref={main} key={`${route.page}/${route.page === 'inbox' ? '' : route.id ?? ''}`}>{Page ? <Suspense fallback={<Opening title={TITLES[route.page]} />}><Page /></Suspense> : <div className="page"><h1 tabIndex={-1}>There is no page here</h1><a className="btn" href={href('today')}>Go to Today</a></div>}</main>
       <nav className="bottom" aria-label="Main, short">{[NAV[0][0], NAV[0][3], NAV[0][1], NAV[1][1]].map(link)}<button aria-expanded={menu} aria-controls="menu" onClick={() => setMenu(!menu)}>{menu ? <X aria-hidden className="i" /> : <MenuIcon aria-hidden className="i" />}<span>{menu ? 'Close' : 'More'}</span></button></nav>
     </div>
     <Toast />
   </div>;
 }
 
-
-// An emailed link comes back with a secret in the address. It is read once and taken out at once, so it is not kept in the history.
-const letter = (() => {
-  const p = new URLSearchParams(location.hash.replace(/^#\/?/, '')), secret = /^#\/new-password\/(.+)$/.exec(location.hash)?.[1];
+// A link from an email or an invitation has a secret in the address. It is read once and taken out at once,
+// so it is not kept in the history, in a bookmark or on a shared screen.
+const letter = { token: '', invite: '', note: '' };
+const take = () => {
+  const p = new URLSearchParams(location.hash.replace(/^#\/?/, '')), [, page, secret] = /^#\/(new-password|invite)\/(.+)$/.exec(location.hash) ?? [];
   const out = (hash: string) => history.replaceState(null, '', `${location.pathname}${hash}`);
-  if (secret) { out('#/new-password'); return { token: decodeURIComponent(secret), note: '' }; }
-  if (p.has('error') || p.has('error_code')) { out('#/sign-in'); return { token: '', note: 'This link does not work any more. Ask for a new one.' }; }
-  if (!p.has('access_token')) return { token: '', note: '' };
-  if (p.get('type') === 'recovery') { out('#/new-password'); return { token: p.get('access_token')!, note: '' }; }
-  out('#/sign-in'); return { token: '', note: 'Your email is confirmed. Sign in to begin.' };
-})();
+  if (page === 'invite') { letter.invite = plain(secret); out('#/invite'); }
+  else if (page) { letter.token = plain(secret); out('#/new-password'); }
+  else if (p.has('error') || p.has('error_code')) { letter.note = 'This link does not work any more. Ask for a new one.'; out('#/sign-in'); }
+  else if (p.has('access_token')) {
+    if (p.get('type') === 'recovery') { letter.token = p.get('access_token')!; out('#/new-password'); }
+    else { letter.note = 'Your email is confirmed. Sign in to begin.'; out('#/sign-in'); }
+  }
+};
 const plain = (x: string) => { try { return decodeURIComponent(x); } catch { return x; } };
-const read = (): Route => { const [page, id] = location.hash.replace(/^#\/?/, '').split('/'); return { page: page || 'today', id: id ? plain(id) : undefined }; };
+const read = (): Route => { take(); const [page, id] = location.hash.replace(/^#\/?/, '').split('/'); return { page: page || 'today', id: id ? plain(id) : undefined }; };
 function Root() {
   const { status, me } = useSession();
   const [route, set] = useState(read), trail = useRef<{ hash: string; top: number; link: string }[]>([]), first = useRef(true);
@@ -96,8 +96,9 @@ function Root() {
   useEffect(() => { if (!me || route.page === 'invite') return; document.title = `${TITLES[route.page] ?? 'Not found'}${me ? `, ${me.workspace.name}` : ''}`; if (first.current) first.current = false; else if ((document.activeElement as HTMLInputElement)?.type !== 'search') focusOn(route.page === 'inbox' && route.id ? '.thread h2' : 'h1'); }, [route.page, route.id, me?.workspace.name]);
   useEffect(() => { const f = () => show(true); addEventListener('agent-open', f); return () => removeEventListener('agent-open', f); }, []);
   useEffect(() => { void loadMe(); }, []);
-  if (status === 'in' && me && route.page === 'invite' && route.id) return <Invite token={route.id} />;
-  if (status !== 'in' || !me || (route.page === 'new-password' && letter.token)) return <Gate page={route.page} id={route.id} token={letter.token} note={letter.note} />;
+  useEffect(() => { if (status === 'in') { const t = setTimeout(() => Object.values(FILES).forEach((load) => void load().catch(() => undefined)), 1500); return () => clearTimeout(t); } }, [status]);
+  if (status === 'in' && me && route.page === 'invite' && letter.invite) return <Invite key={letter.invite} token={letter.invite} done={() => { letter.invite = ''; }} />;
+  if (status !== 'in' || !me || (route.page === 'new-password' && letter.token)) return <Gate page={route.page} letter={letter} />;
   return <StoreProvider key={spaceOf(me)} route={GATES.includes(route.page) ? { page: 'today' } : route}><div className="shell">
     <div className="withchat"><App />{chat && <ChatPanel shut={() => show(false)} />}</div><Forms />
   </div></StoreProvider>;

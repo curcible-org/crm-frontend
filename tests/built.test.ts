@@ -19,3 +19,8 @@ test('the built pages hold no sample names, numbers, studio name or dates', () =
 test('the search for leftovers does find them', () => assert.deepEqual(hits('Photo Factory, Kiran'), ['Kiran', 'Photo Factory']));
 test('the code has none either, also not in comments', () => { for (const f of [...files('src/').filter((x) => /\.(tsx?|css|svg)$/.test(x)), 'index.html']) assert.deepEqual(hits(readFileSync(new URL(f, root), 'utf8')), [], f); });
 test('the code does not import the practice server or the sample people', () => { for (const f of files('src/').filter((x) => /\.tsx?$/.test(x))) assert.doesNotMatch(readFileSync(new URL(f, root), 'utf8'), /from '[^']*(tests|dev)\//, f); });
+test('the built pages work under a strict content security policy', () => {
+  const html = readFileSync(new URL('dist/index.html', root), 'utf8'); assert.doesNotMatch(html, /<script(?![^>]*src=)|style=|\son\w+=|https?:/);
+  for (const f of files('dist/').filter((x) => /\.css$/.test(x))) assert.doesNotMatch(readFileSync(new URL(f, root), 'utf8'), /url\((["']?)(https?:|data:)/, f);
+  for (const f of files('src/').filter((x) => /\.tsx$/.test(x))) { const t = readFileSync(new URL(f, root), 'utf8'); assert.doesNotMatch(t, /dangerouslySetInnerHTML/, f); for (const [a] of t.matchAll(/<a [^>]*target="_blank"[^>]*>/g)) assert.match(a, /noopener noreferrer/, f); }
+});

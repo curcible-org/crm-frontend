@@ -13,7 +13,7 @@ export type FormId = 'reply' | 'close' | 'add' | 'book' | 'quote' | 'remind' | '
 let n = 0;
 interface Store {
   state: Studio; run: (c: AnyCommand, inForm?: boolean, sent?: string) => Promise<Saved>; newKey: () => string; kept: Map<string, unknown>;
-  message: { text: string; bad: boolean; n: number } | null; say: (text: string, bad?: boolean) => void; hush: () => void;
+  message: { text: string; bad: boolean; n: number; undo?: () => void } | null; say: (text: string, bad?: boolean, undo?: () => void) => void; hush: () => void;
   load: Load; offline: boolean; again: () => void;
   form: { id: FormId; row?: Row; leadId?: string } | null; open: (id: FormId, row?: Row, leadId?: string) => void; shut: () => void;
   route: Route; go: (page: string, id?: string) => void; href: (page: string, id?: string) => string;
@@ -36,12 +36,12 @@ export function StoreProvider({ route, children }: { route: Route; children: Rea
   }, [sync]);
   // Going to another page closes an open form. What was typed is kept for when it is opened again.
   useEffect(() => setForm(null), [route.page, route.id]);
-  const say = (text: string, bad = false) => setMessage({ text, bad, n: ++n });
+  const say = (text: string, bad = false, undo?: () => void) => setMessage({ text, bad, undo, n: ++n });
   const href = (page: string, id?: string) => `#/${page}${id ? `/${encodeURIComponent(id)}` : ''}`;
   const run: Store['run'] = async (c, inForm, sent) => {
     const r = await sync.run(c, sent);
     if (r.ok && c.type.endsWith('Lead')) await loadLeads();
-    if (r.ok || !inForm) say(r.message, !r.ok); else setMessage(null);
+    const back = r.ok && undoes(c); if (r.ok || !inForm) say(r.message, !r.ok, back ? () => void run({ ...back, key: crypto.randomUUID() } as AnyCommand) : undefined); else setMessage(null);
     return r;
   };
   return <Ctx value={{
@@ -70,6 +70,8 @@ export function useForm(prefix: string, onDone: (subjectId?: string) => void) {
   };
   return { key, errors, setErrors, busy, matches, send };
 }
+/** What takes an action back, for those where that is safe. Everything else asks before it saves. */
+const undoes = (c: AnyCommand) => c.type === 'dismissLead' || c.type === 'deferLead' ? { type: 'restoreLead', leadId: c.leadId } : c.type === 'removePartner' ? { type: 'addPartner', name: c.name } : null;
 export const focusOn = (selector: string) => setTimeout(() => (document.querySelector<HTMLElement>(`.stage ${selector}`) ?? document.querySelector<HTMLElement>('.stage h1'))?.focus(), 40);
 
 // ---- contacting a customer, as logic only ----

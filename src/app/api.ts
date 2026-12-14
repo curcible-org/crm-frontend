@@ -16,7 +16,7 @@ async function ask(path: string, method: string, body?: unknown): Promise<Respon
   } catch { throw new ApiError(OFFLINE, 0); }
   if (r.ok) return r;
   const detail = await r.json().then((x) => x.detail, () => null);
-  if (r.status === 401 && !path.startsWith('/auth/')) signedOut();
+  if (r.status === 401 && !path.startsWith('/auth/') && path !== '/invites/look') signedOut();
   throw new ApiError(typeof detail === 'string' ? detail : r.status === 422 ? 'Something in this form is not filled in correctly.' : r.status === 429 ? 'Too many tries. Wait a few minutes, then try again.' : r.status >= 500 ? OFFLINE : 'This did not work. Try again.', r.status >= 502 && r.status <= 504 && typeof detail !== 'string' ? 0 : r.status);
 }
 const json = async <T>(path: string, method: string, body?: unknown): Promise<T> => {

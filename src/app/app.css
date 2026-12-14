@@ -247,3 +247,4 @@ button:disabled { cursor: default; }
 @container stage (min-width: 720.02px) and (max-width: 1080px) { .side .account > :is(p, label) { display: none; } } /* Settings has them too */
 @container stage (max-width: 720px) { .leads .head:has(.acts > :nth-child(3)) { flex-wrap: wrap; } .leads .head:has(.acts > :nth-child(3)) .acts { width: 100%; } .leads .head:not(:has(.acts > :nth-child(3))) { position: static; } .leads .head:not(:has(.acts > :nth-child(3))) > div:first-child { padding-right: 0; } .leads .head:not(:has(.acts > :nth-child(3))) .acts > .agentopen { position: static; } .leads .head .acts { flex-wrap: nowrap; } }
 .diary > section + section { margin-top: 18px; }
+.toast .btn.undo { background: transparent; border-color: rgb(255 255 255 / .6); color: #fff; min-height: 36px; } .toast .btn.undo:hover { background: rgb(255 255 255 / .15); }

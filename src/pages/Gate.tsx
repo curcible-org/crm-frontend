@@ -1,6 +1,6 @@
 // Before the app: sign in, sign up, a forgotten password, a new password, and an invitation to a studio.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ApiError, get, post, said } from '../app/api.ts';
+import { ApiError, post, said } from '../app/api.ts';
 import { Field, FormError, useErrorFocus } from '../app/forms.tsx';
 import { enter, loadMe, signOut, signedIn, useSession, type Me } from '../app/session.ts';
 
@@ -28,15 +28,15 @@ function Form({ button, check, send, children, done }: { button: string; check: 
 const Text = ({ label, error, hint, value, set, type = 'text', auto }: { label: string; error?: string; hint?: string; value: string; set: (v: string) => void; type?: string; auto: string }) => <Field label={label} error={error} hint={hint}>{(a) => <input {...a} type={type} autoComplete={auto} value={value} onChange={(e) => set(e.target.value)} />}</Field>;
 
 /** Only the part of the app a signed-out person may see. A pasted link opens its page after signing in. */
-export function Gate({ page, id, token, note }: { page: string; id?: string; token: string; note: string }) {
+export function Gate({ page, letter }: { page: string; letter: { token: string; invite: string; note: string } }) {
   const { status, ended } = useSession();
   if (status === 'loading') return <main className="gate"><p role="status">Opening</p></main>;
   if (status === 'offline') return <Card title="The server is not answering"><p>Check your connection, then try again. Nothing was changed.</p><p className="acts"><button className="btn main" onClick={() => void loadMe()}>Try again</button></p></Card>;
   if (page === 'sign-up') return <SignUp />;
   if (page === 'reset') return <Reset />;
-  if (page === 'new-password') return <NewPassword token={token || id || ''} />;
-  if (page === 'invite' && id) return <Invite token={id} />;
-  return <SignIn note={note || (ended ? 'You were signed out. Sign in to carry on. What you typed is still here.' : '')} />;
+  if (page === 'new-password') return <NewPassword token={letter.token} done={() => { letter.token = ''; }} />;
+  if (page === 'invite') return letter.invite ? <Invite key={letter.invite} token={letter.invite} done={() => { letter.invite = ''; }} /> : <Card title="Open your invitation link again"><p>For safety the link is not kept in the address. Use the one the studio sent you.</p><p className="other"><a className="link" href="#/sign-in">Go to sign in</a></p></Card>;
+  return <SignIn note={letter.note || (ended ? 'You were signed out. Sign in to carry on. What you typed is still here.' : '')} />;
 }
 function SignIn({ note, to, email: known = '' }: { note?: string; to?: () => Promise<void>; email?: string }) {
   const [email, setEmail] = useState(known), [password, setPassword] = useState('');
@@ -61,21 +61,21 @@ function Reset() {
     <Form button="Send the link" done={done} check={() => ({ email: !mail(email) && 'Enter your email address.' })} send={async () => { setDone(''); await post('/auth/reset', { email: email.trim() }); setDone(`If ${email.trim()} has an account, a link is on its way.`); }}>{(e) => <Text label="Email" type="email" auto="username" value={email} set={setEmail} error={e?.email} />}</Form>
     <p className="other"><a className="link" href="#/sign-in">Back to sign in</a></p></Card>;
 }
-function NewPassword({ token }: { token: string }) {
+function NewPassword({ token, done }: { token: string; done: () => void }) {
   const [password, setPassword] = useState(''), [again, setAgain] = useState('');
   if (!token) return <Card title="This link does not work any more"><p>Ask for a new one. Each link works once.</p><p className="other"><a className="link" href="#/reset">Send a new link</a></p></Card>;
-  return <Card title="Choose a new password"><Form button="Save and sign in" check={() => ({ password: password.length < 8 && LONG, again: again !== password && 'The two passwords are not the same.' })} send={async () => { await post('/auth/new-password', { access_token: token, password }); location.hash = '#/today'; await signedIn(); }}>
+  return <Card title="Choose a new password"><Form button="Save and sign in" check={() => ({ password: password.length < 8 && LONG, again: again !== password && 'The two passwords are not the same.' })} send={async () => { await post('/auth/new-password', { access_token: token, password }); done(); location.hash = '#/today'; await signedIn(); }}>
     {(e) => <><Text label="New password" type="password" auto="new-password" value={password} set={setPassword} error={e?.password} hint={LONG} /><Text label="The same password again" type="password" auto="new-password" value={again} set={setAgain} error={e?.again} /></>}</Form></Card>;
 }
-async function join(token: string) { const me = await post<Me>(`/invites/${encodeURIComponent(token)}/accept`); location.hash = '#/today'; enter(me); await signedIn(); }
+async function join(token: string) { const me = await post<Me>('/invites/accept', { token }); location.hash = '#/today'; enter(me); await signedIn(); }
 /** An invitation link, for somebody who is signed in and for somebody who is not. */
-export function Invite({ token }: { token: string }) {
+export function Invite({ token, done }: { token: string; done: () => void }) {
   const { me } = useSession(), [to, setTo] = useState<{ studio: string; email: string } | null>(null), [problem, setProblem] = useState<{ gone: boolean; text: string } | null>(null);
-  const load = () => { setProblem(null); get<{ studio: string; email: string }>(`/invites/${encodeURIComponent(token)}`).then(setTo, (e) => setProblem({ gone: e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429, text: said(e) })); };
+  const load = () => { setProblem(null); post<{ studio: string; email: string }>('/invites/look', { token }).then(setTo, (e) => setProblem({ gone: e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429, text: said(e) })); };
   useEffect(load, [token]);
   if (problem) return <Card title={problem.gone ? 'This invitation does not work any more' : 'Could not open the invitation'}><p>{problem.gone ? 'It was used, cancelled, or it is too old. Ask the studio for a new one.' : problem.text}</p><p className="acts">{problem.gone ? <a className="btn" href={me ? '#/today' : '#/sign-in'}>{me ? 'Go to Today' : 'Sign in'}</a> : <button className="btn main" onClick={load}>Try again</button>}</p></Card>;
   if (!to) return <main className="gate"><p role="status">Opening the invitation</p></main>;
   if (!me) return <SignUp invite={{ token, ...to }} />;
   if (me.user.email.toLowerCase() !== to.email.toLowerCase()) return <Card title={`Join ${to.studio}`}><p>This invitation is for {to.email}. You are signed in as {me.user.email}.</p><Form button="Sign out, then join" check={() => ({})} send={signOut}>{() => null}</Form><p className="other"><a className="link" href="#/today">Stay signed in</a></p></Card>;
-  return <Card title={`Join ${to.studio}`}><p>You will see its customers and bookings. Your other studios stay as they are.</p><Form button="Join the studio" check={() => ({})} send={() => join(token)}>{() => null}</Form><p className="other"><a className="link" href="#/today">Not now</a></p></Card>;
+  return <Card title={`Join ${to.studio}`}><p>You will see its customers and bookings. Your other studios stay as they are.</p><Form button="Join the studio" check={() => ({})} send={() => join(token).then(done)}>{() => null}</Form><p className="other"><a className="link" href="#/today">Not now</a></p></Card>;
 }
