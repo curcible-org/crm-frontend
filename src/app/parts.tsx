@@ -38,7 +38,7 @@ export function Tile({ day, note, size = '' }: { day: string | null; note?: stri
 export type Kind = 'asked' | 'quoted' | 'booked';
 export const kindOf = (l: Lead): Kind => (l.turn === 'booked' ? 'booked' : l.stage === 'Quoted' ? 'quoted' : 'asked');
 export const Frame = ({ kind }: { kind: Kind }) => <i aria-hidden className={`fr ${kind}`} />;
-export const Stage = ({ lead }: { lead: Lead }) => (lead.row?.event ? <span className="stagetag"><Frame kind={kindOf(lead)} />{lead.stage}</span> : <span className="stagetag">{lead.stage}</span>);
+export const Stage = ({ lead }: { lead: Lead }) => (lead.row?.event ? <span className={`stagetag chip ${kindOf(lead)}`}><Frame kind={kindOf(lead)} />{lead.stage}</span> : <span className="stagetag chip">{lead.stage}</span>);
 export const Key = () => <ul className="key" aria-label="What the shapes mean"><li><Frame kind="asked" />Asked</li><li><Frame kind="quoted" />Quoted</li><li><Frame kind="booked" />Booked</li><li><i aria-hidden className="fr care" />More enquiries than openings</li></ul>;
 
 /** How many shoots a day takes and who has them. */
