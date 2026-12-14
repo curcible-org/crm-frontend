@@ -65,7 +65,7 @@ function NewPassword({ token, done }: { token: string; done: () => void }) {
   const [password, setPassword] = useState(''), [again, setAgain] = useState('');
   if (!token) return <Card title="This link does not work any more"><p>Ask for a new one. Each link works once.</p><p className="other"><a className="link" href="#/reset">Send a new link</a></p></Card>;
   return <Card title="Choose a new password"><Form button="Save and sign in" check={() => ({ password: password.length < 8 && LONG, again: again !== password && 'The two passwords are not the same.' })} send={async () => { await post('/auth/new-password', { access_token: token, password }); done(); location.hash = '#/today'; await signedIn(); }}>
-    {(e) => <><Text label="New password" type="password" auto="new-password" value={password} set={setPassword} error={e?.password} hint={LONG} /><Text label="The same password again" type="password" auto="new-password" value={again} set={setAgain} error={e?.again} /></>}</Form></Card>;
+    {(e) => <><Text label="New password" type="password" auto="new-password" value={password} set={setPassword} error={e?.password} hint={LONG} /><Text label="The same password again" type="password" auto="new-password" value={again} set={setAgain} error={e?.again} /></>}</Form><p className="other"><a className="link" href="#/reset">Send a new link</a></p></Card>;
 }
 async function join(token: string) { const me = await post<Me>('/invites/accept', { token }); location.hash = '#/today'; enter(me); await signedIn(); }
 /** An invitation link, for somebody who is signed in and for somebody who is not. */

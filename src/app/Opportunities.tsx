@@ -11,14 +11,17 @@ const PER_PAGE = 25;
 export function Decide({ lead: l }: { lead: FoundLead }) {
   const { run, newKey, open, href, kept } = useStore(), [busy, setBusy] = useState(false), name = nameOf(l);
   if (l.status === 'taken') return l.event_id ? <a className="btn small" href={href('record', l.event_id)}>Open enquiry</a> : null;
-  const go = async (type: 'takeLead' | 'dismissLead' | 'restoreLead') => {
+  const go = async (type: 'takeLead' | 'dismissLead' | 'restoreLead', from: HTMLElement) => {
+    const row = from.closest('tr, li'), near = row?.nextElementSibling ?? row?.previousElementSibling;
     setBusy(true);
     const r = await run(type === 'dismissLead' ? { type, key: newKey(), leadId: l.id, reason: '' } : { type, key: newKey(), leadId: l.id }, type === 'takeLead');
     setBusy(false);
+    // The row goes away, so the keyboard moves to the next lead instead of back to the top.
+    if (r.ok) setTimeout(() => { if (document.activeElement === document.body) (near?.isConnected ? near.querySelector<HTMLElement>('a') : document.querySelector<HTMLElement>('.stage h1'))?.focus(); }, 60);
     if (type === 'takeLead' && !r.ok) { kept.set(`${l.id}:take:found`, r.matches); open('take', undefined, l.id); } // somebody on file may be the same person, and only a person can tell
   };
-  if (l.status === 'dismissed') return <button className="btn small" disabled={busy} onClick={() => void go('restoreLead')} aria-label={`Bring back ${name}`}>Bring back</button>;
-  return <span className="decide">{!l.blocked && <button className="btn small main" disabled={busy} onClick={() => void go('takeLead')} aria-label={`Take ${name}`}>Take</button>}<button className="btn small" disabled={busy} onClick={() => void go('dismissLead')} aria-label={`Dismiss ${name}`}>Dismiss</button></span>;
+  if (l.status === 'dismissed') return <button className="btn small" disabled={busy} onClick={(e) => void go('restoreLead', e.currentTarget)} aria-label={`Bring back ${name}`}>Bring back</button>;
+  return <span className="decide">{!l.blocked && <button className="btn small main" disabled={busy} onClick={(e) => void go('takeLead', e.currentTarget)} aria-label={`Take ${name}`}>Take</button>}<button className="btn small" disabled={busy} onClick={(e) => void go('dismissLead', e.currentTarget)} aria-label={`Dismiss ${name}`}>Dismiss</button></span>;
 }
 const Pay = ({ l }: { l: FoundLead }) => <>{pays(l) || 'Not known'}{paidBy(l) && <small>{paidBy(l)}</small>}</>;
 

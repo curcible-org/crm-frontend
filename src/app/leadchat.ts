@@ -23,7 +23,7 @@ const CLIENTS: Record<Search['type'], Record<string, string>> = {
 export const service = (x: string) => SERVICES[x] ?? (x.charAt(0).toUpperCase() + x.slice(1)).replace(/_/g, ' ');
 /** The other way round, so what a person types is stored under its usual name. */
 export const serviceCode = (x: string) => Object.entries(SERVICES).find(([k, v]) => [k, v.toLowerCase()].includes(x.trim().toLowerCase()))?.[0] ?? x.trim().toLowerCase().replace(/\s+/g, '_');
-export const words = (s: Search) => `${s.services.map(service).join(' and ')} in ${s.city}, within ${s.radius_miles} miles, jobs from $${s.min_budget_usd}`;
+export const words = (s: Search) => `${s.services.map(service).join(' and ')} in ${s.city}, within ${s.radius_miles} miles, jobs from US$${s.min_budget_usd}`;
 /** Who the search is for, and the user's level in a service. What the user said wins over the usual. */
 export const clients = (s: Search) => (s.target_clients?.length ? s.target_clients : s.services.map((x) => CLIENTS[s.type][x]).filter(Boolean));
 export const full = (s: Search) => words(s) + (s.details ? `. ${s.details}` : '');
