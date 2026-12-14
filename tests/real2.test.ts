@@ -7,6 +7,7 @@ import { Sync, type AnyCommand } from '../src/app/sync.ts';
 import { asRead, wanting, type Checked, type FileRead } from '../src/core/imports.ts';
 import { customers } from '../src/core/customers.ts';
 import { dueNow, isDone, partOf, stepsOf, ticked } from '../src/core/after.ts';
+import { nameless, type Gone } from '../src/core/erase.ts';
 import { TODAY, addDays } from '../src/core/model.ts';
 import { lineOf, quoteText, quotesOf, total, type Typed } from '../src/core/stage2.ts';
 
@@ -139,4 +140,19 @@ test('step 10: deleting a customer, and a studio that is kept after all', only, 
   const name = (await get<any>('/me')).workspace.name; await assert.rejects(post('/workspace/delete', { name, password: 'not-the-one' }), (e: ApiError) => e.status === 422);
   assert.ok((await post<any>('/workspace/delete', { name, password })).deleted_on); as('ben'); await assert.rejects(get('/state'), (e: ApiError) => e.status === 403 && e.code === 'studio_deleted'); as('owner'); await assert.rejects(get('/state'), (e: ApiError) => e.code === 'closing');
   await post('/workspace/keep'); await sync.refresh(); assert.ok(customers(s()).has(grace));
+});
+
+test('24.1 and 24.9: the numbers before deleting, and a record from a public post', only, async (t) => {
+  const { sync, run, add } = await studio('posts'), s = () => sync.state!, holt = await add('Grace Holt', '416 555 0199'), id = s().events.find((e) => e.id === holt)!.contactId!, look = (x: string) => get<Gone>(`/customers/${x}/delete`);
+  await add('Grace Kim', '416 555 0188');
+  const first = await look(id).catch((e: ApiError) => e); if (first instanceof ApiError && [404, 405].includes(first.status)) return t.skip('this backend has no preview');
+  for (const text of ['Grace Holt likes mornings', 'Grace likes evenings']) await post('/chat', { messages: [{ role: 'user', text }], search_running: false });
+  const told = await look(id); assert.ok(told.removed.lines! >= 2, JSON.stringify(told)); assert.ok(told.kept.lines! >= 1, JSON.stringify(told)); assert.ok(!/morning|evening/.test(JSON.stringify(told)));
+  await sync.refresh(); assert.deepEqual(await post(`/customers/${id}/delete`, { name: 'Grace Holt', seen: sync.version, key: key() }), told);
+  const { run_id } = await post<{ run_id: string }>('/searches', { type: 'individual', city: 'Toronto', radius_miles: 25, services: ['wedding'], details: '', target_clients: [], experience_level: null, portfolio_url: null });
+  for (let i = 0; i < 80 && !(await get<{ finished_at: string | null }>(`/searches/${run_id}`)).finished_at; i++) await new Promise((f) => setTimeout(f, 250));
+  let found = ''; for (const l of await get<{ id: string; phone?: string | null; email?: string | null; status: string }[]>('/leads')) { if (l.phone || l.email) continue; const e = (await run({ type: 'takeLead', leadId: l.id })).subjectId!; if (nameless(s(), e)) { found = e; break; } }
+  assert.ok(found, 'no public post was found'); const path = `/customers/${found}/delete`, sure = { sure: true, seen: sync.version, key: key() }, before = await look(found); assert.equal(before.removed.events, 1);
+  const { as } = await join('posts'); as('ben'); await assert.rejects(look(found), bad(403, /./)); await assert.rejects(post(path, sure), bad(403, /./)); as('owner'); await sync.refresh(); sure.seen = sync.version;
+  await assert.rejects(post(path, { ...sure, sure: false, key: key() }), (e: ApiError) => e.status === 422 && !!e.errors?.sure); assert.deepEqual(await post(path, sure), before); await sync.refresh(); assert.ok(!s().events.some((e) => e.id === found));
 });

@@ -9,7 +9,7 @@ import { Sync, type Same, type Saved } from './sync.ts';
 
 export interface Route { page: string; id?: string }
 export type Load = 'ready' | 'loading' | 'failed';
-export type FormId = 'reply' | 'close' | 'add' | 'book' | 'quote' | 'remind' | 'lose' | 'restrict' | 'change' | 'cancel' | 'details' | 'note' | 'contact' | 'message' | 'take' | 'deferLead' | 'dismissLead' | 'customer' | 'merge' | 'pay' | 'refund' | 'crossOut' | 'plan' | 'steps' | 'erase';
+export type FormId = 'reply' | 'close' | 'add' | 'book' | 'quote' | 'remind' | 'lose' | 'restrict' | 'change' | 'cancel' | 'details' | 'note' | 'contact' | 'message' | 'take' | 'deferLead' | 'dismissLead' | 'customer' | 'merge' | 'pay' | 'refund' | 'crossOut' | 'plan' | 'steps' | 'erase' | 'eraseRecord';
 /** An event by its id, also when it is closed and has no row any more. */
 export interface About { id: string; paymentId?: string }
 let n = 0;

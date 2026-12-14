@@ -65,7 +65,7 @@ export function files(s: Any, me: Any, user: Any, method: string, path: string, 
   const st = s.state, owner = () => { if (me.role !== 'owner') refuse(403, 'Only an owner can do this.'); }, secret = () => crypto.randomUUID().replace(/-/g, '').slice(0, 10), [, a, b, c] = path.split('/');
   if (a === 'export' && method === 'POST') { owner(); if (!['customers', 'shoots', 'payments', 'blocked'].includes(b)) refuse(404, 'Not found.'); write('export', `downloaded the ${b === 'blocked' ? 'do not contact list' : b}`); return { file: table(s, b), type: 'text/csv; charset=utf-8' }; }
   if (a === 'customers' && c === 'export') { owner(); const file = about(s, b); write('customer', 'downloaded everything about a customer'); return { file, type: 'text/plain; charset=utf-8' }; }
-  if (a === 'customers' && c === 'delete') { owner(); return remove(s, b, body, now, write); }
+  if (a === 'customers' && c === 'delete') { owner(); return remove(s, b, body, now, write, method === 'GET'); }
   if (path === '/workspace/delete') { owner(); if (String(body.name).trim().toLowerCase() !== s.w.name.toLowerCase()) refuse(400, `Type ${s.w.name}.`); if (body.password !== user.password) refuse(400, 'The password is not right.'); s.w.deleted_on = new Date(Date.parse(now) + 7 * 864e5).toISOString(); if (s.form) s.form.was = [s.form.on, (s.form.on = false)][0]; s.calWas = s.cal; s.cal = {}; return { deleted_on: s.w.deleted_on }; }
   if (a !== 'imports') return undefined;
   owner(); const last = s.imported, until = (x: Any) => addDays(x.at.slice(0, 10), 7), lastOf = () => (last && !last.undone && until(last) >= now.slice(0, 10) ? { id: last.id, at: last.at, by: last.by, added: last.added.length, filled: last.filled.length, until: until(last) } : null);
@@ -103,20 +103,23 @@ export function files(s: Any, me: Any, user: Any, method: string, path: string, 
 }
 
 // ---- deleting a customer ----
-function remove(s: Any, id: string, body: Any, now: string, write: (kind: string, what: string) => void) {
-  s.gone ??= {}; if (s.gone[body.key]) return s.gone[body.key];
-  const st = s.state, c = st.contacts.find((x: Any) => x.id === id) ?? refuse(404, 'This customer is no longer here.');
-  if (String(body.name).trim().toLowerCase() !== c.name.trim().toLowerCase()) refuse(422, 'x', { errors: { name: `Type the name as it is here: ${c.name}` } });
-  const mine = everyEvent(st).filter((e) => e.contactId === id), ids = mine.map((e) => e.id);
-  if (st.events.some((e: Any) => ids.includes(e.id) && e.stage === 'booked' && (!e.day || e.day >= now.slice(0, 10)))) refuse(409, 'A shoot is still to come. Cancel the booking first.');
-  if ([id, ...ids].some((x) => (s.touched[x] ?? 0) > body.seen)) refuse(409, 'Someone else changed this while you were working. Look at it again, then delete.', { code: 'changed' });
+function remove(s: Any, id: string, body: Any, now: string, write: (kind: string, what: string) => void, look = false) {
+  s.gone ??= {}; if (!look && s.gone[body.key]) return s.gone[body.key];
+  const st = s.state, post = everyEvent(st).find((e) => e.id === id && !e.contactId), c = st.contacts.find((x: Any) => x.id === id) ?? (post ? { name: '', ways: [] } : refuse(404, 'This record is no longer here.'));
+  if (!look && post && !body.sure) refuse(422, 'x', { errors: { sure: 'Tick the box to delete this record.' } });
+  if (!look && !post && String(body.name).trim().toLowerCase() !== c.name.trim().toLowerCase()) refuse(422, 'x', { errors: { name: `Type the name as it is here: ${c.name}` } });
+  const mine = post ? [post] : everyEvent(st).filter((e) => e.contactId === id), ids = mine.map((e) => e.id);
+  if (!look && st.events.some((e: Any) => ids.includes(e.id) && e.stage === 'booked' && (!e.day || e.day >= now.slice(0, 10)))) refuse(409, 'A shoot is still to come. Cancel the booking first.');
+  if (!look && [id, ...ids].some((x) => (s.touched[x] ?? 0) > body.seen)) refuse(409, 'Someone else changed this while you were working. Look at it again, then delete.', { code: 'changed' });
   const count = (o: Any = {}) => ids.reduce((n, x) => n + (o[x]?.length ?? 0), 0), paid = ids.flatMap((x) => (st.payments?.[x] ?? []).filter((p: Any) => !p.crossed)), theirs = (a: string) => c.ways.some((w: Way) => sameWay({ kind: a.includes('@') ? 'email' : 'phone', address: a }, w));
-  const answer = { removed: { events: ids.length, messages: count(st.threads), quotes: count(st.quotes) }, kept: { payments: paid.length, blocks: st.restrictions.filter((r: Any) => theirs(r.address)).length } };
+  const named = (m: Any) => !!c.name && !!m.text?.includes(c.name);
+  const answer = { removed: { events: ids.length, messages: count(st.threads), quotes: count(st.quotes), lines: Object.values(s.talk as Record<string, Any[]>).flat().filter(named).length, facts: 0 }, kept: { lines: 0, payments: paid.length, blocks: st.restrictions.filter((r: Any) => theirs(r.address)).length } };
+  if (look) return answer;
   st.deletedPayments = [...(st.deletedPayments ?? []), ...paid.map(({ kind, on, cents, currency, how }: Any) => ({ kind, on, cents, currency, how }))];
   st.contacts = st.contacts.filter((x: Any) => x.id !== id); st.events = st.events.filter((e: Any) => !ids.includes(e.id)); st.archive = st.archive.filter((a: Any) => !ids.includes(a.event?.id ?? a.id)); st.tasks = st.tasks.filter((t: Any) => !ids.includes(t.eventId)); st.sources = st.sources.filter((x: Any) => !ids.includes(x.eventId)); st.history = st.history.filter((h: Any) => ![id, ...ids].includes(h.subjectId)); st.strays = st.strays.filter((m: Any) => !theirs(m.from));
   for (const k of ['threads', 'quotes', 'payments', 'plans', 'bookings', 'moreDays', 'known', 'looksAfter', 'steps']) if (st[k]) for (const x of ids) delete st[k][x];
   st.merges = (st.merges ?? []).filter((m: Any) => m.keep_id !== id && m.other_id !== id); st.notSame = (st.notSame ?? []).filter((p: string[]) => !p.includes(id)); for (const r of st.restrictions) if (theirs(r.address)) r.reason = 'From a deleted customer';
   if (s.form) s.form.held = s.form.held.filter((h: Any) => !theirs(h.x.address)); for (const l of s.leads) if (ids.includes(l.event_id)) l.status = 'removed'; s.leads = s.leads.filter((l: Any) => l.status !== 'removed');
-  for (const k of Object.keys(s.talk)) s.talk[k] = s.talk[k].filter((m: Any) => !m.text?.includes(c.name)); for (const l of s.log) if ([id, ...ids].includes(l.subject_id)) delete l.reason;
+  for (const k of Object.keys(s.talk)) s.talk[k] = s.talk[k].filter((m: Any) => !named(m)); for (const l of s.log) if ([id, ...ids].includes(l.subject_id)) delete l.reason;
   s.version++; write('customer', 'deleted a customer'); return (s.gone[body.key] = answer);
 }

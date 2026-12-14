@@ -6,6 +6,7 @@ import { PASSWORD, makeApi } from '../dev/fake-api.ts';
 import { parse } from '../dev/files.ts';
 import { ApiError, get, post, setBase, setWorkspace } from '../src/app/api.ts';
 import { asRead, plan, unfit, wanting, type Checked, type FileRead, type Meaning } from '../src/core/imports.ts';
+import { nameless, staysText, talkText, type Gone } from '../src/core/erase.ts';
 import { withDeleted } from '../src/core/payments.ts';
 
 let jar = '', at = ''; const real = globalThis.fetch;
@@ -47,4 +48,15 @@ test('what the page says before and while choosing', () => {
   assert.match(wanting(['phone', '']), /name/); assert.match(wanting(['name', '']), /number/); assert.equal(wanting(['name', 'email']), ''); assert.equal(asRead(['A', 'B', 'x@y.ca'], ['name', 'name', 'email']).name, 'A B');
   const c = { new: 2, known: 3, twice: 1, unread: 1 }; assert.deepEqual(plan(c, 'skip', {}), { add: 2, fill: 0, every: false, skip: 5 }); assert.deepEqual(plan(c, 'skip', { 5: 'fill', 6: 'add' }), { add: 3, fill: 1, every: false, skip: 3 }); assert.deepEqual(plan(c, 'fill', { 5: 'add', 6: 'skip' }), { add: 3, fill: 0, every: true, skip: 3 });
   assert.deepEqual(withDeleted([{ currency: 'CAD', received: 100, owed: 5, late: 0 }], [{ currency: 'CAD', cents: 50 }, { currency: 'USD', cents: 7 }]), [{ currency: 'CAD', received: 150, owed: 5, late: 0 }, { currency: 'USD', received: 7, owed: 0, late: 0 }]);
+});
+test('a record from a public post: only a tick, and the preview changes nothing', async (t) => {
+  const s = await start(t), st = s.state, e = Object.assign(st.events.find((x: any) => x.stage !== 'booked'), { contactId: null, address: null, headline: 'Need somebody for my party' }), before = JSON.stringify(st), path = `/customers/${e.id}/delete`;
+  assert.ok(nameless(st, e.id)); assert.equal(nameless(st, st.events.find((x: any) => x.contactId).id), undefined);
+  const told = await get<Gone>(path); assert.equal(told.removed.events, 1); assert.equal(JSON.stringify(st), before);
+  await assert.rejects(post(path, { seen: 9999, key: 'r' }), (x: ApiError) => x.status === 422 && !!x.errors?.sure); assert.deepEqual(await post(path, { sure: true, seen: 9999, key: 'r' }), told); assert.equal(nameless(st, e.id), undefined);
+});
+test('what Agent was told, in words', () => {
+  const g = (lines: number, facts: number): Gone => ({ removed: { events: 1, messages: 0, quotes: 0, lines, facts }, kept: { payments: 0, blocks: 0 } });
+  assert.equal(talkText(undefined), ''); assert.equal(talkText(null), ''); assert.equal(talkText(g(0, 0)), ': nothing yet'); assert.equal(talkText(g(3, 1)), ': 3 lines in conversations and 1 thing it remembers');
+  assert.equal(staysText(0), ''); assert.match(staysText(1), /^1 line .* stays\.$/); assert.match(staysText(2), /^2 lines .* stay\.$/);
 });
