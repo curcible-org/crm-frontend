@@ -33,7 +33,7 @@ export async function loadMe() {
   catch (e) { if (e instanceof ApiError && e.status === 401) set({ status: 'out', me: null }); else if (e instanceof ApiError && e.status === 403) { openFound(''); openChat(''); set({ status: 'none', me: null }); } else if (session.status !== 'in') set({ status: 'offline' }); }
 }
 /** After signing in, or joining a studio. */
-export const signedIn = async () => { await loadMe(); tell(); };
+export const signedIn = async () => { set({ left: '' }); await loadMe(); tell(); };
 export async function signOut() {
   const was = space() || session.status === 'none';
   await post('/auth/sign-out');
@@ -41,6 +41,8 @@ export async function signOut() {
   if (was) set({ status: 'out', me: null, ended: false, left: '' });
   tell();
 }
+/** The account is gone. Nothing of this person stays in the page. */
+export function accountGone() { typed.clear(); openFound(''); openChat(''); set({ status: 'out', me: null, ended: false, left: 'Your account was deleted.' }); tell(); }
 export async function switchTo(id: string) { const me = await post<Me>('/workspace/switch', { id }); typed.clear(); location.hash = '#/today'; enter(me); tell(); }
 export const changeWorkspace = (workspace: Workspace) => enter({ ...session.me!, workspace, workspaces: session.me!.workspaces.map((w) => (w.id === workspace.id ? { ...w, name: workspace.name } : w)) });
 onSignedOut(() => { if (session.status === 'in') set({ status: 'out', me: null, ended: true }); });
@@ -57,5 +59,8 @@ onRefused(() => {
 export const sawLeft = () => set({ left: '' });
 // The cookie is shared by every tab. Another tab that changed studio must not leave this one saving into the wrong one.
 if (tabs) tabs.onmessage = () => void loadMe();
+/** The time zones a studio can choose, and the one this computer is in. */
+export const ZONES = (Intl.supportedValuesOf?.('timeZone') ?? []).filter((z) => /^(America|Pacific\/Honolulu)/.test(z));
+export const hereZone = () => { const z = Intl.DateTimeFormat().resolvedOptions().timeZone; return ZONES.includes(z) ? z : 'America/Toronto'; };
 /** A moment from the server, as the clock in the studio shows it. */
 export const whenAt = (iso: string) => new Date(iso).toLocaleString('en-CA', { timeZone: session.me?.workspace.timezone, month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\./g, '');

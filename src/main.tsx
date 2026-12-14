@@ -10,6 +10,7 @@ import { StoreProvider, focusOn, useStore, type Route } from './app/store.tsx';
 import { inbox } from './core/crm.ts';
 import { GATES, Gate, Invite } from './pages/Gate.tsx';
 import './app/app.css';
+import './app/stage2.css';
 
 // Three groups: people to answer, days to fill, and looking further.
 const NAV: [string, string, LucideIcon][][] = [
