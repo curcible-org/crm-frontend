@@ -3,16 +3,16 @@ import { useSyncExternalStore } from 'react';
 import { setStudio } from '../core/model.ts';
 import { openFound } from './found.ts';
 import { openChat } from './leadchat.ts';
-import { ApiError, get, onSignedOut, post } from './api.ts';
+import { ApiError, get, onRefused, onSignedOut, post } from './api.ts';
 
 export type Role = 'owner' | 'member';
 /** The least a studio works for. One for each currency and way of paying. */
 export interface Lowest { currency: 'CAD' | 'USD'; per: 'job' | 'hour' | 'day'; cents: number }
 export interface Workspace { id: string; name: string; role: Role; timezone: string; country: 'CA' | 'US'; currency: 'CAD' | 'USD'; allowance_usd: number; services?: string[]; service_areas?: { city: string; radius_miles: number }[]; portfolio_url?: string | null; lowest?: Lowest[] }
 export interface Me { user: { id: string; name: string; email: string }; workspace: Workspace; workspaces: { id: string; name: string; role: Role }[] }
-interface Session { status: 'loading' | 'out' | 'in' | 'offline'; me: Me | null; ended: boolean } // ended: it stopped while somebody was working
+interface Session { status: 'loading' | 'out' | 'in' | 'offline' | 'none'; me: Me | null; ended: boolean; left: string } // ended: it stopped while somebody was working. none: signed in, but in no studio. left: the studio they can no longer open
 
-let session: Session = { status: 'loading', me: null, ended: false };
+let session: Session = { status: 'loading', me: null, ended: false, left: '' };
 const listeners = new Set<() => void>();
 const set = (s: Partial<Session>) => { session = { ...session, ...s }; listeners.forEach((f) => f()); };
 export const useSession = () => useSyncExternalStore((f) => { listeners.add(f); return () => listeners.delete(f); }, () => session);
@@ -30,20 +30,28 @@ const tell = () => tabs?.postMessage('changed');
 export const enter = (me: Me) => { setStudio(me.workspace.name); openFound(spaceOf(me)); openChat(spaceOf(me)); set({ status: 'in', me, ended: false }); };
 export async function loadMe() {
   try { enter(await get<Me>('/me')); }
-  catch (e) { if (e instanceof ApiError && e.status === 401) set({ status: 'out', me: null }); else if (session.status !== 'in') set({ status: 'offline' }); }
+  catch (e) { if (e instanceof ApiError && e.status === 401) set({ status: 'out', me: null }); else if (e instanceof ApiError && e.status === 403) { openFound(''); openChat(''); set({ status: 'none', me: null }); } else if (session.status !== 'in') set({ status: 'offline' }); }
 }
 /** After signing in, or joining a studio. */
 export const signedIn = async () => { await loadMe(); tell(); };
 export async function signOut() {
-  const where = space();
+  const was = space() || session.status === 'none';
   await post('/auth/sign-out');
   typed.clear(); openFound(''); openChat('');
-  if (where) set({ status: 'out', me: null, ended: false });
+  if (was) set({ status: 'out', me: null, ended: false, left: '' });
   tell();
 }
 export async function switchTo(id: string) { const me = await post<Me>('/workspace/switch', { id }); typed.clear(); location.hash = '#/today'; enter(me); tell(); }
 export const changeWorkspace = (workspace: Workspace) => enter({ ...session.me!, workspace, workspaces: session.me!.workspaces.map((w) => (w.id === workspace.id ? { ...w, name: workspace.name } : w)) });
 onSignedOut(() => { if (session.status === 'in') set({ status: 'out', me: null, ended: true }); });
+/** Removed from the studio while it was open: the server moves the person to another one, or says there is none. */
+let asking = false;
+onRefused(() => {
+  if (asking || session.status !== 'in') return;
+  asking = true; const old = session.me!.workspace;
+  void loadMe().finally(() => { asking = false; if (session.me && session.me.workspace.id !== old.id) { typed.delete(`${session.me.user.id}:${old.id}`); location.hash = '#/today'; set({ left: old.name }); } });
+});
+export const sawLeft = () => set({ left: '' });
 // The cookie is shared by every tab. Another tab that changed studio must not leave this one saving into the wrong one.
 if (tabs) tabs.onmessage = () => void loadMe();
 /** A moment from the server, as the clock in the studio shows it. */

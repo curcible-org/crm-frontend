@@ -8,7 +8,7 @@ export const setNow = (now: string) => { NOW = now.slice(0, 16); TODAY = now.sli
 export const setStudio = (name: string) => { STUDIO = name; };
 
 export type Channel = 'text' | 'email' | 'phone' | 'public';
-export type Purpose = 'respond' | 'review-reply' | 'public-reply' | 'quote-review' | 'call' | 'follow-up' | 'check-back';
+export type Purpose = 'respond' | 'review-reply' | 'public-reply' | 'introduce' | 'quote-review' | 'call' | 'follow-up' | 'check-back';
 
 export interface Contact { id: string; name: string }
 export interface EventRec {
@@ -22,6 +22,7 @@ export interface EventRec {
   missing: { label: string; ask: string }[];
   quote?: { version: number; amount: string; issued: string; expires: string };
   referral?: string; waitingOn?: string;
+  leadId?: string; link?: string | null;            // when it came from a search: the lead, and the post or listing
 }
 export interface Task { id: string; eventId: string; purpose: Purpose; state: 'open' | 'done' | 'cancelled'; due: string; timed: boolean; why: string }
 export interface Source {

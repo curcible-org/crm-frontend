@@ -34,7 +34,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     lead('f3', 'Birch Events', { phone: '(416) 555-0142', score: 7, ...worth(34, 'unknown', null, null, 'Holds events near you. Nobody asked for a photographer.') }), lead('f4', 'Cedar Realty', { email: 'old@example.com', matched_service: 'real_estate', status: 'deferred', revisit_on: '2027-01-11' }),
     lead('f5', 'Lakeside Club', { phone: '(647) 555-0111', blocked: true }), lead('f6', 'Pine Studio Rentals', { status: 'dismissed' }),
   ];
-  const ask = { type: 'individual', city: 'Toronto', radius_miles: 25, min_budget_usd: 500, services: ['wedding', 'events'], details: '', target_clients: [], experience_level: null, portfolio_url: null };
+  const ask = { type: 'individual', city: 'Toronto', radius_miles: 25, services: ['wedding', 'events'], details: '', target_clients: [], experience_level: null, portfolio_url: null };
   spaces.s1.runs = [{ run_id: 'r1', status: 'completed', errors: ['Instagram was left out, because the search reached its limit.'], steps: [], created_at: '2026-12-13T14:56:00Z', finished_at: '2026-12-13T15:00:00Z', search: ask, cost_usd: 0.31, new_leads: 6 }]; spaces.s1.spent = 0.31;
   const sessions: Record<string, string> = {}; let n = 1; const id = (p: string) => `${p}${++n}x`;
   const api = { spaces, users, sessions, now, down: '' as '' | 'before' | 'after', slow: 0, requests: [] as { method: string; path: string; body: any }[], lastInvite: '' };
@@ -60,8 +60,8 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
       if (!found) return no({ form: 'This lead is no longer here.' }); if (found.status === 'taken') return no({ form: 'This lead is already an enquiry.' });
       const m = onFile(found.email ?? '').concat(onFile(found.phone ?? '')); if (m.length) return no(MATCH, { matches: m });
       const ev = id('e'), who = c.contactId ?? id('c'), name = found.name.split(' | ').pop(); if (!c.contactId) next.contacts.push({ id: who, name });
-      next.events.push({ id: ev, title: found.matched_service === 'wedding' ? 'Wedding' : 'Event', place: found.location, contactId: who, day: null, owner: 'you', channel: found.email ? 'email' : found.phone ? 'phone' : 'public', address: found.email ?? found.phone ?? null, stage: 'new', receivedAt: api.now, origin: found.source === 'reddit_requests' ? 'Reddit' : 'Google Maps', words: found.their_words ?? undefined, missing: [] });
-      next.tasks.push({ id: id('t'), eventId: ev, purpose: found.email || found.phone ? 'respond' : 'public-reply', state: 'open', due: api.now, timed: false, why: found.intent === 'asked' ? 'They asked for a photographer' : 'Make a first introduction' }); next.looksAfter[ev] = 'you'; note(ev, 'Taken from a search'); Object.assign(found, { status: 'taken', event_id: ev }); subject = ev; message = `${name} is now an enquiry.`;
+      next.events.push({ id: ev, title: found.matched_service === 'wedding' ? 'Wedding' : 'Event', place: found.location, contactId: who, day: null, owner: 'you', channel: found.email ? 'email' : found.phone ? 'phone' : 'public', address: found.email ?? found.phone ?? null, stage: 'new', receivedAt: api.now, origin: found.source === 'reddit_requests' ? 'Reddit' : 'Google Maps', words: found.their_words ?? undefined, leadId: found.id, link: found.source_ref, missing: [] });
+      next.tasks.push({ id: id('t'), eventId: ev, purpose: found.intent !== 'asked' ? 'introduce' : found.email || found.phone ? 'respond' : 'public-reply', state: 'open', due: api.now, timed: false, why: found.intent === 'asked' ? 'They asked for a photographer' : 'Make a first introduction' }); next.looksAfter[ev] = 'you'; note(ev, 'Taken from a search'); Object.assign(found, { status: 'taken', event_id: ev }); subject = ev; message = `${name} is now an enquiry.`;
     } else if (c.type === 'dismissLead') { Object.assign(found!, { status: 'dismissed' }); message = 'Dismissed. You can bring it back.'; }
     else if (c.type === 'deferLead') { if (!c.on) return no({ on: 'Choose a day.' }); Object.assign(found!, { status: 'deferred', revisit_on: c.on }); message = 'Put off.'; }
     else if (c.type === 'untakeLead') { const ev = found!.event_id; if (next.history.some((h) => h.subjectId === ev && h.text !== 'Taken from a search')) return no({ form: 'Something was already done on this enquiry, so it stays.' }); next.events = next.events.filter((e) => e.id !== ev); next.tasks = next.tasks.filter((t) => t.eventId !== ev); next.history = next.history.filter((h) => h.subjectId !== ev); delete next.looksAfter[ev]; Object.assign(found!, { status: 'new', event_id: null }); message = 'It is back in your leads.'; }
@@ -92,12 +92,15 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     if (!user) return refuse(401, 'Sign in first.');
     const mine = () => Object.values(spaces).filter((s) => s.team.some((m) => m.user === user.id));
     if (path === '/invites/accept') { const s = given(), i = s.invites.find((x) => x.token === body.token)!; if (i.email !== user.email) refuse(403, 'This invitation is for another email address.'); s.team.push({ ...member(id('m'), user.id, user.name, i.role, ''), shoots: i.shoots }); s.invites = s.invites.filter((x) => x !== i); user.at = s.w.id; s.version++; }
+    if (path === '/auth/sign-out') { for (const t of Object.keys(sessions)) if (sessions[t] === user.id) delete sessions[t]; cookie(''); return {}; }
+    // Removed from the open studio: everything is refused until the page asks again who it is.
+    if (user.at && path !== '/me' && !mine().some((x) => x.w.id === user.at)) return refuse(403, 'You can no longer open this studio.');
+    if (path === '/me' && !mine().some((x) => x.w.id === user.at)) user.at = mine()[0]?.w.id ?? user.at;
     const s = mine().find((x) => x.w.id === user.at) ?? mine()[0]; if (!s) return refuse(403, 'You are not in a studio.');
     const me = s.team.find((m) => m.user === user.id)!, owner = () => { if (me.role !== 'owner') refuse(403, 'Only an owner can do this.'); }, who = () => ({ user: { id: user.id, name: user.name, email: user.email }, workspace: { ...s.w, role: me.role }, workspaces: mine().map((x) => ({ id: x.w.id, name: x.w.name, role: x.team.find((m) => m.user === user.id)!.role })) });
     const real = (x: string) => (x === 'you' ? me.id : x), searches = () => ({ runs: s.runs, spent_usd: s.spent, allowance_usd: s.w.allowance_usd, unknown_cost_runs: s.runs.filter((r) => r.cost_usd == null && r.finished_at).length, saved: s.saved }), shown = (l: Any) => { const { their_words: _t, facts: _f, ...x } = l; return x; };
     const [, a, b] = path.split('/');
     switch (`${method} /${a}${b ? '/:id' : ''}`) {
-      case 'POST /auth/:id': for (const t of Object.keys(sessions)) if (sessions[t] === user.id) delete sessions[t]; cookie(''); return {};
       case 'GET /me': case 'POST /invites/:id': return who();
       case 'POST /workspace/:id': if (!mine().some((x) => x.w.id === body.id)) refuse(404, 'This studio is not yours.'); user.at = body.id; return route('GET', '/me', query, {}, user, cookie);
       case 'PUT /workspace': owner(); Object.assign(s.w, body); s.version++; return who().workspace;

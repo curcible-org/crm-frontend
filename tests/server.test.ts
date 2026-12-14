@@ -83,3 +83,19 @@ test('a taken lead can be given back, until something was done on it', async (t)
 test('after midnight an open page gets the new day, also when nothing changed', async (t) => {
   const { api, sync } = await start(t); api.now = '2026-12-15T00:01'; await sync.refresh(); assert.equal((await import('../src/core/model.ts')).TODAY, '2026-12-15');
 });
+test('removed from the open studio: nothing is read or saved there any more, and the person moves to another studio', async (t) => {
+  const { api, sync } = await start(t), session = await import('../src/app/session.ts'); (globalThis as any).location ??= { hash: '' };
+  await session.loadMe(); assert.equal(session.space().endsWith(':s1'), true);
+  api.spaces.s1.team = api.spaces.s1.team.filter((m) => m.user !== 'u1');
+  const r = await sync.run(add('k1')); assert.equal(r.ok, false); assert.match(r.message, /no longer open/);
+  for (let i = 0; i < 40 && !session.space().endsWith(':s3'); i++) await new Promise((f) => setTimeout(f, 10));
+  assert.equal(session.space().endsWith(':s3'), true); assert.equal(api.spaces.s3.state.events.length, 0);
+});
+test('a lead that never asked gets a first introduction, not an answer', async (t) => {
+  const { sync } = await start(t), { draftFor } = await import('../src/core/rules.ts'), r = await sync.run({ type: 'takeLead', key: 'k1', leadId: 'f2' }), e = sync.state!.events.find((x) => x.id === r.subjectId)!;
+  assert.equal(sync.state!.tasks.find((x) => x.eventId === e.id)!.purpose, 'introduce'); assert.match(draftFor(sync.state!, e), /introduce us/); assert.doesNotMatch(draftFor(sync.state!, e), /Thank you|reply/i);
+});
+test('somebody who is in no studio any more can still sign out', async (t) => {
+  const { api } = await start(t, 'member@example.com'); api.spaces.s1.team = api.spaces.s1.team.filter((m) => m.user !== 'u2');
+  await assert.rejects(get('/me'), (e: ApiError) => e.status === 403); await post('/auth/sign-out'); await assert.rejects(get('/me'), (e: ApiError) => e.status === 401);
+});

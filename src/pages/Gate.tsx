@@ -32,11 +32,17 @@ export function Gate({ page, letter }: { page: string; letter: { token: string; 
   const { status, ended } = useSession();
   if (status === 'loading') return <main className="gate"><p role="status">Opening</p></main>;
   if (status === 'offline') return <Card title="The server is not answering"><p>Check your connection, then try again. Nothing was changed.</p><p className="acts"><button className="btn main" onClick={() => void loadMe()}>Try again</button></p></Card>;
+  if (status === 'none' && page !== 'invite') return <NoStudio />;
   if (page === 'sign-up') return <SignUp />;
   if (page === 'reset') return <Reset />;
   if (page === 'new-password') return <NewPassword token={letter.token} done={() => { letter.token = ''; }} />;
   if (page === 'invite') return letter.invite ? <Invite key={letter.invite} token={letter.invite} done={() => { letter.invite = ''; }} /> : <Card title="Open your invitation link again"><p>For safety the link is not kept in the address. Use the one the studio sent you.</p><p className="other"><a className="link" href="#/sign-in">Go to sign in</a></p></Card>;
   return <SignIn note={letter.note || (ended ? 'You were signed out. Sign in to carry on. What you typed is still here.' : '')} />;
+}
+/** Signed in, but no studio has this person any more. */
+function NoStudio() {
+  const [problem, setProblem] = useState('');
+  return <Card title="You are not in a studio">{problem && <p className="note care" role="alert">{problem}</p>}<p>The studio may have removed you. Ask an owner for a new invitation, then open its link.</p><p className="acts"><button className="btn main" onClick={() => { signOut().catch((e) => setProblem(said(e))); }}>Sign out</button><button className="btn" onClick={() => void loadMe()}>Try again</button></p></Card>;
 }
 function SignIn({ note, to, email: known = '' }: { note?: string; to?: () => Promise<void>; email?: string }) {
   const [email, setEmail] = useState(known), [password, setPassword] = useState('');

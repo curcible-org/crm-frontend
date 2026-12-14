@@ -6,6 +6,7 @@ import { alsoFor, digits, type Row } from '../core/rules.ts';
 import { daysOf, roomOn, type Room } from '../core/capacity.ts';
 import { crowded } from '../core/crm.ts';
 import { TEAM, buildToday, dayUse, leadsFor, memo, type DayUse, type Lead, type Studio } from '../core/studio.ts';
+import { sawLeft, useSession } from './session.ts';
 import { useStore } from './store.tsx';
 import { useFound } from './found.ts';
 
@@ -55,8 +56,9 @@ export function Verb({ row }: { row: Row }) {
 }
 /** Warnings come before work. */
 export function Warnings() {
-  const { state, href, offline, again } = useStore(), over = crowded(state);
-  return offline || over.length ? <section className="warnings" aria-label="Warnings">
+  const { state, href, offline, again } = useStore(), over = crowded(state), { left } = useSession();
+  return offline || over.length || left ? <section className="warnings" aria-label="Warnings">
+    {left && <p role="alert"><TriangleAlert aria-hidden className="i" /><span><strong>You can no longer open {left}.</strong> This is another studio you work in.</span><button className="link" onClick={sawLeft}>Close</button></p>}
     {offline && <p><TriangleAlert aria-hidden className="i" /><span><strong>The server is not answering.</strong> This page may be out of date, and changes cannot be saved now.</span><button className="link" onClick={again}>Try again</button></p>}
     {over.map((r) => <p key={r.day}><TriangleAlert aria-hidden className="i" /><span><strong>{shortDate(r.day)} has {r.booked.length} bookings but takes {r.limit}.</strong></span><a className="link" href={href('calendar', r.day)}>Look at the day</a></p>)}
   </section> : null;

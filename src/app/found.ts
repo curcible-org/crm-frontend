@@ -10,7 +10,7 @@ export interface FoundLead {
   intent?: 'asked' | 'likely' | 'cold' | null; proof?: string | null; created_at?: string; posted_at?: string | null; link?: string | null;
   status?: 'new' | 'taken' | 'deferred' | 'dismissed'; revisit_on?: string | null; blocked?: boolean; event_id?: string | null; their_words?: string | null; facts?: string | null; opportunity?: Opportunity | null; wanted_on?: string | null; /** asked, fits, and nobody has opened or handled it yet */ good_new?: boolean;
 }
-export interface Search { type: 'individual' | 'business'; city: string; radius_miles: number; min_budget_usd: number; services: string[]; details?: string; target_clients?: string[]; experience_level?: string | null; portfolio_url?: string | null }
+export interface Search { type: 'individual' | 'business'; city: string; radius_miles: number; services: string[]; details?: string; target_clients?: string[]; experience_level?: string | null; portfolio_url?: string | null }
 export interface Step { id: string; node: string; source: string | null; status: string; summary: string }
 export interface Run { run_id: string; status: string; errors: string[]; steps: Step[]; created_at: string; finished_at: string | null; search?: Search | null; cost_usd?: number | null; new_leads?: number; leads?: FoundLead[] }
 export interface Searches { runs: Run[]; spent_usd: number; allowance_usd: number; unknown_cost_runs: number; saved?: Saved[] }

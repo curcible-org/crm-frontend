@@ -18,7 +18,7 @@ const usd = (n: number) => `US$${n.toFixed(2)}`;
 const result = (r: Run) => (!over(r) ? 'Looking now' : r.status === 'failed' ? `Failed. ${(r.errors[0] ?? 'Leads may have been missed').replace(/\.$/, '')}` : r.new_leads === undefined ? 'Finished' : r.new_leads === 0 ? 'Finished, nothing new found' : `Finished, ${r.new_leads} new`);
 
 export function Finder() {
-  const { href } = useStore(), { leads, searches, offline } = useFound(), me = useMe(), w = me.workspace, area = w.service_areas?.[0], usual: Search | null = w.services?.length || area ? { type: 'individual', city: area?.city ?? '', radius_miles: area?.radius_miles ?? 25, min_budget_usd: Math.floor((w.lowest?.find((x) => x.currency === 'USD' && x.per === 'job')?.cents ?? 0) / 100), services: w.services ?? [], portfolio_url: w.portfolio_url } : null, all = leads ?? [], runs = searches?.runs ?? [], running = runs.find((r) => !over(r));
+  const { href } = useStore(), { leads, searches, offline } = useFound(), me = useMe(), w = me.workspace, area = w.service_areas?.[0], usual: Search | null = w.services?.length || area ? { type: 'individual', city: area?.city ?? '', radius_miles: area?.radius_miles ?? 25, services: w.services ?? [], portfolio_url: w.portfolio_url } : null, all = leads ?? [], runs = searches?.runs ?? [], running = runs.find((r) => !over(r));
   const [tab, setTab] = useKept<'leads' | 'runs'>('d:tab', 'leads'), [show, setShow] = useKept('d:show', 'To check'), [source, setSource] = useKept('d:in', '');
   const list = all.filter((l) => (!show || stateOf(l) === show) && (!source || sourceOf(l) === source)), n = (x: string) => all.filter((l) => stateOf(l) === x).length, left = n('To check'), sources = [...new Set(all.map(sourceOf))].sort();
   return <div className="page finder">
@@ -56,37 +56,35 @@ function SavedSearches({ saved, owner, last }: { saved: Saved[]; owner: boolean;
 /** What to look for. It starts from the last search of this studio, or from what Settings says it does. */
 function Ask({ last, busy }: { last: Search | null; busy: boolean }) {
   const { say } = useStore(), [errors, setErrors] = useKept<Record<string, string> | undefined>('find:errors', undefined), [sending, setSending] = useKept('find:sending', false), ref = useErrorFocus(errors);
-  const [city, setCity] = useKept('find:city', last?.city ?? ''), [miles, setMiles] = useKept('find:miles', String(last?.radius_miles ?? 25)), [from, setFrom] = useKept('find:from', last ? String(last.min_budget_usd) : ''), [kinds, setKinds] = useKept<string[]>('find:kinds', last?.services ?? []), [other, setOther] = useKept('find:other', '');
+  const [city, setCity] = useKept('find:city', last?.city ?? ''), [miles, setMiles] = useKept('find:miles', String(last?.radius_miles ?? 25)), [kinds, setKinds] = useKept<string[]>('find:kinds', last?.services ?? []), [other, setOther] = useKept('find:other', '');
   const [type, setType] = useKept<Search['type']>('find:type', last?.type ?? 'individual'), [who, setWho] = useKept('find:who', last?.target_clients?.join(', ') ?? ''), [level, setLevel] = useKept('find:level', last?.experience_level ?? ''), [site, setSite] = useKept('find:site', last?.portfolio_url ?? ''), [details, setDetails] = useKept('find:details', last?.details ?? '');
   const list = (x: string) => x.split(',').map((y) => y.trim()).filter(Boolean), services = [...new Set([...kinds, ...list(other).map(serviceCode)])], choices = [...new Set([...Object.keys(SERVICES), ...(last?.services ?? [])])];
   useEffect(() => { if (errors) setErrors(undefined); setSending(false); }, []);
   const send = async () => {
-    const e: Record<string, string> = {}, r = Number(miles), money = from.trim() ? Number(from) : NaN;
+    const e: Record<string, string> = {}, r = Number(miles);
     if (city.trim().length < 2) e.city = 'Enter one city.';
     if (!services.length) e.services = 'Choose at least one.';
     if (!(r >= 1 && r <= 500)) e.miles = 'Enter a distance from 1 to 500.';
-    if (!(money >= 0)) e.from = 'Enter an amount, or 0.';
     if (site.trim() && !/^https?:\/\/\S+\.\S+/i.test(site.trim())) e.site = 'Start with https://';
     if (Object.keys(e).length) return setErrors(e);
     setSending(true);
-    const s: Search = { type, city: city.trim(), radius_miles: r, min_budget_usd: money, services, details: details.trim(), target_clients: list(who), experience_level: level || null, portfolio_url: site.trim() || null }, a = await startSearch(s);
+    const s: Search = { type, city: city.trim(), radius_miles: r, services, details: details.trim(), target_clients: list(who), experience_level: level || null, portfolio_url: site.trim() || null }, a = await startSearch(s);
     setSending(false);
     if ('problem' in a) setErrors({ form: a.problem }); else { setErrors(undefined); say(`Looking for ${full(s)}`); }
   };
   const [wide, setWide] = useKept('find:wide', !last?.city || !last.services.length), plain = !wide && !errors;
   return <form ref={ref} className="ask" data-form="search" noValidate onSubmit={(e) => { e.preventDefault(); if (!busy && !sending) void send(); }}>
     <FormError text={errors?.form} />
-    {plain && <p className="brief"><strong>{services.map(service).join(' and ')} in {city}</strong>, within {miles} miles, jobs from US${from || 0} <button type="button" className="link" onClick={() => setWide(true)}>Change</button></p>}
+    {plain && <p className="brief"><strong>{services.map(service).join(' and ')} in {city}</strong>, within {miles} miles. <button type="button" className="link" onClick={() => setWide(true)}>Change</button></p>}
     {!plain && <><Field label="City" error={errors?.city}>{(a) => <input {...a} value={city} placeholder="One city at a time" autoComplete="off" onChange={(e) => setCity(e.target.value)} />}</Field>
     <Field label="Within, miles" error={errors?.miles}>{(a) => <input {...a} type="number" min={1} max={500} inputMode="numeric" value={miles} onChange={(e) => setMiles(e.target.value)} />}</Field>
-    <Field label="Jobs from, US$" error={errors?.from}>{(a) => <input {...a} type="number" min={0} inputMode="decimal" value={from} onChange={(e) => setFrom(e.target.value)} />}</Field>
     <fieldset className="opts kinds"><legend>Looking for</legend>{choices.map((k) => <label key={k}><input type="checkbox" checked={kinds.includes(k)} aria-invalid={errors?.services ? true : undefined} onChange={(e) => setKinds(e.target.checked ? [...kinds, k] : kinds.filter((x) => x !== k))} /><span>{service(k)}</span></label>)}{errors?.services && <p className="err"><TriangleAlert aria-hidden className="i" />{errors.services}</p>}</fieldset>
     <details className="plainopen" open={!!errors?.site || undefined}><summary>Say more about it</summary><div className="pair">
       <Field label="Something else you photograph" hint="Separate with commas">{(a) => <input {...a} value={other} onChange={(e) => setOther(e.target.value)} />}</Field>
       <Field label="Who you want as clients" hint="Separate with commas. Empty means the usual ones">{(a) => <input {...a} value={who} onChange={(e) => setWho(e.target.value)} />}</Field>
       <Field label="Your experience">{(a) => <select {...a} value={level} onChange={(e) => setLevel(e.target.value)}>{LEVELS.map(([id, t]) => <option key={id} value={id}>{t}</option>)}</select>}</Field>
       <Field label="Your portfolio" error={errors?.site}>{(a) => <input {...a} type="url" placeholder="https://" value={site} onChange={(e) => setSite(e.target.value)} />}</Field></div>
-      <Field label="Details to look for">{(a) => <textarea {...a} rows={2} maxLength={500} value={details} onChange={(e) => setDetails(e.target.value)} />}</Field>
+      <Field label="Details to look for" hint="For example a date, a style, or the least this one should pay">{(a) => <textarea {...a} rows={2} maxLength={500} value={details} onChange={(e) => setDetails(e.target.value)} />}</Field>
       <div className="workas"><span>You work as</span><Seg label="You work as" value={type} set={setType} options={[['individual', 'Individual'], ['business', 'Company']]} /></div></details></>}
     <button className="btn main" type="submit" disabled={busy || sending}><Glass aria-hidden className="i" />{sending ? 'Starting' : 'Find leads'}</button>
     <p className="hint">The first leads come while it looks. A search uses some of this month’s allowance. Nobody is contacted.</p>

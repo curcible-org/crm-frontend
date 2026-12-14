@@ -95,6 +95,8 @@ export function draftFor(s: State, e: EventRec): string {
   if (e.channel === 'public') return `Hello, ${STUDIO} here. We photograph celebrations like this one. Could you send us a private message with the date and the hall? We will reply there with a price.`;
   const first = nameOf(s, e).split(' ')[0], asks = e.missing.map((m) => m.ask).join(' '), what = e.title.toLowerCase();
   if (openTasks(s, e.id).some((t) => t.purpose === 'review-reply')) return `Hi ${first}, this is ${STUDIO}. Thank you for your reply about your ${what}. ${asks}`.trim();
+  // They never wrote, so nothing may sound like an answer. The name can be a business, so it is used whole.
+  if (openTasks(s, e.id).some((t) => t.purpose === 'introduce')) return `Hello ${nameOf(s, e)}, this is ${STUDIO}. I am writing to introduce us: we are photographers. If you need photographs, may I send you a few examples of our work?`;
   if (e.quote) return `Hi ${first}, this is ${STUDIO}. I am checking in on the quote we sent on ${longDate(e.quote.issued)} for your ${what}. Would you like anything changed? It is valid until ${longDate(e.quote.expires)}. ${asks}`.trim();
   return `Hi ${first}, this is ${STUDIO}. Thank you for writing about your ${what}${e.day ? ` on ${longDate(e.day)}` : ''}. ${asks} We will check the calendar and reply with a price.`;
 }
@@ -254,7 +256,7 @@ export function apply(prev: State, cmd: Command): Result {
 export function consequences(s: State, cmd: Command): string[] {
   const r = apply({ ...s, failNextSave: false }, cmd);
   if (!r.ok || r.replayed) return [];
-  const word: Record<Task['purpose'], string> = { respond: 'first reply', 'review-reply': 'reply review', 'public-reply': 'post reply', 'quote-review': 'quote review', call: 'call', 'follow-up': 'follow-up', 'check-back': 'check-back' };
+  const word: Record<Task['purpose'], string> = { respond: 'first reply', 'review-reply': 'reply review', 'public-reply': 'post reply', introduce: 'first introduction', 'quote-review': 'quote review', call: 'call', 'follow-up': 'follow-up', 'check-back': 'check-back' };
   const out: string[] = [];
   for (const t of r.state.tasks) {
     const before = s.tasks.find((x) => x.id === t.id);

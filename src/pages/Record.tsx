@@ -8,6 +8,7 @@ import { buildToday, clock, daysLeft, historyFor, milestones, rowFor, stamp, typ
 import { AgentOpen, Also, Empty, Flag, Menu, Owner, Ready, SameDay, Tile } from '../app/parts.tsx';
 import { Latest, NextStep } from '../app/NextStep.tsx';
 import { useFound } from '../app/found.ts';
+import { web } from '../app/reallead.ts';
 import { BY, focusOn, useStore } from '../app/store.tsx';
 import { FoundRecord } from './FoundRecord.tsx';
 
@@ -80,6 +81,6 @@ function Facts({ row }: { row: Row }) {
     {state.known[e.id]?.map((k) => <div key={k.label}><dt>{k.label}</dt><dd>{k.value}</dd></div>)}
     {<div><dt>Reply by</dt><dd>{BY[e.channel]}{e.address ? `, ${e.address}` : ''}</dd></div>}
     {e.missing.length > 0 && <div><dt>Still unknown</dt><dd>{e.missing.map((m) => m.label).join(', ')}</dd></div>}
-    <div><dt>Came from</dt><dd>{e.origin}{e.ref ? `, ${e.ref}` : ''}{e.referral ? `. Referred by ${e.referral}` : ''}</dd></div>
+    <div><dt>Came from</dt><dd>{e.origin}{e.ref ? `, ${e.ref}` : ''}{e.referral ? `. Referred by ${e.referral}` : ''}{web(e.link ?? null) && <>. <a className="link" href={web(e.link!)!} target="_blank" rel="noopener noreferrer">Open the original</a></>}</dd></div>
   </dl><p className="acts"><button className="btn small" onClick={() => open('details', row)}>Change the details</button></p><details className="plainopen"><summary>Everything that was recorded</summary><ol className="hist">{historyFor(state, row).map((h) => <li key={h.id}><time>{stamp(h.at)}</time><span>{h.text}. {h.by}</span></li>)}</ol></details></section>;
 }
