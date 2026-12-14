@@ -16,9 +16,9 @@ export const unfit = (f: { name: string; size: number }) => (/\.(xlsx?|xlsm|numb
 /** A row of the file as it will be read. Several columns can be one name, such as first and last. */
 export function asRead(row: string[], columns: Meaning[]) { const of = (m: Meaning) => row.filter((x, i) => columns[i] === m && x); return { name: of('name').join(' '), ways: [...of('phone'), ...of('email')], note: of('note').join(', '), blocked: of('blocked').join(' ') }; }
 export const wanting = (columns: Meaning[]) => (!columns.includes('name') ? 'Choose the column with the name.' : !columns.some((c) => c === 'phone' || c === 'email') ? 'Choose at least one column with a phone number or an email.' : '');
-/** How many people are added and completed, with the choices so far. Where nothing was chosen, `known` counts. */
+/** What an import does, with the choices so far. With `known` on "fill" only the server knows how many people miss something, so no number is given. */
 export function plan(counts: Record<RowState, number>, known: 'skip' | 'fill', choices: Record<string, Choice>) {
-  const all = Object.values(choices), add = counts.new + all.filter((c) => c === 'add').length, fill = all.filter((c) => c === 'fill').length + (known === 'fill' ? counts.known - all.length : 0);
-  return { add, fill, skip: counts.new + counts.known + counts.twice + counts.unread - add - fill };
+  const all = Object.values(choices), add = counts.new + all.filter((c) => c === 'add').length, fill = all.filter((c) => c === 'fill').length, every = known === 'fill' && counts.known > all.length;
+  return { add, fill, every, skip: counts.new + counts.twice + counts.unread + (every ? all.filter((c) => c !== 'fill').length : counts.known - fill) - add };
 }
 export const people = (n: number) => `${n.toLocaleString('en-CA')} ${n === 1 ? 'person' : 'people'}`;

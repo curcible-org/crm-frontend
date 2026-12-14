@@ -17,10 +17,10 @@ export function Files() {
     <h3>Import customers</h3><p>Bring in a list from a spreadsheet or another app. You see the result before anything is saved.</p><LastImport /><p className="acts"><a className="btn" href={href('import')}><Upload aria-hidden className="i" />Import customers</a></p></>;
 }
 /** The last import, and the way back for 7 days. */
-export function LastImport({ fresh }: { fresh?: number }) {
+export function LastImport({ gone }: { gone?: () => void }) {
   const { say, again, href } = useStore(), [last, setLast] = useState<Last | null>(null), [sure, setSure] = useState(false), [busy, setBusy] = useState(false), [undone, setUndone] = useKept<Undone | null>('import:undone', null), going = useRef(false);
-  useEffect(() => { let on = true; get<{ open: FileRead | null; last: Last | null }>('/imports').then((x) => on && setLast(x.last), () => undefined); return () => { on = false; }; }, [fresh]);
-  const undo = async () => { if (!last || going.current) return; going.current = true; setBusy(true); try { const r = await post<Undone>(`/imports/${last.id}/undo`, { key: last.id }); setUndone(r); setLast(null); setSure(false); again(); say(`${people(r.removed)} removed again.`); focusOn('.undone strong'); } catch (e) { say(said(e), true); } finally { going.current = false; setBusy(false); } };
+  useEffect(() => { let on = true; get<{ open: FileRead | null; last: Last | null }>('/imports').then((x) => on && setLast(x.last), () => undefined); return () => { on = false; }; }, []);
+  const undo = async () => { if (!last || going.current) return; going.current = true; setBusy(true); try { const r = await post<Undone>(`/imports/${last.id}/undo`, { key: last.id }); setUndone(r); setLast(null); setSure(false); again(); gone?.(); say(`${people(r.removed)} removed again.`); focusOn('.undone strong'); } catch (e) { say(said(e), true); } finally { going.current = false; setBusy(false); } };
   if (undone && !last) return <div className="note undone"><div><p><strong tabIndex={-1}>The import was undone. {people(undone.removed)} removed.</strong></p>{undone.kept.length > 0 && <><p>{undone.kept.length === 1 ? 'This person stays, because they are' : 'These people stay, because they are'} in use:</p><ul>{undone.kept.map((k) => <li key={k.id}><a className="link" href={href('customers', k.id)}>{k.name}</a>. {k.why}.</li>)}</ul></>}<p><button className="link" onClick={() => setUndone(null)}>Hide</button></p></div></div>;
   if (!last) return null;
   return <div className="note"><div><p>{people(last.added)} added{last.filled > 0 && `, ${people(last.filled)} completed`}, by {last.by} on {whenAt(last.at)}.</p>

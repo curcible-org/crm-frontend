@@ -23,11 +23,11 @@ export function EraseForm({ id }: { id: string }) {
   const file = async () => { setBusy(true); try { await save(`/customers/${encodeURIComponent(id)}/export`, 'customer.txt', 'POST'); say('Downloaded. Keep the file somewhere safe.'); } catch (e) { say(said(e), true); } finally { setBusy(false); } };
   if (coming.length) return <div className="erase"><p><strong>{first} has a shoot to come.</strong> Cancel the booking first. Then you can delete them.</p><ul>{coming.map((e) => <li key={e.event.id}><a className="link" href={href('record', e.event.id)} onClick={shut}>{e.event.title}</a></li>)}</ul><p className="acts"><button className="btn" onClick={shut}>Close</button></p></div>;
   const send = () => f.save({ name: name.trim().toLowerCase() !== c.name.trim().toLowerCase() && `Type ${c.name}.` }, async () => {
-    try { await post(`/customers/${encodeURIComponent(id)}/delete`, { name: name.trim(), seen, key }); } catch (e) { if (e instanceof ApiError && e.code === 'changed') { again(); setName(''); setSeen(-1); } throw e; }
+    try { await post(`/customers/${encodeURIComponent(id)}/delete`, { name: name.trim(), seen: seen < 0 ? version : seen, key }); } catch (e) { if (e instanceof ApiError && e.code === 'changed') { again(); setName(''); setSeen(-1); } throw e; }
     done.current = true; const mine = [id, ...c.parts.map((q) => q.event.id)]; for (const k of [...kept.keys()]) if (mine.some((m) => k.split(':').includes(m))) kept.delete(k);
     shut(); go('customers'); again(); void loadLeads(); focusOn('h1'); return 'The customer was deleted.';
   });
-  return <form ref={f.ref} className="erase" data-form="erase" noValidate onSubmit={(e) => { e.preventDefault(); if (seen < 0) setSeen(version); void send(); }}><FormError text={x?.form} />
+  return <form ref={f.ref} className="erase" data-form="erase" noValidate onSubmit={(e) => { e.preventDefault(); void send(); }}><FormError text={x?.form} />
     <p className="note care"><strong>This can’t be undone.</strong></p>
     <div><h3>What goes</h3><p>{first}{goes.length ? `, with ${sayList(goes)}` : ''}. Also reminders, steps, messages from them that were not matched, and what Agent was told about them.</p></div>
     <div><h3>What stays</h3><ul>{payments > 0 && <li>{payments === 1 ? 'One payment' : `${payments} payments`}, only as a date and an amount, so Reports still matches your bank</li>}{blocked > 0 && <li>The block on {blocked === 1 ? 'their number or email' : 'their numbers and emails'}, without a name, so nobody writes to them by accident</li>}<li>“Deleted a customer” in Activity, without the name</li></ul></div>
