@@ -12,6 +12,7 @@ import { SAMPLE_NOW, makeStudio } from '../tests/sample.ts';
 type Any = Record<string, any>;
 interface Space { w: Any; state: Studio; version: number; team: Any[]; invites: Any[]; leads: Any[]; runs: Any[]; talk: Record<string, Any[]>; spent: number; saved: Any[]; touched: Record<string, number>; receipts: Record<string, Any>; log: Any[] }
 const CLASH = 'Someone else changed this while you were working. Check it, then save again.';
+const MOST = 0.6; // what one practice search can cost
 export const PASSWORD = 'practice-only-1';
 const digits = (x: string) => x.replace(/\D/g, '').slice(-10), same = (a = '', b = '') => !!a && !!b && (a.includes('@') ? a.toLowerCase() === b.toLowerCase() : digits(a) === digits(b));
 const blank = (): Studio => { const s = makeStudio(); return { ...s, contacts: [], events: [], tasks: [], sources: [], restrictions: [], jobs: [], history: [], threads: {}, bookings: {}, archive: [], moreDays: {}, known: {}, looksAfter: {}, strays: [], partners: [], signOff: '', capacity: { ...s.capacity, days: {} } }; };
@@ -118,7 +119,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     if (path !== '/me' && path !== '/workspace/switch' && path !== '/invites/accept' && q && (named ? named !== s.w.id : method !== 'GET')) return refuse(409, 'Another studio is open now.', 'other_studio');
     if (s.w.deleted_on && path !== '/me' && path !== '/workspace/switch') return refuse(403, 'This studio is being deleted.', 'closing');
     const me = s.team.find((m) => m.user === user.id)!, owner = () => { if (me.role !== 'owner') refuse(403, 'Only an owner can do this.'); }, who = () => ({ user: { id: user.id, name: user.name, email: user.email }, workspace: { ...s.w, role: me.role }, workspaces: mine().map((x) => ({ id: x.w.id, name: x.w.name, deleted_on: x.w.deleted_on ?? null, role: x.team.find((m) => m.user === user.id)!.role })) });
-    const real = (x: string) => (x === 'you' ? me.id : x), searches = () => ({ runs: s.runs, spent_usd: s.spent, allowance_usd: s.w.allowance_usd, unknown_cost_runs: s.runs.filter((r) => r.cost_usd == null && r.finished_at).length, saved: s.saved, paused: api.paused || null }), weighed = (l: Any) => ({ ...l, opportunity: worthOf(l, s.state) }), shown = (l: Any) => { const { their_words: _t, facts: _f, ...x } = weighed(l); return x; };
+    const real = (x: string) => (x === 'you' ? me.id : x), searches = () => ({ runs: s.runs, spent_usd: s.spent, allowance_usd: s.w.allowance_usd, search_most_usd: MOST, unknown_cost_runs: s.runs.filter((r) => r.cost_usd == null && r.finished_at).length, saved: s.saved, paused: api.paused || null }), weighed = (l: Any) => ({ ...l, opportunity: worthOf(l, s.state) }), shown = (l: Any) => { const { their_words: _t, facts: _f, ...x } = weighed(l); return x; };
     { const x = inside(s, me, method, path, body, api.now) ?? files(s, me, user, method, path, body, api.now, (kind, what) => write(s, me, kind, what)); if (x !== undefined) return x; }
     const [, a, b] = path.split('/');
     switch (`${method} /${a}${b ? '/:id' : ''}`) {
@@ -140,7 +141,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
       case 'GET /searches': return searches();
       case 'GET /searches/:id': { const r = s.runs.find((x) => x.run_id === b); return r ? { ...r, leads: s.leads.filter((l) => l.run === b).map(shown) } : refuse(404, 'Not found.'); }
       case 'POST /searches': { if (api.paused) refuse(402, api.paused);
-        if (s.runs.some((r) => !r.finished_at)) refuse(409, 'A search is already running. Wait until it is done.'); if (s.spent + 0.6 > s.w.allowance_usd) refuse(402, 'This month’s allowance is used up. An owner can raise it in Settings.');
+        if (s.runs.some((r) => !r.finished_at)) refuse(409, 'A search is already running. Wait until it is done.'); if (s.spent + MOST > s.w.allowance_usd) refuse(402, 'This month’s allowance is used up. An owner can raise it in Settings.');
         const r: Any = { run_id: id('r'), status: 'running', errors: [], steps: [{ id: 'a', node: 'discover', source: 'apify_maps', status: 'running', summary: '' }], created_at: new Date().toISOString(), finished_at: null, search: body, cost_usd: null, new_leads: 0 }; s.runs.unshift(r);
         const add = (name: string, x: Any) => { s.leads.push(lead(id('f'), name, { run: r.run_id, created_at: new Date().toISOString(), ...x })); };
         setTimeout(() => add('Garden party in June', { score: 9, good_new: true, intent: 'asked', source: 'reddit_requests', ...worth(93, 'stated', 1800, 1800, 'They asked an hour ago and name a price.') }), 1500).unref();

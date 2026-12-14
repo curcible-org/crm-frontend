@@ -9,7 +9,7 @@ import { ApiError, get, onRefused, onSignedOut, post, setWorkspace } from './api
 export type Role = 'owner' | 'member';
 /** The least a studio works for. One for each currency and way of paying. */
 export interface Lowest { currency: 'CAD' | 'USD'; per: 'job' | 'hour' | 'day'; cents: number }
-export interface Workspace { id: string; name: string; role: Role; timezone: string; country: 'CA' | 'US'; currency: 'CAD' | 'USD'; allowance_usd: number; services?: string[]; service_areas?: { city: string; radius_miles: number }[]; portfolio_url?: string | null; lowest?: Lowest[]; /** it is being deleted: until this moment an owner can keep it */ deleted_on?: string | null; /** when the place, the kinds of work or the website last changed */ search_changed_at?: string | null }
+export interface Workspace { id: string; name: string; role: Role; timezone: string; country: 'CA' | 'US'; currency: 'CAD' | 'USD'; allowance_usd: number; search_most_usd?: number | null; services?: string[]; service_areas?: { city: string; radius_miles: number }[]; portfolio_url?: string | null; lowest?: Lowest[]; /** it is being deleted: until this moment an owner can keep it */ deleted_on?: string | null; /** when the place, the kinds of work or the website last changed */ search_changed_at?: string | null }
 /** The studio of somebody who is in no other, while an owner can still bring it back. */
 export interface Deleted { said: string; name?: string; deleted_on?: string; owners?: string[] }
 export interface Me { user: { id: string; name: string; email: string }; workspace: Workspace; workspaces: { id: string; name: string; role: Role; deleted_on?: string | null }[] }
