@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import './sample.ts';
 import type { FoundLead, Opportunity } from '../src/app/found.ts';
-import { emptyText, missing } from '../src/app/found.ts';
+import { emptyText, leftOut, missing, type Run } from '../src/app/found.ts';
 import { age, first, goodNew, paidBy, pays, seen, settle, titleOf, town, whyOf } from '../src/app/reallead.ts';
 
 const worth = (x: Partial<Opportunity>): Opportunity => ({ score: 50, value_low: null, value_high: null, currency: null, basis: 'unknown', reasons: [], ...x });
@@ -65,4 +65,10 @@ test('a title says the kind of shoot once, and a business is found, not fresh', 
   assert.equal(titleOf(lead('a', { name: 'Looking for a wedding photographer', matched_service: 'wedding' })), 'Looking for a wedding photographer');
   assert.equal(titleOf(lead('a', { name: 'Maple Hall', matched_service: 'wedding' })), 'Weddings: Maple Hall');
   const now = Date.parse('2026-12-14T12:00:00Z'); assert.equal(seen(lead('a', { intent: 'cold' }), now), 'Found 2 hours ago'); assert.equal(seen(lead('a', { intent: 'asked' }), now), '2 hours ago');
+});
+test('why finds were left out is added up, and said when nothing was found', () => {
+  const run = (...summaries: string[]): Run => ({ run_id: 'r', status: 'completed', errors: [], steps: summaries.map((summary, i) => ({ id: String(i), node: 'collect', source: 'u', status: 'done', summary })), created_at: '', finished_at: '' });
+  const r = run('Found 0 leads. Left out 4: 3 from another country, 1 asking for other work', 'Found 0 leads, with 1 problem. Left out 5: 4 asking for other work, 1 too old', 'Found 0 leads');
+  assert.equal(leftOut(r), 'Left out 9: 5 asking for other work, 3 from another country, 1 too old.'); assert.equal(leftOut(run('Found 2 leads', '')), '');
+  assert.match(emptyText([r])[1], /^Left out 9: .*1 too old\. Try a longer distance/); assert.match(emptyText([run('Found 0 leads')])[1], /^Try a longer/);
 });

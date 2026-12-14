@@ -88,14 +88,21 @@ export function costText(most: number | null | undefined, typed: string) {
   if (!most) return '';
   return `One search can cost up to US$${(Math.ceil(most * 100 - 1e-6) / 100).toFixed(2)}.${typed.trim() && Number(typed) < most ? ' Your amount is less than that, so no search will start.' : ''}`;
 }
+/** Why finds were left out, added up over all steps: "Left out 5: 3 from another country, 2 too old." */
+export function leftOut(r: Run): string {
+  const why = new Map<string, number>();
+  for (const s of r.steps ?? []) for (const x of s.summary?.match(/Left out \d+: (.+)$/)?.[1].split(', ') ?? []) { const m = x.match(/^(\d+) (.+?)\.?$/); if (m) why.set(m[2], (why.get(m[2]) ?? 0) + Number(m[1])); }
+  const all = [...why].sort((a, b) => b[1] - a[1]); return all.length ? `Left out ${all.reduce((n, [, k]) => n + k, 0)}: ${all.map(([w, n]) => `${n} ${w}`).join(', ')}.` : '';
+}
 /** What to read and do next while there are no leads: it depends on how the last search went. */
 export function emptyText(runs: Run[]): [title: string, text: string] {
   const r = runs[0];
   if (!r) return ['No leads found yet', 'Say what you photograph and where, then press Find leads. The best opportunities come first.'];
   if (!over(r)) return ['Looking for leads', 'They appear here as each source answers. You can leave this page.'];
   if (r.status === 'failed') return ['The last search did not work', 'Wait a few minutes, then search again. Your choices are kept.'];
-  if (r.steps?.some((s) => s.status === 'failed' && s.source)) return ['Nothing found this time', `A source did not answer. Search again later, or ${WIDER}.`];
-  return ['Nothing found this time', `${WIDER[0].toUpperCase()}${WIDER.slice(1)}.`];
+  const out = leftOut(r), why = out && `${out} `;
+  if (r.steps?.some((s) => s.status === 'failed' && s.source)) return ['Nothing found this time', `${why}A source did not answer. Search again later, or ${WIDER}.`];
+  return ['Nothing found this time', `${why}${WIDER[0].toUpperCase()}${WIDER.slice(1)}.`];
 }
 const WIDER = 'try a longer distance, a bigger city nearby or more kinds of work';
 /** What a finished search is missing: the sources that did not answer, then anything else that went wrong. */

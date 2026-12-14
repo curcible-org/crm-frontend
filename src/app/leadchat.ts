@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from 'react';
 import { ApiError, del, get, post, said } from './api.ts';
 import { distance } from './distance.ts';
-import { over, loadLeads, readSearch, recentRuns, startSearch, type FoundLead, type Run, type Search } from './found.ts';
+import { over, leftOut, loadLeads, readSearch, recentRuns, startSearch, type FoundLead, type Run, type Search } from './found.ts';
 
 export { over } from './found.ts';
 export type { FoundLead, Run, Search } from './found.ts';
@@ -115,7 +115,7 @@ async function follow(id: number) {
       if (over(run)) {
         const n = leads.length; void loadLeads();
         notes.push(`The search "${full(x.search)}" ${run.status}. New leads: ${n}. ${leads.slice(0, 8).map((l) => `${l.name} (${l.score})`).join('; ')}`);
-        if (run.status === 'completed' || n) add({ kind: 'bot', text: n ? found(leads) : 'I finished, but found nothing you don’t already have. Try another service, a wider radius or a different city.', leads });
+        if (run.status === 'completed' || n) add({ kind: 'bot', text: n ? found(leads) : `I finished, but found nothing you don’t already have. ${leftOut(run) && `${leftOut(run)} `}Try another service, a wider radius or a different city.`, leads });
         return;
       }
     } catch (e) {
