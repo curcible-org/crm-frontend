@@ -96,7 +96,7 @@ function Take({ lead, done }: L) {
 function LeadReason({ lead, done, later = false }: L & { later?: boolean }) {
   const p = `${lead.id}:${later ? 'later' : 'no'}:`, f = useForm(p, done), [reason, setReason] = useKept(`${p}why`, ''), [on, setOn] = useKept(`${p}on`, addDays(TODAY, 7)), cmd: AnyCommand = later ? { type: 'deferLead', key: f.key, leadId: lead.id, on, reason } : { type: 'dismissLead', key: f.key, leadId: lead.id, reason };
   const send = () => { const e = { ...(later && on <= TODAY && { on: 'Choose a day after today.' }), ...(!reason.trim() && { reason: later ? 'Say why it is put off.' : 'Say why it is dismissed.' }) }; if (Object.keys(e).length) f.setErrors(e); else void f.send(cmd); };
-  return <Shell name={later ? 'deferLead' : 'dismissLead'} busy={f.busy} errors={f.errors} command={cmd} submit={later ? 'Put it off' : 'Dismiss it'} onSubmit={send} after={later ? '' : 'You can still find it under Archived, and bring it back.'}>
+  return <Shell name={later ? 'deferLead' : 'dismissLead'} busy={f.busy} errors={f.errors} command={cmd} submit={later ? 'Put it off' : 'Dismiss it'} onSubmit={send} after={later ? '' : 'You can still find it under Dismissed, and bring it back.'}>
     {later && <Field label="Look again on" error={f.errors?.on}>{(x) => <input {...x} type="date" value={on} min={TOMORROW} onChange={(v) => setOn(v.target.value)} />}</Field>}
     <Field label="Why" error={f.errors?.reason}>{(x) => <input {...x} type="text" value={reason} onChange={(v) => setReason(v.target.value)} />}</Field>
   </Shell>;

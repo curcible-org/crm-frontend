@@ -16,12 +16,13 @@ const LONG = 'Use at least 8 characters.';
 
 /** One form: checks the fields, sends once, and shows what went wrong next to the field. */
 function Form({ button, check, send, children, done }: { button: string; check: () => Record<string, string | false>; send: () => Promise<unknown>; children: (e: E) => ReactNode; done?: string }) {
-  const [errors, setErrors] = useState<E>(), [busy, setBusy] = useState(false), ref = useErrorFocus(errors);
+  const [errors, setErrors] = useState<E>(), [busy, setBusy] = useState(false), going = useRef(false), ref = useErrorFocus(errors);
   const go = async () => {
+    if (going.current) return;
     const bad = Object.fromEntries(Object.entries(check()).filter(([, v]) => v)) as Record<string, string>;
     if (Object.keys(bad).length) return setErrors(bad);
-    setBusy(true); setErrors(undefined);
-    try { await send(); } catch (e) { setErrors({ form: said(e) }); } finally { setBusy(false); }
+    going.current = true; setBusy(true); setErrors(undefined);
+    try { await send(); } catch (e) { setErrors({ form: said(e) }); } finally { going.current = false; setBusy(false); }
   };
   return <form ref={ref} noValidate onSubmit={(e) => { e.preventDefault(); if (!busy) void go(); }}><FormError text={errors?.form} />{children(errors)}{done && <p className="note" role="status">{done}</p>}<p className="acts"><button className="btn main" type="submit" disabled={busy}>{busy ? 'One moment' : button}</button></p></form>;
 }

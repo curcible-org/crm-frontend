@@ -1,11 +1,11 @@
 // Settings: the studio, who works in it, how many shoots a day takes, message wording and who must not be contacted.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Ban, Copy, Plug, Unplug, X } from 'lucide-react';
 import { TODAY, shortDate } from '../core/model.ts';
 import { roomOn } from '../core/capacity.ts';
 import { formatCents, readAmount } from '../core/money.ts';
 import { leadsFor, type Member } from '../core/studio.ts';
-import { del, get, patch, post, put, said } from '../app/api.ts';
+import { ApiError, del, get, patch, post, put, said } from '../app/api.ts';
 import { loadSearches } from '../app/found.ts';
 import { service, serviceCode } from '../app/leadchat.ts';
 import { Account } from '../app/Account.tsx';
@@ -42,13 +42,14 @@ function Connections() {
 }
 /** A form whose answer does not come from the list of commands. */
 function useSave(prefix: string) {
-  const { say, kept } = useStore(), [errors, setErrors] = useState<Errors>(), [busy, setBusy] = useState(false), ref = useErrorFocus(errors);
-  const save = async (bad: Record<string, string | false>, f: () => Promise<string>) => {
+  const { say, kept } = useStore(), [errors, setErrors] = useState<Errors>(), [busy, setBusy] = useState(false), going = useRef(false), ref = useErrorFocus(errors);
+  /** `lost` is said when no answer came, for a save that would be done twice by trying again. */
+  const save = async (bad: Record<string, string | false>, f: () => Promise<string>, lost?: string) => {
     const e = Object.fromEntries(Object.entries(bad).filter(([, v]) => v)) as Record<string, string>;
-    if (busy) return false;
+    if (going.current) return false;
     if (Object.keys(e).length) { setErrors(e); return false; }
-    setBusy(true); setErrors(undefined);
-    try { const words = await f(); for (const k of [...kept.keys()]) if (k.startsWith(prefix)) kept.delete(k); say(words); return true; } catch (x) { setErrors({ form: said(x) }); return false; } finally { setBusy(false); }
+    going.current = true; setBusy(true); setErrors(undefined);
+    try { const words = await f(); for (const k of [...kept.keys()]) if (k.startsWith(prefix)) kept.delete(k); say(words); return true; } catch (x) { setErrors({ form: lost && x instanceof ApiError && (!x.status || x.status >= 500) ? lost : said(x) }); return false; } finally { going.current = false; setBusy(false); }
   };
   return { errors, busy, ref, save };
 }
@@ -80,17 +81,17 @@ function Team({ owner }: { owner: boolean }) {
   const { state, say, again: refresh } = useStore(), me = useMe(), [data, setData] = useState<{ members: Member[]; invites: Invitation[] } | null>(null), [failed, setFailed] = useState(false), [open, setOpen] = useState(''), [sure, setSure] = useState(''), [busy, setBusy] = useState(false), [link, setLink] = useState<{ email: string; link: string; expires_at: string } | null>(null);
   const load = async () => { try { setData(await get('/team')); setFailed(false); } catch { setFailed(true); } };
   useEffect(() => { void load(); }, []);
-  const act = async (f: () => Promise<string>) => { setBusy(true); try { say(await f()); setSure(''); await load(); refresh(); } catch (e) { say(said(e), true); } finally { setBusy(false); } };
+  const going = useRef(false), act = async (f: () => Promise<string>) => { if (going.current) return; going.current = true; setBusy(true); try { say(await f()); setSure(''); await load(); refresh(); } catch (e) { say(said(e), true); } finally { going.current = false; setBusy(false); } };
   if (!data) return failed ? <Empty title="Could not read the team" action={<button className="btn" onClick={() => void load()}>Try again</button>} /> : <p role="status">Reading the team</p>;
   const owners = data.members.filter((m) => m.role === 'owner' && m.signs_in).length, jobs = (m: Member) => leadsFor(state).filter((l) => l.row?.event && l.stage !== 'Booked' && l.row.event.owner && (state.looksAfter[l.id] ?? 'you') === m.id).length;
   const copy = async () => { try { await navigator.clipboard.writeText(link!.link); say('Copied. Send it yourself.'); } catch { say('Copying is blocked here. Select the link and copy it.', true); } };
-  return <><ul className="people team">{data.members.map((m) => { const n = jobs(m), last = m.role === 'owner' && m.signs_in && owners < 2; return <li key={m.id}><strong>{m.name}{m.id === 'you' && ' (you)'}</strong><span>{[m.role_title, m.signs_in ? (m.role === 'owner' ? 'Owner' : 'Member') : 'Does not sign in', m.shoots ? 'takes photographs' : ''].filter(Boolean).join(', ')}. {n} open {n === 1 ? 'enquiry' : 'enquiries'}</span>
+  return <><ul className="people team">{data.members.map((m) => { const n = jobs(m), last = m.role === 'owner' && m.signs_in && owners < 2; return <li key={m.id}><strong>{m.name}{m.id === 'you' && ' (you)'}</strong><span>{[/^(owner|member)$/i.test(m.role_title ?? '') && m.signs_in ? '' : m.role_title, m.signs_in ? (m.role === 'owner' ? 'Owner' : 'Member') : 'Does not sign in', m.shoots ? 'takes photographs' : ''].filter(Boolean).join(', ')}. {n} open {n === 1 ? 'enquiry' : 'enquiries'}</span>
       {owner && <span className="rowacts"><button className="btn small" aria-expanded={open === m.id} onClick={() => { setOpen(open === m.id ? '' : m.id); setSure(''); }} aria-label={`Change ${m.name}`}>Change</button>{!last && <button className="btn small" disabled={busy} onClick={() => setSure(m.id)} aria-label={`Remove ${m.name}`}>Remove</button>}</span>}
       {open === m.id && <Person m={m} last={last} done={() => { setOpen(''); void load(); refresh(); if (m.id === 'you') void loadMe(); }} />}
       {sure === m.id && <div className="note care wide"><div><p><strong>Remove {m.name}?</strong> {m.signs_in && 'They cannot open the studio any more. '}Their open enquiries go back to nobody. Shoots they are booked for stay with them until you change each booking.</p><p className="acts"><button className="btn main" disabled={busy} onClick={() => void act(async () => { const r = await del<{ shoots?: { event_id: string; name: string; day: string }[] }>(`/team/${m.id}`); if (m.id === 'you') { void loadMe(); return 'You left the studio.'; } return r?.shoots?.length ? `${m.name} cannot sign in any more. Still booked for ${r.shoots.map((s) => `${s.name}, ${shortDate(s.day)}`).join(' and ')}. Choose someone else on each booking.` : `${m.name} was removed.`; })}>Remove {m.name.split(' ')[0]}</button><button className="btn" onClick={() => setSure('')}>Keep them</button></p></div></div>}</li>; })}</ul>
     {data.invites.length > 0 && <><h3>Invited, not joined yet</h3><ul className="people">{data.invites.map((i) => <li key={i.id}><strong>{i.email}</strong><span>{i.role === 'owner' ? 'Owner' : 'Member'}, until {whenAt(i.expires_at)}</span>{owner && <button className="btn small" disabled={busy} onClick={() => void act(async () => { await del(`/invites/${i.id}`); if (link?.email === i.email) setLink(null); return 'Invitation cancelled. Its link no longer works.'; })} aria-label={`Cancel the invitation for ${i.email}`}>Cancel</button>}</li>)}</ul></>}
     {link && <div className="note" role="status"><div><p><strong>Send this link to {link.email} yourself.</strong> It works once, until {whenAt(link.expires_at)}. It is shown only now.</p><p><input readOnly aria-label="Invitation link" value={link.link} onFocus={(e) => e.target.select()} /></p><p className="acts"><button className="btn" onClick={copy}><Copy aria-hidden className="i" />Copy link</button><button className="btn quiet" onClick={() => setLink(null)}><X aria-hidden className="i" />Hide</button></p></div></div>}
-    {owner ? <Join made={(l) => { setLink(l); void load(); refresh(); }} /> : <p className="hint">An owner of {me.workspace.name} can invite people.</p>}</>;
+    {owner ? <Join made={(l) => { setLink(l); void load(); refresh(); }} again={() => void load()} /> : <p className="hint">An owner of {me.workspace.name} can invite people.</p>}</>;
 }
 function Person({ m, last, done }: { m: Member; last: boolean; done: () => void }) {
   const p = `s:person:${m.id}:`, f = useSave(p), [name, setName] = useKept(`${p}name`, m.name), [title, setTitle] = useKept(`${p}title`, m.role_title ?? ''), [role, setRole] = useKept<Role>(`${p}role`, m.role), [shoots, setShoots] = useKept(`${p}shoots`, m.shoots);
@@ -100,9 +101,9 @@ function Person({ m, last, done }: { m: Member; last: boolean; done: () => void 
     <Tick label="Takes photographs, so bookings can be given to them" checked={shoots} set={setShoots} /><p className="acts"><button className="btn" type="submit" disabled={f.busy}>Save</button></p></form>;
 }
 /** Somebody who signs in gets a link. Somebody who only photographs is just a name to give bookings to. */
-function Join({ made }: { made: (l: { email: string; link: string; expires_at: string } | null) => void }) {
+function Join({ made, again }: { again: () => void; made: (l: { email: string; link: string; expires_at: string } | null) => void }) {
   const p = 's:join:', f = useSave(p), x = f.errors, [signs, setSigns] = useKept(`${p}signs`, true), [name, setName] = useKept(`${p}name`, ''), [email, setEmail] = useKept(`${p}email`, ''), [title, setTitle] = useKept(`${p}title`, ''), [role, setRole] = useKept<Role>(`${p}role`, 'member'), [shoots, setShoots] = useKept(`${p}shoots`, true);
-  const send = async () => { let out: { email: string; link: string; expires_at: string } | null = null; if (await f.save({ name: name.trim().length < 2 && 'Enter their name.', email: signs && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim()) && 'Enter their email address.' }, async () => { if (!signs) { await post('/team', { name: name.trim(), role_title: title.trim(), shoots }); return `${name.trim()} was added.`; } out = { email: email.trim(), ...(await post<{ link: string; expires_at: string }>('/invites', { email: email.trim(), role, name: name.trim(), shoots })) }; return 'The invitation is ready. Send the link yourself.'; })) made(out); };
+  const send = async () => { let out: { email: string; link: string; expires_at: string } | null = null; if (await f.save({ name: name.trim().length < 2 && 'Enter their name.', email: signs && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim()) && 'Enter their email address.' }, async () => { if (!signs) { await post('/team', { name: name.trim(), role_title: title.trim(), shoots }); return `${name.trim()} was added.`; } out = { email: email.trim(), ...(await post<{ link: string; expires_at: string }>('/invites', { email: email.trim(), role, name: name.trim(), shoots })) }; return 'The invitation is ready. Send the link yourself.'; }, signs ? undefined : `No answer came. Look at the list above first: ${name.trim()} may already be there.`)) made(out); else again(); };
   return <form ref={f.ref} data-form="join" noValidate onSubmit={(e) => { e.preventDefault(); void send(); }}><h3>Add somebody</h3><FormError text={x?.form} />
     <fieldset className="opts"><legend>Will they use this app?</legend><label><input type="radio" name="signs" checked={signs} onChange={() => setSigns(true)} /><span>Yes, invite them</span></label><label><input type="radio" name="signs" checked={!signs} onChange={() => setSigns(false)} /><span>No, they only work with us</span></label></fieldset>
     <div className="pair"><Field label="Their name" error={x?.name}>{(a) => <input {...a} value={name} autoComplete="off" onChange={(e) => setName(e.target.value)} />}</Field>{signs ? <Field label="Their email" error={x?.email}>{(a) => <input {...a} type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />}</Field> : <Field label="What they do">{(a) => <input {...a} value={title} onChange={(e) => setTitle(e.target.value)} />}</Field>}</div>

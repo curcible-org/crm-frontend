@@ -46,7 +46,10 @@ export const pays = (l: FoundLead) => {
   return `${o.currency ?? ''} ${formatCents(low)}${high > low ? ` to ${formatCents(high)}` : ''}${o.per === 'hour' ? ' an hour' : o.per === 'day' ? ' a day' : ''}`.trim();
 };
 export const paidBy = (l: FoundLead) => (pays(l) ? (l.opportunity!.basis === 'stated' ? 'They named it' : 'From your own prices') : '');
-export const whyOf = (l: FoundLead) => l.opportunity?.reasons[0] ?? (l.proof || `${needOf(l)}.`);
+/** The reasons that add something. The label beside them already says whether this person asked. */
+const SAME = /^(they asked for this|nothing says they[’']re looking)\.?$/i;
+export const reasonsOf = (l: FoundLead) => (l.opportunity?.reasons ?? []).filter((r) => !SAME.test(r.trim()));
+export const whyOf = (l: FoundLead) => reasonsOf(l)[0] ?? (l.proof || `${needOf(l)}.`);
 export const wantedOn = (l: FoundLead) => (l.wanted_on ? (/^\d{4}-\d\d-\d\d$/.test(l.wanted_on) ? shortDate(l.wanted_on) : l.wanted_on) : '');
 /** A post is as fresh as the day it was written. A business did not ask for anything: it was only found. */
 export const seen = (l: FoundLead, now = Date.now()) => { const t = age(l, now); return l.intent === 'asked' || l.posted_at || t === 'Not known' ? t : `Found ${t.toLowerCase()}`; };

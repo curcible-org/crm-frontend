@@ -41,7 +41,10 @@ export const recentRuns = async () => { await loadSearches(); return found.searc
 export const loadFound = () => { void loadLeads(); void loadSearches(); };
 export const readLead = (id: string) => still(get<FoundLead>(`/leads/${encodeURIComponent(id)}`));
 export const readSearch = (id: string) => still(get<Run>(`/searches/${encodeURIComponent(id)}`));
-export async function startSearch(s: Search): Promise<{ id: string } | { problem: string }> {
+let starting: ReturnType<typeof begin> | null = null;
+/** A search costs money: a second press while the first is being sent gets the first one's answer. */
+export const startSearch = (s: Search) => (starting ??= begin(s).finally(() => { starting = null; }));
+async function begin(s: Search): Promise<{ id: string } | { problem: string }> {
   const here = where;
   try { const { run_id } = await still(post<{ run_id: string }>('/searches', { details: '', target_clients: [], experience_level: null, portfolio_url: null, ...s })); await loadSearches(); return { id: run_id }; }
   catch (e) { if (here === where) void loadSearches(); return { problem: said(e) }; }

@@ -9,13 +9,15 @@ import { useKept, useStore } from './store.tsx';
 const PER_PAGE = 25;
 /** One click each. Both can be taken back from the message at the bottom. */
 export function Decide({ lead: l }: { lead: FoundLead }) {
-  const { run, newKey, open, href, kept } = useStore(), [busy, setBusy] = useState(false), name = nameOf(l);
+  const { run, newKey, open, href, kept } = useStore(), [busy, setBusy] = useState(false), going = useRef(false), name = nameOf(l);
   if (l.status === 'taken') return l.event_id ? <a className="btn small" href={href('record', l.event_id)}>Open enquiry</a> : null;
   const go = async (type: 'takeLead' | 'dismissLead' | 'restoreLead', from: HTMLElement) => {
+    if (going.current) return;
+    going.current = true;
     const row = from.closest('tr, li'), near = row?.nextElementSibling ?? row?.previousElementSibling;
     setBusy(true);
     const r = await run(type === 'dismissLead' ? { type, key: newKey(), leadId: l.id, reason: '' } : { type, key: newKey(), leadId: l.id }, type === 'takeLead');
-    setBusy(false);
+    going.current = false; setBusy(false);
     // The row goes away, so the keyboard moves to the next lead instead of back to the top.
     if (r.ok) setTimeout(() => { if (document.activeElement === document.body) (near?.isConnected ? near.querySelector<HTMLElement>('a') : document.querySelector<HTMLElement>('.stage h1'))?.focus(); }, 60);
     if (type === 'takeLead' && !r.ok) { kept.set(`${l.id}:take:found`, r.matches); open('take', undefined, l.id); } // somebody on file may be the same person, and only a person can tell

@@ -6,7 +6,7 @@ import { post as send } from '../app/api.ts';
 import { loadLeads, readLead, type FoundLead } from '../app/found.ts';
 import { ask, useLeadChat } from '../app/leadchat.ts';
 import { AgentOpen, Tile } from '../app/parts.tsx';
-import { eventOf, isPost, nameOf, needOf, on, paidBy, pays, postOf, sourceOf, stageOf, stepOf, town, wantedOn, web } from '../app/reallead.ts';
+import { eventOf, isPost, nameOf, needOf, on, paidBy, pays, postOf, reasonsOf, sourceOf, stageOf, stepOf, town, wantedOn, web } from '../app/reallead.ts';
 import { useStore } from '../app/store.tsx';
 
 export function FoundRecord({ lead: l }: { lead: FoundLead }) {
@@ -21,7 +21,7 @@ export function FoundRecord({ lead: l }: { lead: FoundLead }) {
     <div className="split wide">
       <div className="diary">{words && <section><h2>What they said</h2><blockquote className="said">{words}</blockquote></section>}
         {more?.facts && <section><h2>What {sourceOf(l)} says</h2><p>{more.facts}</p></section>}
-        <section><h2>Why this lead</h2>{l.opportunity?.reasons.length ? <ul className="reasons">{l.opportunity.reasons.map((r) => <li key={r}>{r}</li>)}</ul> : <p>{l.reason || 'No reason was recorded.'}</p>}</section>{asked && !more && <p className="hint">The full text could not be read just now.</p>}</div>
+        <section><h2>Why this lead</h2>{reasonsOf(l).length ? <ul className="reasons">{reasonsOf(l).map((r) => <li key={r}>{r}</li>)}</ul> : <p>{l.reason || 'No reason was recorded.'}</p>}</section>{asked && !more && <p className="hint">The full text could not be read just now.</p>}</div>
       <div className="beside"><section className="next"><h2 tabIndex={-1}>{gone ? 'This lead was dismissed' : l.status === 'deferred' ? `Put off until ${l.revisit_on ? shortDate(l.revisit_on) : 'later'}` : 'Is this one for you?'}</h2><p className="why">{gone ? 'It stays out of your lists. You can bring it back.' : `${needOf(l)}. Taking it makes an enquiry and puts it on your list for today.`}</p>
         {gone ? <p className="acts"><button className="btn main" onClick={() => void run({ type: 'restoreLead', key: newKey(), leadId: l.id })}>Bring back</button></p>
           : <p className="acts">{!l.blocked && <button className="btn main" onClick={() => open('take', undefined, l.id)}>Take</button>}<button className="btn" onClick={() => open('deferLead', undefined, l.id)}>Put off</button><button className="btn" onClick={() => open('dismissLead', undefined, l.id)}>Dismiss</button></p>}</section>

@@ -15,6 +15,14 @@ export const onSignedOut = (f: () => void) => { signedOut = f; };
 /** Called when the server says this person may not do this. They may have been removed from the studio. */
 export const onRefused = (f: () => void) => { refused = f; };
 
+/** The server's own names for what a person fills in, in the words on the screen. */
+const FIELDS: Record<string, string> = { name: 'the name', email: 'the email address', password: 'the password', studio: 'the studio name', city: 'the city', radius_miles: 'the distance in miles', services: 'the kinds of work', service_areas: 'where you work', target_clients: 'who you want to reach', experience_level: 'the experience level', portfolio_url: 'the website', details: 'the details', type: 'who to look for', every: 'how often it runs', allowance_usd: 'the monthly allowance', timezone: 'the timezone', country: 'the country', currency: 'the currency', lowest: 'the lowest prices', role: 'what they may do', role_title: 'what they do', shoots: 'whether they take photographs', cents: 'the lowest prices', per: 'the lowest prices', text: 'the message' };
+/** Says which field the server refused, when it names one that is on the screen. */
+export function unfilled(detail: unknown) {
+  const names = Array.isArray(detail) ? detail.map((d: { loc?: unknown }) => (Array.isArray(d?.loc) ? d.loc.map((x) => FIELDS[String(x)]).find(Boolean) : undefined)) : [], known = [...new Set(names.filter((x): x is string => !!x))];
+  return known.length ? `Check ${known.length > 1 ? `${known.slice(0, -1).join(', ')} and ${known.at(-1)}` : known[0]}, then try again.` : 'Something in this form is not filled in correctly.';
+}
+
 async function ask(path: string, method: string, body?: unknown): Promise<Response> {
   let r: Response;
   try {
@@ -24,7 +32,7 @@ async function ask(path: string, method: string, body?: unknown): Promise<Respon
   const { detail, code } = await r.json().then((x) => x ?? {}, () => ({})) as { detail?: unknown; code?: string };
   if (r.status === 401 && !path.startsWith('/auth/') && path !== '/invites/look') signedOut();
   if ((r.status === 403 && !FREE.test(path)) || code === 'other_studio') refused();
-  throw new ApiError(typeof detail === 'string' ? detail : r.status === 422 ? 'Something in this form is not filled in correctly.' : r.status === 429 ? 'Too many tries. Wait a few minutes, then try again.' : r.status >= 500 ? OFFLINE : 'This did not work. Try again.', r.status >= 502 && r.status <= 504 && typeof detail !== 'string' ? 0 : r.status, code);
+  throw new ApiError(typeof detail === 'string' ? detail : r.status === 422 ? unfilled(detail) : r.status === 429 ? 'Too many tries. Wait a few minutes, then try again.' : r.status >= 500 ? OFFLINE : 'This did not work. Try again.', r.status >= 502 && r.status <= 504 && typeof detail !== 'string' ? 0 : r.status, code);
 }
 const json = async <T>(path: string, method: string, body?: unknown): Promise<T> => {
   const r = await ask(path, method, body);

@@ -59,13 +59,13 @@ export function useKept<T>(key: string, initial: T | (() => T)): [T, (v: T) => v
 export type Errors = Record<string, string> | undefined;
 /** One key per form, so a double click or a retry records the action once. Nothing typed is let go before the server has saved it. */
 export function useForm(prefix: string, onDone: (subjectId?: string) => void) {
-  const { run, kept, newKey } = useStore(), [key] = useKept(`${prefix}:key`, newKey), [errors, setErrors] = useState<Errors>(), [busy, setBusy] = useState(false), [matches, setMatches] = useState<Same[] | undefined>(kept.get(`${prefix}found`) as Same[] | undefined);
+  const { run, kept, newKey } = useStore(), [key] = useKept(`${prefix}:key`, newKey), [errors, setErrors] = useState<Errors>(), [busy, setBusy] = useState(false), going = useRef(false), [matches, setMatches] = useState<Same[] | undefined>(kept.get(`${prefix}found`) as Same[] | undefined);
   const forget = () => { for (const k of [...kept.keys()]) if (k.startsWith(prefix)) kept.delete(k); };
   const send = async (c: AnyCommand, sent?: string) => {
-    if (busy) return false;
-    setBusy(true);
+    if (going.current) return false;
+    going.current = true; setBusy(true);
     const r = await run(c, true, sent);
-    setBusy(false); setMatches(r.matches);
+    going.current = false; setBusy(false); setMatches(r.matches);
     if (!r.ok) { setErrors({ ...(r.errors ?? { form: r.message }) }); return false; }
     setErrors(undefined); forget(); onDone(r.subjectId); return true;
   };

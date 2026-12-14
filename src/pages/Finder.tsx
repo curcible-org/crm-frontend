@@ -1,5 +1,5 @@
 // Lead Finder: look for people who may want a photographer, then decide about each one by hand.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LoaderCircle, Search as Glass, TriangleAlert } from 'lucide-react';
 import { del, patch, post, said } from '../app/api.ts';
 import { loadSearches, over, startSearch, useFound, type FoundLead, type Run, type Saved, type Search } from '../app/found.ts';
@@ -44,8 +44,8 @@ const LEVELS = [['', 'Not said'], ['beginner', 'Starting out'], ['intermediate',
 const EVERY = [['off', 'Only when I ask'], ['day', 'Every day'], ['week', 'Every week']] as const;
 /** Searches that can run by themselves. They are off until an owner turns one on, and stay within the allowance. */
 function SavedSearches({ saved, owner, last }: { saved: Saved[]; owner: boolean; last: Search | null }) {
-  const { say } = useStore(), [busy, setBusy] = useState(false);
-  const act = async (f: () => Promise<unknown>, text: string) => { setBusy(true); try { await f(); await loadSearches(); say(text); } catch (e) { say(said(e), true); } finally { setBusy(false); } };
+  const { say } = useStore(), [busy, setBusy] = useState(false), going = useRef(false);
+  const act = async (f: () => Promise<unknown>, text: string) => { if (going.current) return; going.current = true; setBusy(true); try { await f(); await loadSearches(); say(text); } catch (e) { say(said(e), true); void loadSearches(); } finally { going.current = false; setBusy(false); } };
   if (!saved.length && !(owner && last)) return null;
   return <details className="plainopen savedones" open={saved.some((s) => s.note) || undefined}><summary>Saved searches{saved.length > 0 && ` (${saved.length})`}</summary>
     {saved.length > 0 && <ul className="people">{saved.map((s) => <li key={s.id}><strong>{words(s.search)}</strong><span>{[s.every !== 'off' && s.next_at && `Next ${whenAt(s.next_at)}`, s.spent_usd != null && `${usd(s.spent_usd)} this month`].filter(Boolean).join('. ')}{s.note && <em className="whynot">{s.note}</em>}</span>
