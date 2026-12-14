@@ -1,4 +1,5 @@
 // Reports: counts of the records in this app. Each number opens the records behind it. Nothing is estimated and currencies are never added together.
+import { counted } from '../core/model.ts';
 import { formatCents } from '../core/money.ts';
 import { report } from '../core/crm.ts';
 import { leadsFor, ownerOf } from '../core/studio.ts';
@@ -16,7 +17,7 @@ export function Reports() {
   const show = (f: object, view = 'enquiries') => { kept.set('l:view', view); kept.set('l:q', ''); kept.set('l:page', 0); kept.set('l:f', { owner, origin, stage: '', ...f }); go('leads'); };
   const N = ({ n, label, onClick }: { n: number; label: string; onClick?: () => void }) => (n && onClick ? <button className="link" aria-label={`${n}, ${label}. Show them in Leads`} onClick={onClick}>{n}</button> : <>{n}</>);
   return <div className="page reports">
-    <Head title="Reports" sub={load === 'ready' ? `${open} enquiries and bookings now, ${lost} archived` : ' '}>
+    <Head title="Reports" sub={load === 'ready' ? `${counted(open, 'enquiry or booking', 'enquiries and bookings')} now, ${lost} archived` : ' '}>
       <label className="inline">Source<select value={origin} onChange={(e) => setOrigin(e.target.value)}><option value="">Any source</option>{all.rows.map((x) => <option key={x.origin}>{x.origin}</option>)}</select></label>
       <label className="inline">Looked after by<select value={owner} onChange={(e) => setOwner(e.target.value)}><option value="">Anybody</option>{owners.map((o) => <option key={o}>{o}</option>)}</select></label></Head>
     <Ready what="reports">{!open && !lost ? <Empty title="Nothing to count" action={owner || origin ? <button className="btn" onClick={() => { setOwner(''); setOrigin(''); }}>Show everything</button> : undefined}>{owner || origin ? 'No record fits these choices.' : 'Reports count your enquiries and bookings. Add the first enquiry to begin.'}</Empty> : <div className="sheets">

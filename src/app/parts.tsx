@@ -1,7 +1,7 @@
 // The component library. Every page is built from these. Looks live in app.css, meaning lives here.
 import { Component, useEffect, useRef, type ReactNode } from 'react';
 import { Ban, Bot, Check, ChevronLeft, ChevronRight, Mail, Megaphone, MessageSquare, Phone, TriangleAlert, UserPlus, X, type LucideIcon } from 'lucide-react';
-import { TODAY, dayNum, daysBetween, eventDate, month, shortDate, weekday, type Channel } from '../core/model.ts';
+import { counted, TODAY, dayNum, daysBetween, eventDate, month, shortDate, weekday, type Channel } from '../core/model.ts';
 import { alsoFor, digits, type Row } from '../core/rules.ts';
 import { daysOf, roomOn, type Room } from '../core/capacity.ts';
 import { crowded } from '../core/crm.ts';
@@ -60,7 +60,7 @@ export function Warnings() {
   return offline || over.length || left ? <section className="warnings" aria-label="Warnings">
     {left && <p role="alert"><TriangleAlert aria-hidden className="i" /><span><strong>{left}</strong> This is another studio you work in.</span><button className="link" onClick={sawLeft}>Close</button></p>}
     {offline && <p><TriangleAlert aria-hidden className="i" /><span><strong>The server is not answering.</strong> This page may be out of date, and changes cannot be saved now.</span><button className="link" onClick={again}>Try again</button></p>}
-    {over.map((r) => <p key={r.day}><TriangleAlert aria-hidden className="i" /><span><strong>{shortDate(r.day)} has {r.booked.length} bookings but takes {r.limit}.</strong></span><a className="link" href={href('calendar', r.day)}>Look at the day</a></p>)}
+    {over.map((r) => <p key={r.day}><TriangleAlert aria-hidden className="i" /><span><strong>{shortDate(r.day)} has {counted(r.booked.length, 'booking', 'bookings')} but takes {r.limit}.</strong></span><a className="link" href={href('calendar', r.day)}>Look at the day</a></p>)}
   </section> : null;
 }
 export function Also({ row }: { row: Row }) {

@@ -63,4 +63,6 @@ export const clock = (t: string) => t.slice(11, 16);
 export const stamp = (t: string) => (t.slice(0, 10) === TODAY ? `Today ${clock(t)}` : `${shortDate(t)} ${clock(t)}`);
 export const minutesSince = (t: string) => daysBetween(t, NOW) * 1440 + (+NOW.slice(11, 13) - +t.slice(11, 13)) * 60 + (+NOW.slice(14, 16) - +t.slice(14, 16));
 export const awayText = (d: string) => { const n = daysBetween(TODAY, d); return n === 0 ? 'today' : n === 1 ? 'tomorrow' : n < 0 ? `${-n} days ago` : `in ${n} days`; };
+/** A count with its word: "1 enquiry", "2 enquiries". */
+export const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 export const eventDate = (e: { day: string | null; dayNote?: string }) => (e.day ? shortDate(e.day) : e.dayNote || 'Date not confirmed');

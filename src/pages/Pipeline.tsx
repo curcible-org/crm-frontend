@@ -1,6 +1,7 @@
 // Pipeline: how far each enquiry has got. A card moves because something happened, so every move asks for that fact.
 import { useState } from 'react';
 import { GripVertical } from 'lucide-react';
+import { counted } from '../core/model.ts';
 import { narrow, quietDays } from '../core/crm.ts';
 import { formatCents, stored } from '../core/money.ts';
 import { daysLeft, leadsFor, type Lead } from '../core/studio.ts';
@@ -24,7 +25,7 @@ export function Pipeline() {
     open(FORM[to], l.row);
   };
   return <div className={`page pipeline ${as}`}>
-    <Head title="Pipeline" sub={load === 'ready' ? `${all.filter((l) => l.stage !== 'Booked').length} open enquiries` : ' '}>
+    <Head title="Pipeline" sub={load === 'ready' ? counted(all.filter((l) => l.stage !== 'Booked').length, 'open enquiry', 'open enquiries') : ' '}>
       <label className="inline">Looked after by<select value={owner} onChange={(e) => setOwner(e.target.value)}><option value="">Anybody</option>{owners.map((o) => <option key={o}>{o}</option>)}</select></label>
       <Seg label="Layout" value={as} set={setAs} options={[['board', 'Board'], ['list', 'List']]} /></Head>
     <p className="lede">A card moves when something has happened. Choose a stage on the card{as === 'board' && <span className="drag">, or drag it,</span>} and we ask what was agreed.</p>
