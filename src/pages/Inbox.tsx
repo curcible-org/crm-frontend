@@ -1,6 +1,6 @@
 // Inbox: conversations, the one that is open, and what to do about it. Messages that fit nobody wait here for a person to place them.
 import { useEffect, useRef } from 'react';
-import { ArrowLeft, Search } from 'lucide-react';
+import { ArrowLeft, Plus, Search } from 'lucide-react';
 import { eventDate } from '../core/model.ts';
 import { nameOf, type Row } from '../core/rules.ts';
 import { inbox } from '../core/crm.ts';
@@ -13,21 +13,21 @@ import { BY, focusOn, hasDraft, useForm, useKept, useStore } from '../app/store.
 type Show = 'answer' | 'drafts' | 'unplaced' | 'all';
 const when = (at: string) => stamp(at).replace('Today ', '');
 export function Inbox() {
-  const { state, route, href, kept, load } = useStore(), talks = inbox(state), [kind, setShow] = useKept<Show>('i:show', 'answer'), show: Show = state.strays.some((m) => m.id === route.id) ? 'unplaced' : kind, [q, setQ] = useKept('i:q', ''), [many, setMany] = useKept('i:many', 40);
+  const { state, route, href, kept, load, open: form } = useStore(), talks = inbox(state), [kind, setShow] = useKept<Show>('i:show', 'answer'), show: Show = state.strays.some((m) => m.id === route.id) ? 'unplaced' : kind, [q, setQ] = useKept('i:q', ''), [many, setMany] = useKept('i:many', 40);
   const drafts = talks.filter((t) => t.lead.row && hasDraft(kept, state, t.lead.row)), asked = talks.filter((t) => t.needs), tabs: [Show, string, number][] = [['answer', 'To answer', asked.length], ['drafts', 'Drafts', drafts.length], ['unplaced', 'Unmatched', state.strays.length], ['all', 'All', talks.length]];
   const s = q.trim().toLowerCase(), hit = (...x: string[]) => !s || x.join(' ').toLowerCase().includes(s), list = (show === 'answer' ? asked : show === 'drafts' ? drafts : talks).filter((t) => hit(t.lead.name, t.lead.title, t.last.text)), strays = state.strays.filter((m) => hit(m.from, m.text));
   // On a wide screen something is always open. On a phone the list comes first.
   const stray = show === 'unplaced' ? state.strays.find((m) => m.id === route.id) ?? (route.id ? undefined : strays[0]) : state.strays.find((m) => m.id === route.id), row = stray ? undefined : route.id ? rowFor(state, route.id) : show === 'unplaced' ? undefined : list[0]?.lead.row, openId = stray?.id ?? row?.id;
   return <div className={`inbox ${route.id ? 'reading-one' : ''}`}>
     <section className="talks" aria-label="Conversations">
-      <Head title="Inbox" sub={load === 'ready' ? `${asked.length} ${asked.length === 1 ? 'needs' : 'need'} an answer${state.strays.length ? `, ${state.strays.length} to match` : ''}` : ' '} />
+      <Head title="Inbox" sub={load === 'ready' ? `${asked.length} ${asked.length === 1 ? 'needs' : 'need'} an answer${state.strays.length ? `, ${state.strays.length} to match` : ''}` : ' '}><button className="btn" onClick={() => form('message')}><Plus aria-hidden className="i" />Add a message</button></Head>
       <nav className="tabs" aria-label="Show">{tabs.map(([id, label, n]) => <button key={id} aria-pressed={show === id} onClick={() => { setShow(id); if (route.id) location.hash = href('inbox'); }}>{label}<span className="n">{n}</span></button>)}</nav>
       <div className="find"><Search aria-hidden className="i" /><input type="search" aria-label="Find a conversation" placeholder="Name or words" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       <Ready what="messages"><ul>
         {show === 'unplaced' ? strays.map((m) => <li key={m.id}><a href={href('inbox', m.id)} aria-current={openId === m.id ? 'true' : undefined}><span className="top"><strong>{m.from}</strong><time>{when(m.at)}</time></span><span className="bit">{m.text}</span><span className="meta"><ChannelIcon channel={m.channel} />Not matched to anybody</span></a></li>)
           : list.slice(0, many).map((t) => <li key={t.id}><a href={href('inbox', t.id)} aria-current={openId === t.id ? 'true' : undefined} className={t.needs ? 'needs' : ''}><span className="top"><strong>{t.lead.name}</strong><time>{when(t.last.at)}</time></span><span className="bit">{t.last.from === 'studio' && 'You: '}{t.last.text}</span><span className="meta"><ChannelIcon channel={t.last.channel} />{t.lead.title}{drafts.includes(t) && <b>Draft</b>}{t.lead.row && <Flag row={t.lead.row} />}</span></a></li>)}
       </ul>{show !== 'unplaced' && list.length > many && <button className="btn quiet" onClick={() => setMany(many + 40)}>Show more, {list.length - many} left</button>}
-        {(show === 'unplaced' ? strays : list).length === 0 && <Empty title={q ? 'Nothing found' : { answer: 'Everyone has an answer', drafts: 'No unfinished drafts', unplaced: 'Every message is matched', all: 'No conversations yet' }[show]}>{q ? `No conversation here contains “${q}”.` : { answer: 'New replies appear here first.', drafts: 'Words you change but do not send are kept here until you close the page.', unplaced: 'Messages from unknown numbers or addresses wait here.', all: '' }[show]}</Empty>}</Ready>
+        {(show === 'unplaced' ? strays : list).length === 0 && <Empty title={q ? 'Nothing found' : { answer: 'Everyone has an answer', drafts: 'No unfinished drafts', unplaced: 'Every message is matched', all: 'No conversations yet' }[show]} action={!q && !talks.length && !state.strays.length ? <button className="btn main" onClick={() => form('message')}>Add a message</button> : undefined}>{q ? `No conversation here contains “${q}”.` : { answer: 'Messages you add appear here until they are answered.', drafts: 'Words you change but do not send are kept here until you close the page.', unplaced: 'Messages from unknown numbers or addresses wait here.', all: 'Copy in a message that a customer sent you, and answer it from here.' }[show]}</Empty>}</Ready>
     </section>
     {load === 'ready' && (stray ? <Place key={stray.id} m={stray} /> : row?.event ? <Open key={row.id} row={row} /> : <section className="thread"><Empty title={route.id ? 'This conversation is no longer here' : 'Choose a conversation'} action={route.id ? <a className="btn" href={href('inbox')}>Back to Inbox</a> : undefined} /></section>)}
   </div>;
@@ -45,20 +45,20 @@ function Open({ row }: { row: Row }) {
 }
 /** Someone wrote from a number or address we do not know. A person decides who it is. Nothing is guessed. */
 function Place({ m }: { m: Stray }) {
-  const { state, href, run, newKey, kept, open } = useStore(), p = `stray:${m.id}:`, f = useForm(p, (id) => { location.hash = href('inbox', id); focusOn('.next h2'); }), ref = useErrorFocus(f.errors), [who, setWho] = useKept(`${p}who`, ''), [q, setQ] = useKept(`${p}q`, '');
+  const { state, href, run, newKey, kept, open } = useStore(), away = async () => { if ((await run({ type: 'discard', key: newKey(), strayId: m.id })).ok) { location.hash = href('inbox'); focusOn('h1'); } }, p = `stray:${m.id}:`, f = useForm(p, (id) => { location.hash = href('inbox', id); focusOn('.next h2'); }), ref = useErrorFocus(f.errors), [who, setWho] = useKept(`${p}who`, ''), [q, setQ] = useKept(`${p}q`, '');
   const live = state.events, maybe = live.filter((e) => m.maybe.includes(e.id)), s = q.trim().toLowerCase(), found = s.length > 1 ? live.filter((e) => !m.maybe.includes(e.id) && `${nameOf(state, e)} ${e.title}`.toLowerCase().includes(s)).slice(0, 6) : [];
   const choice = (e: (typeof live)[number]) => <label key={e.id}><input type="radio" name="who" checked={who === e.id} onChange={() => setWho(e.id)} aria-invalid={f.errors?.eventId ? true : undefined} /><span><strong>{nameOf(state, e)}</strong> {e.title}, {eventDate(e)}{e.stage === 'booked' && ', booked'}</span></label>;
   return <>
     <section className="thread" aria-label={`Message from ${m.from}`}><header><a className="btn icon backbtn" href={href('inbox')} aria-label="Back to Inbox"><ArrowLeft aria-hidden className="i" /></a><div><h2 tabIndex={-1}>{m.from}</h2><p>Nobody on file has this {m.channel === 'email' ? 'address' : 'number'}</p></div></header>
       <ol aria-label="Messages"><li className="customer"><p className="by">{m.from}, {stamp(m.at)}, by {BY[m.channel].toLowerCase()}</p><p>{m.text}</p></li></ol></section>
     <aside className="reply" aria-label="What to do"><section className="next" data-form="place"><h2 tabIndex={-1}>Who is this from?</h2><p className="why">We do not guess. The message keeps its {m.channel === 'email' ? 'address' : 'number'}. The customer’s own contact details do not change.</p>
-      <form ref={ref} noValidate onSubmit={(x) => { x.preventDefault(); f.send({ type: 'settle', key: f.key, strayId: m.id, eventId: who }); }}>
+      <form ref={ref} noValidate onSubmit={(x) => { x.preventDefault(); void f.send({ type: 'settle', key: f.key, strayId: m.id, eventId: who }); }}>
         <FormError text={f.errors?.form ?? f.errors?.eventId} />
         {maybe.length > 0 && <fieldset className="when"><legend>It mentions something about</legend>{maybe.map(choice)}</fieldset>}
         <Field label={maybe.length ? 'Or find someone else' : 'Find the customer'}>{(x) => <input {...x} type="search" placeholder="Name or event" value={q} onChange={(v) => setQ(v.target.value)} />}</Field>
         {found.length > 0 && <fieldset className="when"><legend className="sr">Found</legend>{found.map(choice)}</fieldset>}
-        <p className="acts"><button className="btn main" type="submit">Add to this customer</button></p>
+        <p className="acts"><button className="btn main" type="submit" disabled={f.busy}>Add to this customer</button></p>
       </form>
-      <p className="acts sec"><button className="btn" onClick={() => { kept.set('add:via', m.channel); kept.set('add:address', m.from); kept.set('add:words', m.text); open('add'); }}>New enquiry from this</button><button className="btn" onClick={() => { if (run({ type: 'discard', key: newKey(), strayId: m.id }).ok) { location.hash = href('inbox'); focusOn('h1'); } }}>Not a customer</button></p></section></aside>
+      <p className="acts sec"><button className="btn" onClick={() => { kept.set('add:via', m.channel); kept.set('add:address', m.from); kept.set('add:words', m.text); kept.set('add:stray', m.id); open('add'); }}>New enquiry from this</button><button className="btn" onClick={away}>Not a customer</button></p></section></aside>
   </>;
 }

@@ -1,0 +1,34 @@
+// A lead that a search found: what they said on one side, the decision beside it. It becomes an enquiry only when a person takes it.
+import { useEffect, useState } from 'react';
+import { ArrowLeft, Ban, PenLine } from 'lucide-react';
+import { shortDate } from '../core/model.ts';
+import { readLead, type FoundLead } from '../app/found.ts';
+import { ask, useLeadChat } from '../app/leadchat.ts';
+import { AgentOpen, Tile } from '../app/parts.tsx';
+import { eventOf, isPost, nameOf, needOf, on, postOf, sourceOf, stageOf, stepOf, town, web } from '../app/reallead.ts';
+import { useStore } from '../app/store.tsx';
+
+export function FoundRecord({ lead: l }: { lead: FoundLead }) {
+  const { href, kept, open, run, newKey } = useStore(), { thinking } = useLeadChat(), [more, setMore] = useState<FoundLead | null>(null), [asked, setAsked] = useState(false);
+  useEffect(() => { let on = true; readLead(l.id).then((x) => on && setMore(x), () => undefined).finally(() => on && setAsked(true)); return () => { on = false; }; }, [l.id]);
+  const from = kept.get('from') === 'finder' ? ['finder', 'Lead Finder'] : kept.get('from') === 'today' ? ['today', 'Today'] : ['leads', 'Leads'];
+  const name = nameOf(l), post = postOf(l), site = web(l.website), profile = web(l.social_url), company = l.name.split(' | ').slice(1).join(', '), step = stepOf(l), gone = l.status === 'dismissed', words = more?.their_words || l.proof;
+  const out = (u: string, text: string, cls = 'link') => <a className={cls} href={u} target="_blank" rel="noopener noreferrer">{text}</a>;
+  return <div className="page record"><nav className="queue" aria-label="Back"><a className="link" href={href(from[0])}><ArrowLeft aria-hidden className="i" />{from[1]}</a><AgentOpen /></nav>
+    <header className="who"><Tile day={null} note="No date known" size="big" /><div><h1 tabIndex={-1}>{name}</h1><p>{eventOf(l)}{town(l.location) && ` in ${town(l.location)}`}</p>{l.blocked && <span className="flag bad"><Ban aria-hidden className="i" />Do not contact</span>}</div></header>
+    <div className="split wide">
+      <div className="diary">{words && <section><h2>What they said</h2><blockquote className="said">{words}</blockquote></section>}
+        {more?.facts && <section><h2>What {sourceOf(l)} says</h2><p>{more.facts}</p></section>}
+        <section><h2>Why this lead</h2><p>{l.reason || 'No reason was recorded.'}</p></section>{asked && !more && <p className="hint">The full text could not be read just now.</p>}</div>
+      <div className="beside"><section className="next"><h2 tabIndex={-1}>{gone ? 'This lead was dismissed' : l.status === 'deferred' ? `Put off until ${l.revisit_on ? shortDate(l.revisit_on) : 'later'}` : 'Is this one for you?'}</h2><p className="why">{gone ? 'It stays out of your lists. You can bring it back.' : `${needOf(l)}. Taking it makes an enquiry and puts it on your list for today.`}</p>
+        {gone ? <p className="acts"><button className="btn main" onClick={() => void run({ type: 'restoreLead', key: newKey(), leadId: l.id })}>Bring it back</button></p>
+          : <p className="acts"><button className="btn main" onClick={() => open('take', undefined, l.id)}>Make it an enquiry</button><button className="btn" onClick={() => open('deferLead', undefined, l.id)}>Put it off</button><button className="btn" onClick={() => open('dismissLead', undefined, l.id)}>Dismiss it</button></p>}</section>
+        {l.blocked ? <section className="blocked"><p><strong><Ban aria-hidden className="i" />Do not contact</strong></p><p>This number or address is on your do not contact list.</p></section>
+          : !gone && <section className="facts"><h2>{step === 'Call' ? `Call ${name}` : step === 'Email' ? `Email ${name}` : step}</h2>
+            {l.phone && <p className="number"><a href={`tel:${l.phone.replace(/[^\d+]/g, '')}`}>{l.phone}</a></p>}{l.email && <p><a className="link" href={`mailto:${encodeURIComponent(l.email)}`}>{l.email}</a></p>}
+            <p className="acts">{isPost(l) && post ? out(post, 'Open the post', 'btn') : site ? out(site, 'Open their website', 'btn') : profile && out(profile, 'Open their profile', 'btn')}<button className="btn" disabled={thinking} onClick={() => ask(`Draft a message to ${name}`)}><PenLine aria-hidden className="i" />Draft a message</button></p></section>}
+        <section className="facts"><h2>What we know</h2><dl>
+          <div><dt>Stage</dt><dd>{stageOf(l)}</dd></div><div><dt>Match</dt><dd>{l.score} out of 10</dd></div>{company && <div><dt>Company</dt><dd>{company}</dd></div>}{l.location && <div><dt>Address</dt><dd>{l.location}</dd></div>}
+          <div><dt>Came from</dt><dd>{sourceOf(l)}{l.posted_at ? `, posted ${on(l.posted_at)}` : l.created_at && `, found ${on(l.created_at)}`}</dd></div>{post && !isPost(l) && <div><dt>Listing</dt><dd>{out(post, 'Open')}</dd></div>}{profile && <div><dt>Profile</dt><dd>{out(profile, 'Open')}</dd></div>}</dl></section></div>
+    </div></div>;
+}

@@ -1,49 +1,128 @@
-// Settings: how many shoots a day takes, the team, message wording, who must not be contacted, and what is connected.
-import { useEffect } from 'react';
-import { Ban, Unplug } from 'lucide-react';
+// Settings: the studio, who works in it, how many shoots a day takes, message wording and who must not be contacted.
+import { useEffect, useState } from 'react';
+import { Ban, Copy, Plug, Unplug, X } from 'lucide-react';
 import { TODAY, shortDate } from '../core/model.ts';
 import { roomOn } from '../core/capacity.ts';
-import { TEAM, leadsFor } from '../core/studio.ts';
-import { Head, Places, Ready } from '../app/parts.tsx';
-import { Field, FormError, useErrorFocus } from '../app/forms.tsx';
-import { focusOn, useForm, useKept, useStore } from '../app/store.tsx';
+import { leadsFor, type Member } from '../core/studio.ts';
+import { del, get, patch, post, put, said } from '../app/api.ts';
+import { loadSearches } from '../app/found.ts';
+import { service, serviceCode } from '../app/leadchat.ts';
+import { Empty, Head, Places, Ready } from '../app/parts.tsx';
+import { changeWorkspace, loadMe, useMe, whenAt, type Role, type Workspace } from '../app/session.ts';
+import { Field, FormError, Tick, useErrorFocus } from '../app/forms.tsx';
+import { focusOn, useForm, useKept, useStore, type Errors } from '../app/store.tsx';
 
-const PARTS = [['booking', 'Shoots on one day'], ['days', 'Days that are different'], ['team', 'Team'], ['words', 'Message ending'], ['blocked', 'Do not contact'], ['connected', 'Connections']] as const;
-const OUTSIDE = [['Website form', 'New enquiries from the studio website'], ['Email', 'Reading and preparing emails'], ['Texts and calls', 'Text messages and call records'], ['Calendar', 'The studio’s existing calendar'], ['Finder', 'Searching public posts']];
+const PARTS = [['studio', 'Studio'], ['team', 'Team'], ['booking', 'Shoots on one day'], ['days', 'Days that are different'], ['partners', 'Partners'], ['words', 'Message ending'], ['blocked', 'Do not contact'], ['connected', 'Connections']] as const;
 
 export function Settings() {
-  const { state, kept, href } = useStore(), blocked = state.restrictions.filter((r, i, all) => all.findIndex((x) => x.address === r.address) === i);
-  useEffect(() => { const to = kept.get('s:goto'); if (to) { kept.delete('s:goto'); setTimeout(() => { document.getElementById(`set-${to}`)?.scrollIntoView(); focusOn(`#set-${to} h2`); }, 60); } }, []);
+  const { state, kept } = useStore(), owner = useMe().workspace.role === 'owner', blocked = state.restrictions.filter((r, i, all) => all.findIndex((x) => x.address === r.address) === i), [every, setEvery] = useState(false);
   const went = (id: string) => { document.getElementById(`set-${id}`)?.scrollIntoView(); focusOn(`#set-${id} h2`); };
-  return <div className="page settings"><Head title="Settings" sub="Changes here last until you reload this prototype" />
+  useEffect(() => { const to = kept.get('s:goto') as string | undefined; if (to) { kept.delete('s:goto'); setTimeout(() => went(to), 60); } }, []);
+  return <div className="page settings"><Head title="Settings" sub={owner ? 'Changes are saved for everybody in the studio' : 'Only an owner changes the studio, the team and the numbers'} />
     <Ready what="settings"><div className="setgrid"><nav aria-label="Settings sections">{PARTS.map(([id, label]) => <button key={id} onClick={() => went(id)}>{label}</button>)}</nav><div className="sets">
-      <section id="set-booking"><h2 tabIndex={-1}>Shoots on one day</h2><p>These numbers are a starting guess, not a decision. The studio still has to approve them.</p><Numbers /></section>
+      <section id="set-studio"><h2 tabIndex={-1}>Studio</h2><StudioForm owner={owner} /></section>
+      <section id="set-team"><h2 tabIndex={-1}>Team</h2><Team owner={owner} /></section>
+      <section id="set-booking"><h2 tabIndex={-1}>Shoots on one day</h2>{owner ? <Numbers /> : <p>A usual day takes {state.capacity.usual}, and never more than {state.capacity.most}.</p>}</section>
       <section id="set-days"><h2 tabIndex={-1}>Days that are different</h2><p>Close a day, or let one day take more or fewer shoots. Bookings already made are never removed.</p><Days /></section>
-      <section id="set-team"><h2 tabIndex={-1}>Team</h2><ul className="people">{TEAM.map((m) => { const n = leadsFor(state).filter((l) => l.row?.event && l.stage !== 'Booked' && l.owner === m.name).length; return <li key={m.id}><strong>{m.name}</strong><span>{m.role}</span><span>{n} open {n === 1 ? 'enquiry' : 'enquiries'}</span></li>; })}</ul><p className="hint">Inviting people and choosing what they may do is not part of this prototype.</p></section>
+      <section id="set-partners"><h2 tabIndex={-1}>Partners</h2><p>Planners, venues and others who send you customers. You choose them when you add an enquiry.</p><Partners /></section>
       <section id="set-words"><h2 tabIndex={-1}>Message ending</h2><p>Added to the end of every new email and text draft.</p><Ending /></section>
-      <section id="set-blocked"><h2 tabIndex={-1}>Do not contact</h2>{blocked.length ? <ul className="people">{blocked.slice(0, 20).map((r, i) => <li key={i}><strong><Ban aria-hidden className="i" />{r.address}</strong><span>{r.reason}</span><span>{shortDate(r.on)}</span></li>)}</ul> : <p>Nobody is on this list.</p>}{blocked.length > 20 && <p className="hint">and {blocked.length - 20} more</p>}<p className="hint">Add someone from their record, under More. Who may lift a block is still to be decided, so it cannot be done here.</p></section>
-      <section id="set-connected"><h2 tabIndex={-1}>Connections</h2><ul className="people">{OUTSIDE.map(([name, what]) => <li key={name}><strong><Unplug aria-hidden className="i" />{name}</strong><span>{what}</span><span>Not connected</span></li>)}</ul><p className="hint">This prototype connects to nothing. <a className="link" href={href('about')}>See what is real and what is practice</a></p></section>
+      <section id="set-blocked"><h2 tabIndex={-1}>Do not contact</h2>{blocked.length ? <ul className="people">{(every ? blocked : blocked.slice(0, 20)).map((r, i) => <li key={i}><strong><Ban aria-hidden className="i" />{r.address}</strong><span>{r.reason}</span><span>{shortDate(r.on)}</span></li>)}</ul> : <p>Nobody is on this list.</p>}{blocked.length > 20 && !every && <button className="btn quiet" onClick={() => setEvery(true)}>Show all {blocked.length}</button>}<p className="hint">Add someone from their record, under More. A block cannot be lifted here.</p></section>
+      <section id="set-connected"><h2 tabIndex={-1}>Connections</h2><Connections /></section>
     </div></div></Ready>
   </div>;
+}
+function Connections() {
+  const [list, setList] = useState<{ name: string; connected: boolean }[] | null>(null), [failed, setFailed] = useState(false), load = () => { setFailed(false); get<{ name: string; connected: boolean }[]>('/connections').then(setList, () => setFailed(true)); };
+  useEffect(load, []);
+  if (!list) return failed ? <p>Could not read this. <button className="link" onClick={load}>Try again</button></p> : <p role="status">Reading the connections</p>;
+  return <ul className="people">{list.map((c) => <li key={c.name}><strong>{c.connected ? <Plug aria-hidden className="i" /> : <Unplug aria-hidden className="i" />}{c.name}</strong><span /><span>{c.connected ? 'Connected' : 'Not connected'}</span></li>)}</ul>;
+}
+/** A form whose answer does not come from the list of commands. */
+function useSave(prefix: string) {
+  const { say, kept } = useStore(), [errors, setErrors] = useState<Errors>(), [busy, setBusy] = useState(false), ref = useErrorFocus(errors);
+  const save = async (bad: Record<string, string | false>, f: () => Promise<string>) => {
+    const e = Object.fromEntries(Object.entries(bad).filter(([, v]) => v)) as Record<string, string>;
+    if (busy) return false;
+    if (Object.keys(e).length) { setErrors(e); return false; }
+    setBusy(true); setErrors(undefined);
+    try { const words = await f(); for (const k of [...kept.keys()]) if (k.startsWith(prefix)) kept.delete(k); say(words); return true; } catch (x) { setErrors({ form: said(x) }); return false; } finally { setBusy(false); }
+  };
+  return { errors, busy, ref, save };
+}
+const ZONES = (Intl.supportedValuesOf?.('timeZone') ?? []).filter((z) => /^(America|Pacific\/Honolulu)/.test(z));
+function StudioForm({ owner }: { owner: boolean }) {
+  const { workspace: w } = useMe(), { again } = useStore(), p = 's:studio:', f = useSave(p), x = f.errors;
+  const [name, setName] = useKept(`${p}name`, w.name), [zone, setZone] = useKept(`${p}zone`, w.timezone), [country, setCountry] = useKept<Workspace['country']>(`${p}country`, w.country), [currency, setCurrency] = useKept<Workspace['currency']>(`${p}currency`, w.currency), [money, setMoney] = useKept(`${p}money`, String(w.allowance_usd));
+  const [kinds, setKinds] = useKept(`${p}kinds`, (w.services ?? []).map(service).join(', ')), [areas, setAreas] = useKept(`${p}areas`, (w.service_areas ?? []).map((a) => ({ city: a.city, miles: String(a.radius_miles) }))), [site, setSite] = useKept(`${p}site`, w.portfolio_url ?? ''), [from, setFrom] = useKept(`${p}from`, String(w.min_budget_usd ?? ''));
+  const codes = [...new Set(kinds.split(',').map((x) => x.trim()).filter(Boolean).map(serviceCode))], places = areas.filter((a) => a.city.trim());
+  if (!owner) return <dl className="plaindl"><div><dt>Name</dt><dd>{w.name}</dd></div><div><dt>Time zone</dt><dd>{w.timezone.replace(/_/g, ' ')}</dd></div><div><dt>Currency</dt><dd>{w.currency}</dd></div>{!!w.services?.length && <div><dt>Photographs</dt><dd>{w.services.map(service).join(', ')}</dd></div>}{!!w.service_areas?.length && <div><dt>Works in</dt><dd>{w.service_areas.map((a) => `${a.city}, ${a.radius_miles} miles around`).join('; ')}</dd></div>}<div><dt>Searches, each month</dt><dd>up to US${w.allowance_usd.toFixed(2)}</dd></div></dl>;
+  const send = () => f.save({ name: name.trim().length < 2 && 'Enter the name customers know.', money: !(money.trim() && Number(money) >= 0) && 'Enter an amount, or 0 for no searches.', areas: places.some((a) => !(Number(a.miles) >= 1 && Number(a.miles) <= 500)) && 'Enter a distance from 1 to 500 miles for each city.', site: !!site.trim() && !/^https?:\/\/\S+\.\S+/i.test(site.trim()) && 'Start with https://', from: !!from.trim() && !(Number(from) >= 0) && 'Enter an amount.' }, async () => { changeWorkspace(await put<Workspace>('/workspace', { name: name.trim(), timezone: zone, country, currency, allowance_usd: Number(money), services: codes, service_areas: places.map((a) => ({ city: a.city.trim(), radius_miles: Number(a.miles) })), portfolio_url: site.trim() || null, min_budget_usd: Number(from) || 0 })); again(); void loadSearches(); return 'Studio saved.'; });
+  return <form ref={f.ref} data-form="studio" noValidate onSubmit={(e) => { e.preventDefault(); void send(); }}><FormError text={x?.form} />
+    <Field label="Name" error={x?.name} hint="Used in the messages you write to customers.">{(a) => <input {...a} value={name} autoComplete="organization" onChange={(e) => setName(e.target.value)} />}</Field>
+    <div className="pair"><Field label="Country">{(a) => <select {...a} value={country} onChange={(e) => setCountry(e.target.value as 'CA')}><option value="CA">Canada</option><option value="US">United States</option></select>}</Field><Field label="Usual currency" hint="Filled in first on quotes and bookings.">{(a) => <select {...a} value={currency} onChange={(e) => setCurrency(e.target.value as 'CAD')}><option value="CAD">CAD, Canadian dollars</option><option value="USD">USD, US dollars</option></select>}</Field></div>
+    <div className="pair"><Field label="Time zone" hint="Decides what today is.">{(a) => <select {...a} value={zone} onChange={(e) => setZone(e.target.value)}>{[...new Set([w.timezone, ...ZONES])].map((z) => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}</select>}</Field><Field label="Searches, each month, US$" error={x?.money} hint="Lead Finder stops before it passes this.">{(a) => <input {...a} type="number" min={0} step="0.5" inputMode="decimal" value={money} onChange={(e) => setMoney(e.target.value)} />}</Field></div>
+    <Field label="What you photograph" hint="Separate with commas, for example: weddings, events">{(a) => <input {...a} value={kinds} onChange={(e) => setKinds(e.target.value)} />}</Field>
+    <fieldset className="otherdays"><legend>Where you work</legend>{areas.map((a, i) => <p key={i}><input aria-label={`City ${i + 1}`} placeholder="City" value={a.city} onChange={(e) => setAreas(areas.map((y, j) => (j === i ? { ...y, city: e.target.value } : y)))} /><input type="number" min={1} max={500} aria-label={`Miles around city ${i + 1}`} placeholder="Miles" value={a.miles} aria-invalid={x?.areas ? true : undefined} onChange={(e) => setAreas(areas.map((y, j) => (j === i ? { ...y, miles: e.target.value } : y)))} /><button type="button" className="btn icon" aria-label={`Remove city ${i + 1}`} onClick={() => setAreas(areas.filter((_, j) => j !== i))}><X aria-hidden className="i" /></button></p>)}<button type="button" className="btn small" onClick={() => setAreas([...areas, { city: '', miles: '25' }])}>Add a city</button>{x?.areas && <p className="err">{x.areas}</p>}</fieldset>
+    <div className="pair"><Field label="Your portfolio" error={x?.site}>{(a) => <input {...a} type="url" placeholder="https://" value={site} onChange={(e) => setSite(e.target.value)} />}</Field><Field label="Jobs from, US$" error={x?.from} hint="Lead Finder looks for jobs worth this or more.">{(a) => <input {...a} type="number" min={0} inputMode="decimal" value={from} onChange={(e) => setFrom(e.target.value)} />}</Field></div>
+    <p className="acts"><button className="btn main" type="submit" disabled={f.busy}>{f.busy ? 'Saving' : 'Save studio'}</button></p></form>;
+}
+interface Invitation { id: string; email: string; role: Role; expires_at: string }
+function Team({ owner }: { owner: boolean }) {
+  const { state, say, again: refresh } = useStore(), me = useMe(), [data, setData] = useState<{ members: Member[]; invites: Invitation[] } | null>(null), [failed, setFailed] = useState(false), [open, setOpen] = useState(''), [sure, setSure] = useState(''), [busy, setBusy] = useState(false), [link, setLink] = useState<{ email: string; link: string; expires_at: string } | null>(null);
+  const load = async () => { try { setData(await get('/team')); setFailed(false); } catch { setFailed(true); } };
+  useEffect(() => { void load(); }, []);
+  const act = async (f: () => Promise<string>) => { setBusy(true); try { say(await f()); setSure(''); await load(); refresh(); } catch (e) { say(said(e), true); } finally { setBusy(false); } };
+  if (!data) return failed ? <Empty title="Could not read the team" action={<button className="btn" onClick={() => void load()}>Try again</button>} /> : <p role="status">Reading the team</p>;
+  const owners = data.members.filter((m) => m.role === 'owner' && m.signs_in).length, jobs = (m: Member) => leadsFor(state).filter((l) => l.row?.event && l.stage !== 'Booked' && l.row.event.owner && (state.looksAfter[l.id] ?? 'you') === m.id).length;
+  const copy = async () => { try { await navigator.clipboard.writeText(link!.link); say('Copied. Send it yourself.'); } catch { say('Copying is blocked here. Select the link and copy it.', true); } };
+  return <><ul className="people team">{data.members.map((m) => { const n = jobs(m), last = m.role === 'owner' && m.signs_in && owners < 2; return <li key={m.id}><strong>{m.name}{m.id === 'you' && ' (you)'}</strong><span>{[m.role_title, m.signs_in ? (m.role === 'owner' ? 'Owner' : 'Member') : 'Does not sign in', m.shoots ? 'takes photographs' : ''].filter(Boolean).join(', ')}. {n} open {n === 1 ? 'enquiry' : 'enquiries'}</span>
+      {owner && <span className="rowacts"><button className="btn small" aria-expanded={open === m.id} onClick={() => { setOpen(open === m.id ? '' : m.id); setSure(''); }} aria-label={`Change ${m.name}`}>Change</button>{!last && <button className="btn small" disabled={busy} onClick={() => setSure(m.id)} aria-label={`Remove ${m.name}`}>Remove</button>}</span>}
+      {open === m.id && <Person m={m} last={last} done={() => { setOpen(''); void load(); refresh(); if (m.id === 'you') void loadMe(); }} />}
+      {sure === m.id && <div className="note care wide"><div><p><strong>Remove {m.name}?</strong> {m.signs_in && 'They cannot open the studio any more. '}Their open enquiries go back to nobody. Shoots they are booked for stay with them until you change each booking.</p><p className="acts"><button className="btn main" disabled={busy} onClick={() => void act(async () => { const r = await del<{ shoots?: { event_id: string; name: string; day: string }[] }>(`/team/${m.id}`); if (m.id === 'you') { void loadMe(); return 'You left the studio.'; } return r?.shoots?.length ? `${m.name} cannot sign in any more. Still booked for ${r.shoots.map((s) => `${s.name}, ${shortDate(s.day)}`).join(' and ')}. Choose someone else on each booking.` : `${m.name} was removed.`; })}>Remove {m.name.split(' ')[0]}</button><button className="btn" onClick={() => setSure('')}>Keep them</button></p></div></div>}</li>; })}</ul>
+    {data.invites.length > 0 && <><h3>Invited, not joined yet</h3><ul className="people">{data.invites.map((i) => <li key={i.id}><strong>{i.email}</strong><span>{i.role === 'owner' ? 'Owner' : 'Member'}, until {whenAt(i.expires_at)}</span>{owner && <button className="btn small" disabled={busy} onClick={() => void act(async () => { await del(`/invites/${i.id}`); if (link?.email === i.email) setLink(null); return 'Invitation cancelled. Its link no longer works.'; })} aria-label={`Cancel the invitation for ${i.email}`}>Cancel</button>}</li>)}</ul></>}
+    {link && <div className="note" role="status"><div><p><strong>Send this link to {link.email} yourself.</strong> It works once, until {whenAt(link.expires_at)}. It is shown only now.</p><p><input readOnly aria-label="Invitation link" value={link.link} onFocus={(e) => e.target.select()} /></p><p className="acts"><button className="btn" onClick={copy}><Copy aria-hidden className="i" />Copy link</button><button className="btn quiet" onClick={() => setLink(null)}><X aria-hidden className="i" />Hide</button></p></div></div>}
+    {owner ? <Join made={(l) => { setLink(l); void load(); refresh(); }} /> : <p className="hint">An owner of {me.workspace.name} can invite people.</p>}</>;
+}
+function Person({ m, last, done }: { m: Member; last: boolean; done: () => void }) {
+  const p = `s:person:${m.id}:`, f = useSave(p), [name, setName] = useKept(`${p}name`, m.name), [title, setTitle] = useKept(`${p}title`, m.role_title ?? ''), [role, setRole] = useKept<Role>(`${p}role`, m.role), [shoots, setShoots] = useKept(`${p}shoots`, m.shoots);
+  return <form ref={f.ref} className="wide" data-form="person" noValidate onSubmit={(e) => { e.preventDefault(); void f.save({ name: name.trim().length < 2 && 'Enter a name.' }, async () => { await patch(`/team/${m.id}`, { name: name.trim(), role_title: title.trim(), shoots, ...(m.signs_in && role !== m.role && { role }) }); return 'Saved.'; }).then((ok) => ok && done()); }}><FormError text={f.errors?.form} />
+    <div className="pair"><Field label="Name" error={f.errors?.name}>{(a) => <input {...a} value={name} onChange={(e) => setName(e.target.value)} />}</Field><Field label="What they do">{(a) => <input {...a} value={title} onChange={(e) => setTitle(e.target.value)} />}</Field></div>
+    {m.signs_in && !last && <Field label="May do">{(a) => <select {...a} value={role} onChange={(e) => setRole(e.target.value as Role)}><option value="member">Daily work</option><option value="owner">Everything, as an owner</option></select>}</Field>}
+    <Tick label="Takes photographs, so bookings can be given to them" checked={shoots} set={setShoots} /><p className="acts"><button className="btn" type="submit" disabled={f.busy}>Save</button></p></form>;
+}
+/** Somebody who signs in gets a link. Somebody who only photographs is just a name to give bookings to. */
+function Join({ made }: { made: (l: { email: string; link: string; expires_at: string } | null) => void }) {
+  const p = 's:join:', f = useSave(p), x = f.errors, [signs, setSigns] = useKept(`${p}signs`, true), [name, setName] = useKept(`${p}name`, ''), [email, setEmail] = useKept(`${p}email`, ''), [title, setTitle] = useKept(`${p}title`, ''), [role, setRole] = useKept<Role>(`${p}role`, 'member'), [shoots, setShoots] = useKept(`${p}shoots`, true);
+  const send = async () => { let out: { email: string; link: string; expires_at: string } | null = null; if (await f.save({ name: name.trim().length < 2 && 'Enter their name.', email: signs && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim()) && 'Enter their email address.' }, async () => { if (!signs) { await post('/team', { name: name.trim(), role_title: title.trim(), shoots }); return `${name.trim()} was added.`; } out = { email: email.trim(), ...(await post<{ link: string; expires_at: string }>('/invites', { email: email.trim(), role, name: name.trim(), shoots })) }; return 'The invitation is ready. Send the link yourself.'; })) made(out); };
+  return <form ref={f.ref} data-form="join" noValidate onSubmit={(e) => { e.preventDefault(); void send(); }}><h3>Add somebody</h3><FormError text={x?.form} />
+    <fieldset className="opts"><legend>Will they use this app?</legend><label><input type="radio" name="signs" checked={signs} onChange={() => setSigns(true)} /><span>Yes, invite them</span></label><label><input type="radio" name="signs" checked={!signs} onChange={() => setSigns(false)} /><span>No, they only work with us</span></label></fieldset>
+    <div className="pair"><Field label="Their name" error={x?.name}>{(a) => <input {...a} value={name} autoComplete="off" onChange={(e) => setName(e.target.value)} />}</Field>{signs ? <Field label="Their email" error={x?.email}>{(a) => <input {...a} type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />}</Field> : <Field label="What they do">{(a) => <input {...a} value={title} onChange={(e) => setTitle(e.target.value)} />}</Field>}</div>
+    {signs && <Field label="May do" hint="An owner also changes the team, the studio and the allowance.">{(a) => <select {...a} value={role} onChange={(e) => setRole(e.target.value as Role)}><option value="member">Daily work</option><option value="owner">Everything, as an owner</option></select>}</Field>}
+    <Tick label="Takes photographs, so bookings can be given to them" checked={shoots} set={setShoots} /><p className="acts"><button className="btn" type="submit" disabled={f.busy}>{signs ? 'Make an invitation link' : 'Add them'}</button></p></form>;
+}
+function Partners() {
+  const { state, run, newKey } = useStore(), f = useForm('s:partner:', () => undefined), ref = useErrorFocus(f.errors), [name, setName] = useKept('s:partner:name', '');
+  return <>{state.partners.length > 0 && <ul className="people">{state.partners.map((p) => { const n = state.events.filter((e) => e.referral === p).length; return <li key={p}><strong>{p}</strong><span>{n ? `Sent ${n} ${n === 1 ? 'customer' : 'customers'}` : 'Nobody yet'}</span><button className="btn small" aria-label={`Remove ${p}`} onClick={() => void run({ type: 'removePartner', key: newKey(), name: p })}>Remove</button></li>; })}</ul>}
+    <form ref={ref} data-form="partner" noValidate onSubmit={(e) => { e.preventDefault(); if (name.trim()) void f.send({ type: 'addPartner', key: f.key, name: name.trim() }); else f.setErrors({ name: 'Enter a name.' }); }}><FormError text={f.errors?.form} /><Field label="Name" error={f.errors?.name}>{(a) => <input {...a} value={name} autoComplete="off" onChange={(e) => setName(e.target.value)} />}</Field><p className="acts"><button className="btn" type="submit" disabled={f.busy}>Add partner</button></p></form></>;
 }
 function Numbers() {
   const { state, say } = useStore(), f = useForm('s:num:', () => undefined), ref = useErrorFocus(f.errors), [usual, setUsual] = useKept('s:num:u', () => String(state.capacity.usual)), [most, setMost] = useKept('s:num:m', () => String(state.capacity.most));
   const same = Number(usual) === state.capacity.usual && Number(most) === state.capacity.most;
-  return <form ref={ref} data-form="capacity" noValidate onSubmit={(e) => { e.preventDefault(); if (same) say('Nothing was changed.'); else f.send({ type: 'capacity', key: f.key, usual: Number(usual || NaN), most: Number(most || NaN) }); }}><FormError text={f.errors?.form} />
+  return <form ref={ref} data-form="capacity" noValidate onSubmit={(e) => { e.preventDefault(); if (same) say('Nothing was changed.'); else void f.send({ type: 'capacity', key: f.key, usual: Number(usual || NaN), most: Number(most || NaN) }); }}><FormError text={f.errors?.form} />
     <div className="pair"><Field label="A usual day takes" error={f.errors?.usual} hint="Shoots. A day with this many bookings is full.">{(a) => <input {...a} type="number" min={1} max={9} inputMode="numeric" value={usual} onChange={(e) => setUsual(e.target.value)} />}</Field><Field label="Never more than" error={f.errors?.most} hint="Nobody can go past this while booking.">{(a) => <input {...a} type="number" min={1} max={9} inputMode="numeric" value={most} onChange={(e) => setMost(e.target.value)} />}</Field></div>
     <p className="will"><strong>What happens on a full day:</strong> {Number(most) > Number(usual) ? `the booking form stops and asks who photographs the extra shoot and how it is covered. It asks again for each extra shoot, up to ${most}.` : 'the booking form refuses another booking.'}</p>
-    <p className="acts"><button className="btn main" type="submit">Save numbers</button></p></form>;
+    <p className="acts"><button className="btn main" type="submit" disabled={f.busy}>Save numbers</button></p></form>;
 }
 function Days() {
   const { state, run, newKey, href } = useStore(), f = useForm('s:day', () => undefined), ref = useErrorFocus(f.errors), [day, setDay] = useKept('s:day', ''), [limit, setLimit] = useKept('s:day:n', ''), [why, setWhy] = useKept('s:day:w', ''), list = Object.entries(state.capacity.days).sort();
   const choices = [...Array(state.capacity.most + 1).keys()];
-  return <>{list.length > 0 && <ul className="people">{list.map(([d, x]) => <li key={d}><strong><a className="link" href={href('calendar', d)}>{shortDate(d)}</a></strong><span>{x.why}<Places room={roomOn(state, d)} /></span><button className="btn small" aria-label={`Make ${shortDate(d)} a usual day again`} onClick={() => run({ type: 'day', key: newKey(), day: d, limit: null, why: '' })}>Back to usual</button></li>)}</ul>}
-    <form ref={ref} data-form="day" noValidate onSubmit={(e) => { e.preventDefault(); if (limit === '') f.setErrors({ limit: 'Choose how many shoots.' }); else f.send({ type: 'day', key: f.key, day, limit: Number(limit), why }); }}><FormError text={f.errors?.form} />
+  return <>{list.length > 0 && <ul className="people">{list.map(([d, x]) => <li key={d}><strong><a className="link" href={href('calendar', d)}>{shortDate(d)}</a></strong><span>{x.why}<Places room={roomOn(state, d)} /></span><button className="btn small" aria-label={`Make ${shortDate(d)} a usual day again`} onClick={() => void run({ type: 'day', key: newKey(), day: d, limit: null, why: '' })}>Back to usual</button></li>)}</ul>}
+    <form ref={ref} data-form="day" noValidate onSubmit={(e) => { e.preventDefault(); if (limit === '') f.setErrors({ limit: 'Choose how many shoots.' }); else void f.send({ type: 'day', key: f.key, day, limit: Number(limit), why }); }}><FormError text={f.errors?.form} />
       <div className="pair"><Field label="Day" error={f.errors?.day}>{(a) => <input {...a} type="date" min={TODAY} value={day} onChange={(e) => { const d = e.target.value; setDay(d); if (d) { setLimit(String(roomOn(state, d).limit)); setWhy(state.capacity.days[d]?.why ?? ''); } }} />}</Field><Field label="This day takes" error={f.errors?.limit}>{(a) => <select {...a} value={limit} onChange={(e) => setLimit(e.target.value)}><option value="">Choose</option>{choices.map((n) => <option key={n} value={n}>{n === 0 ? 'Nothing, we are closed' : `${n} ${n === 1 ? 'shoot' : 'shoots'}`}</option>)}</select>}</Field></div>
       <Field label="Why" error={f.errors?.why} hint="For example: family holiday, or two teams working">{(a) => <input {...a} type="text" value={why} onChange={(e) => setWhy(e.target.value)} />}</Field>
-      <p className="acts"><button className="btn" type="submit">Save this day</button></p></form></>;
+      <p className="acts"><button className="btn" type="submit" disabled={f.busy}>Save this day</button></p></form></>;
 }
 function Ending() {
   const { state } = useStore(), f = useForm('s:end:', () => undefined), [text, setText] = useKept('s:end:t', () => state.signOff);
-  return <form data-form="ending" noValidate onSubmit={(e) => { e.preventDefault(); f.send({ type: 'signOff', key: f.key, text }); }}><FormError text={f.errors?.form} /><Field label="Ending" hint="For example: Warmly, the Photo Factory team. Drafts you already started do not change.">{(a) => <textarea {...a} rows={2} value={text} onChange={(e) => setText(e.target.value)} />}</Field><p className="acts"><button className="btn" type="submit">Save ending</button></p></form>;
+  return <form data-form="ending" noValidate onSubmit={(e) => { e.preventDefault(); void f.send({ type: 'signOff', key: f.key, text }); }}><FormError text={f.errors?.form} /><Field label="Ending" hint="For example: Warmly, and the name of your studio. Drafts you already started do not change.">{(a) => <textarea {...a} rows={2} value={text} onChange={(e) => setText(e.target.value)} />}</Field><p className="acts"><button className="btn" type="submit" disabled={f.busy}>Save ending</button></p></form>;
 }

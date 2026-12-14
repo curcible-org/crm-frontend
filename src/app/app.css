@@ -234,3 +234,13 @@ fieldset.when { display: grid; gap: 7px; } fieldset.when label:has(> input) { di
 @container stage (max-width: 720px) { .head:not(:has(.acts > :nth-child(2))) { flex-wrap: nowrap; } .head:not(:has(.acts > :nth-child(2))) .acts { width: auto; } .head:has(.acts > :nth-child(2)) { position: relative; } .head:has(.acts > :nth-child(2)) > div:first-child { padding-right: 54px; } .head .acts > :not(:only-child).agentopen { position: absolute; right: 0; top: 0; } .dayhead > div { flex: 1 1 calc(100% - 60px); } .dayhead > .btn { order: 2; } }
 /* Real names can be long titles, so they wrap and the columns keep their places. */
 .leads .grid .realname { white-space: normal; min-width: 130px; max-width: 200px; } .leads .grid .realname ~ .ev { white-space: nowrap; }
+
+/* ---- sign-in, the account, and what real data added ---- */
+.seal { display: inline-grid; place-items: center; width: 36px; height: 36px; flex: none; border: 2px solid var(--marigold); border-radius: 50%; font: 700 14px/1 var(--num); letter-spacing: .02em; color: #fff; }
+.gate { min-height: 100vh; display: grid; place-content: center; padding: 32px 18px; } .gate section { width: min(440px, calc(100vw - 36px)); background: var(--white); border: 1px solid var(--line); border-radius: 10px; padding: 28px; display: grid; gap: 16px; } .gate h1 { font-size: 25px; overflow-wrap: anywhere; } .gate form { display: grid; gap: 15px; } .gate .other { display: flex; flex-wrap: wrap; gap: 6px 22px; }
+.account { margin-top: auto; padding-top: 18px; display: grid; gap: 8px; font-size: 14px; } .account strong { display: block; } .account small { color: inherit; opacity: .78; overflow-wrap: anywhere; } .account label { display: grid; gap: 4px; } .account select { width: 100%; color: var(--ink); }
+.starts { display: grid; gap: 8px; margin-top: 10px; list-style: disc; padding-left: 20px; }
+.opens { display: flex; flex-wrap: wrap; gap: 6px; } .opens span { font-weight: 400; }
+.ask .kinds { flex-basis: 100%; } .ask .kinds legend { font-weight: 600; } .ask .kinds .err { flex-basis: 100%; } .ask > details { flex-basis: 100%; } .ask > details .field { max-width: none; } .ask > details > * + * { margin-top: 12px; }
+.team li .wide { grid-column: 1 / -1; } .rowacts { display: flex; gap: 8px; } .sets h3 { margin-top: 8px; } .note input[readonly] { width: 100%; } .plaindl { display: grid; gap: 8px; }
+button:disabled { cursor: default; }

@@ -1,7 +1,8 @@
 // Pure rules shared by every study. No study has its own ordering, validation or transitions.
-import { NOW, TODAY, aChannel, addDays, clock, daysBetween, eventDate, longDate, minutesSince, shortDate } from './model.ts';
+import { NOW, STUDIO, TODAY, aChannel, clock, daysBetween, eventDate, longDate, minutesSince, shortDate } from './model.ts';
 import type { Channel, EventRec, Restriction, Source, State, Task } from './model.ts';
-import { ASK } from './fixtures.ts';
+import { ASK } from './asks.ts';
+export { TOMORROW } from './model.ts';
 
 export type GroupId = 'answer' | 'overdue' | 'today' | 'verify';
 export type Filter = 'all' | 'mine' | 'unassigned';
@@ -91,11 +92,11 @@ export function actionsFor(s: State, r: Row): Action[] {
 
 // ---- drafts ----
 export function draftFor(s: State, e: EventRec): string {
-  if (e.channel === 'public') return 'Hello, Photo Factory here. We photograph celebrations like this one. Could you send us a private message with the date and the hall? We will reply there with a price.';
+  if (e.channel === 'public') return `Hello, ${STUDIO} here. We photograph celebrations like this one. Could you send us a private message with the date and the hall? We will reply there with a price.`;
   const first = nameOf(s, e).split(' ')[0], asks = e.missing.map((m) => m.ask).join(' '), what = e.title.toLowerCase();
-  if (openTasks(s, e.id).some((t) => t.purpose === 'review-reply')) return `Hi ${first}, this is Photo Factory. Thank you for your reply about your ${what}. ${asks}`.trim();
-  if (e.quote) return `Hi ${first}, this is Photo Factory. I am checking in on the quote we sent on ${longDate(e.quote.issued)} for your ${what}. Would you like anything changed? It is valid until ${longDate(e.quote.expires)}. ${asks}`.trim();
-  return `Hi ${first}, this is Photo Factory. Thank you for writing about your ${what}${e.day ? ` on ${longDate(e.day)}` : ''}. ${asks} We will check the calendar and reply with a price.`;
+  if (openTasks(s, e.id).some((t) => t.purpose === 'review-reply')) return `Hi ${first}, this is ${STUDIO}. Thank you for your reply about your ${what}. ${asks}`.trim();
+  if (e.quote) return `Hi ${first}, this is ${STUDIO}. I am checking in on the quote we sent on ${longDate(e.quote.issued)} for your ${what}. Would you like anything changed? It is valid until ${longDate(e.quote.expires)}. ${asks}`.trim();
+  return `Hi ${first}, this is ${STUDIO}. Thank you for writing about your ${what}${e.day ? ` on ${longDate(e.day)}` : ''}. ${asks} We will check the calendar and reply with a price.`;
 }
 /** A public reply must not carry private details. Returns the reasons it cannot be copied yet. */
 export function publicTextProblems(s: State, text: string): string[] {
@@ -112,14 +113,14 @@ export type Next = { on: string } | { none: string };
 export type Command =
   | { type: 'receiveForm'; ref: string; completeness: 'complete' | 'partial'; phone: string; at: string }
   | { type: 'claim'; key: string; eventId: string }
-  | { type: 'logContact'; key: string; eventId: string; channel: Channel; at: string; confirmed: boolean; next: Next }
+  | { type: 'logContact'; key: string; eventId: string; channel: Channel; at: string; confirmed: boolean; next: Next; sent?: string }
   | { type: 'recordReply'; key: string; eventId: string; at: string; note: string }
   | { type: 'closeFollowUp'; key: string; eventId: string; reason: string }
   | { type: 'verify'; key: string; sourceId: string; confirmed: boolean }
   | { type: 'defer'; key: string; sourceId: string; on: string; reason: string }
   | { type: 'dismiss'; key: string; sourceId: string; reason: string }
   | { type: 'resolvePartial'; key: string; sourceId: string; decision: 'link' | 'separate' }
-  | { type: 'addEnquiry'; key: string; name: string; via: Channel; address: string; celebration: string; city: string; day: string; referral: string; words: string };
+  | { type: 'addEnquiry'; key: string; name: string; via: Channel; address: string; celebration: string; city: string; day: string; referral: string; words: string; contactId?: string; sure?: boolean; strayId?: string };
 export interface Result { state: State; ok: boolean; message: string; errors?: Record<string, string>; replayed?: boolean; subjectId?: string }
 
 const no = (state: State, errors: Record<string, string>): Result => ({ state, ok: false, message: Object.values(errors)[0], errors });
@@ -159,7 +160,7 @@ export function apply(prev: State, cmd: Command): Result {
       if (!e.owner) return no(prev, { form: 'Claim this enquiry first.' });
       if (cmd.channel !== e.channel) return no(prev, { form: `This customer asked for ${aChannel(e.channel)}. Another channel is not used in its place.` });
       if (!cmd.at) errors.at = 'Enter when you made contact.'; else if (cmd.at > NOW) errors.at = 'This time has not happened yet.'; else if (cmd.at < e.receivedAt) errors.at = 'This is before the enquiry arrived.';
-      if ('on' in cmd.next) { if (!cmd.next.on) errors.next = 'Choose a day to check again.'; else if (cmd.next.on <= TODAY) errors.next = 'Choose a day after today.'; else if (e.day && cmd.next.on >= e.day) errors.next = 'Choose a day before the event.'; }
+      if ('on' in cmd.next) { if (!cmd.next.on) errors.next = 'Choose a day to check again.'; else if (cmd.next.on <= TODAY) errors.next = 'Choose a day after today.'; else if (e.stage !== 'booked' && e.day && cmd.next.on >= e.day) errors.next = 'Choose a day before the event.'; }
       else if (!cmd.next.none.trim()) errors.next = 'Say why no reminder is needed.';
       if (!cmd.confirmed) errors.confirmed = 'Confirm that you made this contact yourself.';
       if (Object.keys(errors).length) return no(prev, errors);
@@ -262,27 +263,6 @@ export function consequences(s: State, cmd: Command): string[] {
   }
   return [...out, 'Adds one line to the history', 'Sends nothing'];
 }
-
-// ---- system state, in words ----
-export interface Notice { id: 'intake' | 'alert' | 'finder'; level: 'ok' | 'warn'; title: string; detail: string; eventId?: string }
-export function notices(s: State): Notice[] {
-  const c = s.conditions, alert = s.jobs[0], last = c.queue === 'clear' ? 'Fri, Dec 11 at 16:02' : 'today at 09:18';
-  const out: Notice[] = [c.intake === 'receiving' ? { id: 'intake', level: 'ok', title: 'Website intake receiving', detail: `Last enquiry ${last}` }
-    : { id: 'intake', level: 'warn', title: 'Website intake unverified', detail: `New enquiries may be missing. The last one arrived ${last}. Check the studio inbox before you trust this list.` }];
-  if (alert) out.push(c.alert === 'sent' ? { id: 'alert', level: 'ok', title: 'Studio alert sent', detail: `For ${alert.ref}` }
-    : { id: 'alert', level: 'warn', title: 'Studio alert failed', detail: `No alert reached the studio for ${alert.ref}. The enquiry itself is saved here.`, eventId: s.events.find((e) => e.ref === alert.ref)?.id });
-  out.push(c.finder === 'zero' ? { id: 'finder', level: 'ok', title: 'Finder completed', detail: '0 new requests at 07:06' }
-    : c.finder === 'failed' ? { id: 'finder', level: 'warn', title: 'Finder failed', detail: 'Today’s search stopped at 07:04. Results are unavailable and the cost was not reported.' }
-    : { id: 'finder', level: 'warn', title: 'Finder outcome unknown', detail: 'Today’s search started at 07:00 and never reported back. It may have found requests. The cost is unknown.' });
-  return out;
-}
-export function emptyMessage(s: State, filter: Filter): { title: string; detail: string; clear: boolean } {
-  if (filter !== 'all') return { title: filter === 'mine' ? 'Nothing assigned to you is due.' : 'Nothing unassigned is due.', detail: 'Other work may be hidden by this filter.', clear: false };
-  const bad = notices(s).filter((n) => n.level === 'warn' && n.id !== 'alert');
-  return bad.length ? { title: 'Nothing is listed, but the list may be incomplete.', detail: bad.map((n, i) => (i ? n.title[0].toLowerCase() + n.title.slice(1) : n.title)).join(' and ') + '.', clear: false }
-    : { title: 'No work due today.', detail: 'Website intake is receiving, and the finder completed with 0 new requests.', clear: true };
-}
-export const TOMORROW = addDays(TODAY, 1);
 
 // ---- context, stated from the record ----
 export interface Fact { label: string; value: string; from: string }

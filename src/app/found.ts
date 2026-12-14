@@ -1,0 +1,44 @@
+// Leads the searches found, and the searches themselves, for the studio that is open.
+import { useSyncExternalStore } from 'react';
+import { get, post, said } from './api.ts';
+
+export interface FoundLead {
+  id: string; name: string; score: number; reason: string | null; matched_service: string | null; source: string; source_ref: string; location: string | null; phone: string | null; email: string | null; website: string | null; social_url: string | null;
+  intent?: 'asked' | 'likely' | 'cold' | null; proof?: string | null; created_at?: string; posted_at?: string | null; link?: string | null;
+  status?: 'new' | 'taken' | 'deferred' | 'dismissed'; revisit_on?: string | null; blocked?: boolean; event_id?: string | null; their_words?: string | null; facts?: string | null;
+}
+export interface Search { type: 'individual' | 'business'; city: string; radius_miles: number; min_budget_usd: number; services: string[]; details?: string; target_clients?: string[]; experience_level?: string | null; portfolio_url?: string | null }
+export interface Step { id: string; node: string; source: string | null; status: string; summary: string }
+export interface Run { run_id: string; status: string; errors: string[]; steps: Step[]; created_at: string; finished_at: string | null; search?: Search | null; cost_usd?: number | null; new_leads?: number; leads?: FoundLead[] }
+export interface Searches { runs: Run[]; spent_usd: number; allowance_usd: number; unknown_cost_runs: number }
+interface Found { leads: FoundLead[] | null; searches: Searches | null; offline: boolean }
+export const over = (r: Run) => r.status === 'completed' || r.status === 'failed';
+
+let found: Found = { leads: null, searches: null, offline: false }, where = '', timer: ReturnType<typeof setTimeout> | undefined;
+const listeners = new Set<() => void>();
+const set = (f: Partial<Found>) => { found = { ...found, ...f }; listeners.forEach((g) => g()); };
+export const useFound = () => useSyncExternalStore((f) => { listeners.add(f); return () => listeners.delete(f); }, () => found);
+/** Another studio starts with nothing from the one before. Answers still on their way are dropped. */
+export function openFound(space: string) { if (space === where) return; where = space; clearTimeout(timer); set({ leads: null, searches: null, offline: false }); }
+const still = <T,>(p: Promise<T>) => { const here = where; return p.then((x) => { if (here !== where) throw new Error('Another studio is open now.'); return x; }); };
+
+export async function loadLeads() { const here = where; try { const leads = await still(get<FoundLead[]>('/leads')); set({ leads, offline: false }); } catch { if (here === where) set({ offline: true }); } }
+export async function loadSearches() {
+  const here = where, was = found.searches?.runs.filter((r) => !over(r)).map((r) => r.run_id) ?? [];
+  clearTimeout(timer);
+  try {
+    const searches = await still(get<Searches>('/searches')), on = searches.runs.some((r) => !over(r));
+    set({ searches, offline: false });
+    if (was.some((id) => searches.runs.some((r) => r.run_id === id && over(r)))) void loadLeads();
+    if (on) timer = setTimeout(() => void loadSearches(), 4000);
+  } catch { if (here === where) { set({ offline: true }); if (was.length) timer = setTimeout(() => void loadSearches(), 8000); } }
+}
+export const recentRuns = async () => { await loadSearches(); return found.searches?.runs ?? []; };
+export const loadFound = () => { void loadLeads(); void loadSearches(); };
+export const readLead = (id: string) => still(get<FoundLead>(`/leads/${encodeURIComponent(id)}`));
+export const readSearch = (id: string) => still(get<Run>(`/searches/${encodeURIComponent(id)}`));
+export async function startSearch(s: Search): Promise<{ id: string } | { problem: string }> {
+  const here = where;
+  try { const { run_id } = await still(post<{ run_id: string }>('/searches', { details: '', target_clients: [], experience_level: null, portfolio_url: null, ...s })); await loadSearches(); return { id: run_id }; }
+  catch (e) { if (here === where) void loadSearches(); return { problem: said(e) }; }
+}

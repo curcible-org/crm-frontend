@@ -1,23 +1,22 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Bell, Camera, CalendarDays, ChartNoAxesColumn, Inbox as InboxIcon, Menu as MenuIcon, Plus, Search, Settings as SettingsIcon, SquareKanban, Sun, Telescope, Users, X, type LucideIcon } from 'lucide-react';
+import { Bell, Camera, CalendarDays, ChartNoAxesColumn, Inbox as InboxIcon, Menu as MenuIcon, Plus, Search, Settings as SettingsIcon, LogOut, SquareKanban, Sun, Telescope, Users, X, type LucideIcon } from 'lucide-react';
 import { ChatPanel } from './app/ChatPanel.tsx';
 import { Forms } from './app/forms.tsx';
 import { Failsafe, Seal, Toast, todayCount } from './app/parts.tsx';
-import { isReal } from './app/reallead.ts';
+import { loadMe, signOut, spaceOf, switchTo, useMe, useSession } from './app/session.ts';
+import { said } from './app/api.ts';
 import { StoreProvider, focusOn, useStore, type Route } from './app/store.tsx';
 import { inbox } from './core/crm.ts';
-import { About } from './pages/About.tsx';
 import { Bookings } from './pages/Bookings.tsx';
 import { Calendar } from './pages/Calendar.tsx';
 import { Finder } from './pages/Finder.tsx';
 import { FollowUps } from './pages/FollowUps.tsx';
 import { Inbox } from './pages/Inbox.tsx';
-import { Enquiries } from './pages/Enquiries.tsx';
 import { Leads } from './pages/Leads.tsx';
 import { Pipeline } from './pages/Pipeline.tsx';
 import { Record as CustomerRecord } from './pages/Record.tsx';
-import { RealRecord } from './pages/RealRecord.tsx';
+import { GATES, Gate, Invite } from './pages/Gate.tsx';
 import { Reports } from './pages/Reports.tsx';
 import { Settings } from './pages/Settings.tsx';
 import { Today } from './pages/Today.tsx';
@@ -29,11 +28,11 @@ const NAV: [string, string, LucideIcon][][] = [
   [['pipeline', 'Pipeline', SquareKanban], ['calendar', 'Calendar', CalendarDays], ['bookings', 'Bookings', Camera]],
   [['finder', 'Lead Finder', Telescope], ['reports', 'Reports', ChartNoAxesColumn], ['settings', 'Settings', SettingsIcon]],
 ];
-const PAGES: Record<string, () => ReactNode> = { today: Today, inbox: Inbox, followups: FollowUps, leads: Leads, enquiries: Enquiries, record: CustomerRecord, pipeline: Pipeline, calendar: Calendar, bookings: Bookings, finder: Finder, reports: Reports, settings: Settings, about: About };
-const TITLES: Record<string, string> = { record: 'Customer record', about: 'What is real here', enquiries: 'Sample enquiries', ...Object.fromEntries(NAV.flat().map(([id, label]) => [id, label])) };
+const PAGES: Record<string, () => ReactNode> = { today: Today, inbox: Inbox, followups: FollowUps, leads: Leads, record: CustomerRecord, pipeline: Pipeline, calendar: Calendar, bookings: Bookings, finder: Finder, reports: Reports, settings: Settings };
+const TITLES: Record<string, string> = { record: 'Customer record', ...Object.fromEntries(NAV.flat().map(([id, label]) => [id, label])) };
 
 function App() {
-  const { route, href, state, open, load, go, kept } = useStore(), [menu, setMenu] = useState(false), main = useRef<HTMLElement>(null), Page = route.page === 'record' && isReal(route.id) ? RealRecord : PAGES[route.page];
+  const { route, href, state, open, load, go, kept } = useStore(), [menu, setMenu] = useState(false), main = useRef<HTMLElement>(null), Page = PAGES[route.page], me = useMe();
   // A record belongs to the page it was opened from, in the menu and in its way back.
   if (route.page !== 'record') kept.set('from', route.page);
   const here = route.page === 'record' ? (kept.get('from') as string) ?? 'today' : route.page;
@@ -48,9 +47,10 @@ function App() {
     <button className="skip" onClick={() => focusOn('h1')}>Skip to the page</button>
     <div className="app">
       <aside className={`side ${menu ? 'on' : ''}`} id="menu">
-        <a className="home" href={href('today')} onClick={() => setMenu(false)}><Seal size={36} /><span>Photo Factory</span></a>
+        <a className="home" href={href('today')} onClick={() => setMenu(false)}><Seal name={me.workspace.name} /><span>{me.workspace.name}</span></a>
         <div className="sidetop"><button className="btn add" onClick={() => { setMenu(false); open('add'); }}><Plus aria-hidden className="i" /><span>New enquiry</span></button><button className="finder1" onClick={find}><Search aria-hidden className="i" /><span>Find someone</span><kbd aria-hidden>Ctrl K</kbd></button></div>
         <nav aria-label="Main">{NAV.map((g, i) => <div key={i}>{g.map(link)}</div>)}</nav>
+        <Account />
       </aside>
       <main ref={main} key={`${route.page}/${route.page === 'inbox' ? '' : route.id ?? ''}`}>{Page ? <Page /> : <div className="page"><h1 tabIndex={-1}>There is no page here</h1><a className="btn" href={href('today')}>Go to Today</a></div>}</main>
       <nav className="bottom" aria-label="Main, short">{[NAV[0][0], NAV[0][3], NAV[0][1], NAV[1][1]].map(link)}<button aria-expanded={menu} aria-controls="menu" onClick={() => setMenu(!menu)}>{menu ? <X aria-hidden className="i" /> : <MenuIcon aria-hidden className="i" />}<span>{menu ? 'Close' : 'More'}</span></button></nav>
@@ -59,8 +59,29 @@ function App() {
   </div>;
 }
 
-const read = (): Route => { const [page, id] = location.hash.replace(/^#\/?/, '').split('/'); return { page: page || 'today', id: id ? decodeURIComponent(id) : undefined }; };
+/** Who is signed in, and the way to another studio or out. */
+function Account() {
+  const me = useMe(), { say } = useStore(), [busy, setBusy] = useState(false);
+  const to = async (f: () => Promise<void>) => { setBusy(true); try { await f(); } catch (e) { say(said(e), true); setBusy(false); } };
+  return <div className="account"><p><strong>{me.user.name}</strong><small>{me.user.email}</small></p>
+    {me.workspaces.length > 1 && <label>Studio<select value={me.workspace.id} disabled={busy} onChange={(e) => { const id = e.target.value; void to(() => switchTo(id)); }}>{me.workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}
+    <button className="finder1" disabled={busy} onClick={() => void to(signOut)}><LogOut aria-hidden className="i" /><span>Sign out</span></button></div>;
+}
+
+// An emailed link comes back with a secret in the address. It is read once and taken out at once, so it is not kept in the history.
+const letter = (() => {
+  const p = new URLSearchParams(location.hash.replace(/^#\/?/, '')), secret = /^#\/new-password\/(.+)$/.exec(location.hash)?.[1];
+  const out = (hash: string) => history.replaceState(null, '', `${location.pathname}${hash}`);
+  if (secret) { out('#/new-password'); return { token: decodeURIComponent(secret), note: '' }; }
+  if (p.has('error') || p.has('error_code')) { out('#/sign-in'); return { token: '', note: 'This link does not work any more. Ask for a new one.' }; }
+  if (!p.has('access_token')) return { token: '', note: '' };
+  if (p.get('type') === 'recovery') { out('#/new-password'); return { token: p.get('access_token')!, note: '' }; }
+  out('#/sign-in'); return { token: '', note: 'Your email is confirmed. Sign in to begin.' };
+})();
+const plain = (x: string) => { try { return decodeURIComponent(x); } catch { return x; } };
+const read = (): Route => { const [page, id] = location.hash.replace(/^#\/?/, '').split('/'); return { page: page || 'today', id: id ? plain(id) : undefined }; };
 function Root() {
+  const { status, me } = useSession();
   const [route, set] = useState(read), trail = useRef<{ hash: string; top: number; link: string }[]>([]), first = useRef(true);
   // The chat is open beside the pages unless it was closed. On a phone it covers the page, so there it starts closed.
   const [chat, setChat] = useState(() => matchMedia('(min-width: 761px)').matches && localStorage.getItem('leadchat.open') !== 'no');
@@ -80,9 +101,12 @@ function Root() {
     return () => { removeEventListener('hashchange', f); document.removeEventListener('scroll', scrolled, true); document.removeEventListener('click', clicked, true); };
   }, []);
   // A new page puts the cursor on its heading, except while someone is typing in a search box.
-  useEffect(() => { document.title = `${TITLES[route.page] ?? 'Not found'}, Photo Factory CRM`; if (first.current) first.current = false; else if ((document.activeElement as HTMLInputElement)?.type !== 'search') focusOn(route.page === 'inbox' && route.id ? '.thread h2' : 'h1'); }, [route.page, route.id]);
+  useEffect(() => { document.title = `${TITLES[route.page] ?? 'Not found'}${me ? `, ${me.workspace.name}` : ''}`; if (first.current) first.current = false; else if ((document.activeElement as HTMLInputElement)?.type !== 'search') focusOn(route.page === 'inbox' && route.id ? '.thread h2' : 'h1'); }, [route.page, route.id, me?.workspace.name]);
   useEffect(() => { const f = () => show(true); addEventListener('agent-open', f); return () => removeEventListener('agent-open', f); }, []);
-  return <StoreProvider route={route}><div className="shell">
+  useEffect(() => { void loadMe(); }, []);
+  if (status === 'in' && me && route.page === 'invite' && route.id) return <Invite token={route.id} />;
+  if (status !== 'in' || !me || (route.page === 'new-password' && letter.token)) return <Gate page={route.page} id={route.id} token={letter.token} note={letter.note} />;
+  return <StoreProvider key={spaceOf(me)} route={GATES.includes(route.page) ? { page: 'today' } : route}><div className="shell">
     <div className="withchat"><App />{chat && <ChatPanel shut={() => show(false)} />}</div><Forms />
   </div></StoreProvider>;
 }

@@ -1,15 +1,21 @@
 # CRM frontend
 
-Started as a copy of `CRM/crm-design-v3`. The **Agent** side panel is live: panel → backend → agent.
-The **Leads** page is live too: it reads the leads saved in Supabase, through the backend.
-The other pages are still the design with invented people.
-
-With the agent (port 8001) and the backend (port 8000) running:
+The pages of the studio CRM. Everything about a studio comes from the backend, and changes are saved there.
+The look is the one from `CRM/crm-design-v3`.
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open http://127.0.0.1:5173. Set `BACKEND_URL` if the backend runs elsewhere.
-There is no login yet, so don't put this online.
+Open http://127.0.0.1:5190. `BACKEND_URL` says where the backend runs (default http://127.0.0.1:8100).
+
+**Without a backend:** `npm run practice` starts a small practice server on port 5198 with invented people. The accounts
+are at the top of `makeApi` in `dev/fake-api.ts`. Then run `BACKEND_URL=http://127.0.0.1:5198 npm run dev`.
+
+**Checks:** `npm run check` builds the pages and runs the tests. It needs Node 22.18 or newer.
+One test reads the built pages and fails when it finds invented names or dates in them.
+
+- `src/core`: the studio's rules. The backend has the same rules and decides. Here they give an answer at once.
+- `src/app`: signing in, loading and saving, shared parts, the Agent panel.
+- `src/pages`: one file for each page.

@@ -1,0 +1,48 @@
+// Who is signed in, and in which studio. It lives outside React so a request can end the session from anywhere.
+import { useSyncExternalStore } from 'react';
+import { setStudio } from '../core/model.ts';
+import { openFound } from './found.ts';
+import { openChat } from './leadchat.ts';
+import { ApiError, get, onSignedOut, post } from './api.ts';
+
+export type Role = 'owner' | 'member';
+export interface Workspace { id: string; name: string; role: Role; timezone: string; country: 'CA' | 'US'; currency: 'CAD' | 'USD'; allowance_usd: number; services?: string[]; service_areas?: { city: string; radius_miles: number }[]; portfolio_url?: string | null; min_budget_usd?: number | null }
+export interface Me { user: { id: string; name: string; email: string }; workspace: Workspace; workspaces: { id: string; name: string; role: Role }[] }
+interface Session { status: 'loading' | 'out' | 'in' | 'offline'; me: Me | null; ended: boolean } // ended: it stopped while somebody was working
+
+let session: Session = { status: 'loading', me: null, ended: false };
+const listeners = new Set<() => void>();
+const set = (s: Partial<Session>) => { session = { ...session, ...s }; listeners.forEach((f) => f()); };
+export const useSession = () => useSyncExternalStore((f) => { listeners.add(f); return () => listeners.delete(f); }, () => session);
+export const useMe = () => useSession().me!;
+/** Everything kept for one person in one studio starts with this, so another studio never sees it. */
+export const spaceOf = (me: Me) => `${me.user.id}:${me.workspace.id}`;
+export const space = () => (session.me ? spaceOf(session.me) : '');
+
+// What was typed stays while the page is open, also when the session ends and the same person signs in again.
+const typed = new Map<string, Map<string, unknown>>();
+export const keptFor = (where: string) => { if (!typed.has(where)) typed.set(where, new Map()); return typed.get(where)!; };
+
+const tabs = typeof BroadcastChannel === 'undefined' || typeof window === 'undefined' ? null : new BroadcastChannel('crm-session');
+const tell = () => tabs?.postMessage('changed');
+export const enter = (me: Me) => { setStudio(me.workspace.name); openFound(spaceOf(me)); openChat(spaceOf(me)); set({ status: 'in', me, ended: false }); };
+export async function loadMe() {
+  try { enter(await get<Me>('/me')); }
+  catch (e) { if (e instanceof ApiError && e.status === 401) set({ status: 'out', me: null }); else if (session.status !== 'in') set({ status: 'offline' }); }
+}
+/** After signing in, or joining a studio. */
+export const signedIn = async () => { await loadMe(); tell(); };
+export async function signOut() {
+  const where = space();
+  await post('/auth/sign-out');
+  typed.clear(); openFound(''); openChat('');
+  if (where) set({ status: 'out', me: null, ended: false });
+  tell();
+}
+export async function switchTo(id: string) { const me = await post<Me>('/workspace/switch', { id }); typed.clear(); location.hash = '#/today'; enter(me); tell(); }
+export const changeWorkspace = (workspace: Workspace) => enter({ ...session.me!, workspace, workspaces: session.me!.workspaces.map((w) => (w.id === workspace.id ? { ...w, name: workspace.name } : w)) });
+onSignedOut(() => { if (session.status === 'in') set({ status: 'out', me: null, ended: true }); });
+// The cookie is shared by every tab. Another tab that changed studio must not leave this one saving into the wrong one.
+if (tabs) tabs.onmessage = () => void loadMe();
+/** A moment from the server, as the clock in the studio shows it. */
+export const whenAt = (iso: string) => new Date(iso).toLocaleString('en-CA', { timeZone: session.me?.workspace.timezone, month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\./g, '');

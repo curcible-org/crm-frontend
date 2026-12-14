@@ -1,0 +1,150 @@
+// A practice server with invented people, for tests and for looking at the pages without the real backend.
+// Run: node dev/fake-api.ts (port 5198). It keeps everything in memory and is never part of the built pages.
+import { createServer, type IncomingMessage } from 'node:http';
+import { act, isRemote, type AnyCommand, type CrmCommand } from '../src/core/crm.ts';
+import { addDays, setNow, setStudio, type Channel } from '../src/core/model.ts';
+import { setTeam, type Member, type Studio } from '../src/core/studio.ts';
+import { SAMPLE_NOW, makeStudio } from '../tests/sample.ts';
+
+type Any = Record<string, any>;
+interface Space { w: Any; state: Studio; version: number; team: Any[]; invites: Any[]; leads: Any[]; runs: Any[]; talk: Record<string, Any[]>; spent: number; touched: Record<string, number>; receipts: Record<string, Any> }
+const CLASH = 'Someone else changed this while you were working. Check it, then save again.';
+export const PASSWORD = 'practice-only-1';
+const digits = (x: string) => x.replace(/\D/g, '').slice(-10), same = (a = '', b = '') => !!a && !!b && (a.includes('@') ? a.toLowerCase() === b.toLowerCase() : digits(a) === digits(b));
+const blank = (): Studio => { const s = makeStudio(); return { ...s, contacts: [], events: [], tasks: [], sources: [], restrictions: [], jobs: [], history: [], threads: {}, bookings: {}, archive: [], moreDays: {}, known: {}, looksAfter: {}, strays: [], partners: [], signOff: '', capacity: { ...s.capacity, days: {} } }; };
+const lead = (id: string, name: string, x: Any = {}) => ({ id, name, score: 6, reason: 'They hold events in the area.', matched_service: 'events', source: 'apify_maps', source_ref: `https://example.com/${id}`, location: 'Toronto, ON, Canada', phone: null, email: null, website: null, social_url: null, intent: 'cold', proof: null, status: 'new', revisit_on: null, blocked: false, event_id: null, link: `https://example.com/${id}`, posted_at: null, created_at: '2026-12-13T15:00:00Z', their_words: null, facts: null, ...x });
+
+export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
+  const space = (id: string, w: Any, state: Studio, team: Any[]): Space => ({ w: { id, timezone: 'America/Toronto', country: 'CA', currency: 'CAD', allowance_usd: 5, services: [], service_areas: [], portfolio_url: null, min_budget_usd: 0, ...w }, state: { ...state, receipts: {} }, version: 1, team, invites: [], leads: [], runs: [], talk: {}, spent: 0, touched: {}, receipts: {} });
+  const member = (id: string, user: string | null, name: string, role: string, role_title: string) => ({ id, user, name, role, role_title, shoots: true, signs_in: !!user });
+  const users: Any[] = [{ id: 'u1', name: 'Asha Raman', email: 'owner@example.com', password: PASSWORD, at: 's1' }, { id: 'u2', name: 'Kiran Dsouza', email: 'member@example.com', password: PASSWORD, at: 's1' }, { id: 'u3', name: 'Omar Haddad', email: 'empty@example.com', password: PASSWORD, at: 's2' }];
+  // In the store nobody is "you": the owner is m1.
+  const full = swap(makeStudio(), 'you', 'm1') as Studio;
+  for (const e of full.events) if (e.owner && !full.looksAfter[e.id]) full.looksAfter[e.id] = 'm1';
+  const spaces: Record<string, Space> = {
+    s1: space('s1', { name: 'Studio North' }, full, [member('m1', 'u1', 'Asha Raman', 'owner', 'Photographer'), member('kiran', 'u2', 'Kiran Dsouza', 'member', 'Photographer'), member('mel', null, 'Mel Tran', 'member', 'Second photographer')]),
+    s2: space('s2', { name: 'Studio South' }, blank(), [member('m9', 'u3', 'Omar Haddad', 'owner', '')]),
+    s3: space('s3', { name: 'Studio West' }, blank(), [member('m8', 'u1', 'Asha Raman', 'owner', '')]),
+  };
+  spaces.s1.state.sources = []; spaces.s1.state.jobs = [];
+  spaces.s1.leads = [
+    lead('f1', 'Looking for a wedding photographer', { score: 9, source: 'reddit_requests', intent: 'asked', proof: 'We marry in August and still need a photographer.', matched_service: 'wedding', posted_at: '2026-12-13T14:00:00Z', reason: 'They asked for a photographer.', their_words: 'We marry in August and still need a photographer. About 80 guests, small garden. Any advice?' }),
+    lead('f2', 'Maple Hall | Hannah Cole', { score: 8, email: 'hannah@example.com', phone: '(416) 555-0110', website: 'https://example.com/maple', intent: 'likely', matched_service: 'wedding', facts: 'A hall for 200 people. Open every day.' }),
+    lead('f3', 'Birch Events', { phone: '(416) 555-0142', score: 7 }), lead('f4', 'Cedar Realty', { email: 'old@example.com', matched_service: 'real_estate', status: 'deferred', revisit_on: '2027-01-11' }),
+    lead('f5', 'Lakeside Club', { phone: '(647) 555-0111', blocked: true }), lead('f6', 'Pine Studio Rentals', { status: 'dismissed' }),
+  ];
+  const ask = { type: 'individual', city: 'Toronto', radius_miles: 25, min_budget_usd: 500, services: ['wedding', 'events'], details: '', target_clients: [], experience_level: null, portfolio_url: null };
+  spaces.s1.runs = [{ run_id: 'r1', status: 'completed', errors: ['Instagram was left out, because the search reached its limit.'], steps: [], created_at: '2026-12-13T14:56:00Z', finished_at: '2026-12-13T15:00:00Z', search: ask, cost_usd: 0.31, new_leads: 6 }]; spaces.s1.spent = 0.31;
+  const sessions: Record<string, string> = {}; let n = 1; const id = (p: string) => `${p}${++n}x`;
+  const api = { spaces, users, sessions, now, down: '' as '' | 'before' | 'after', slow: 0, requests: [] as { method: string; path: string; body: any }[], lastInvite: '' };
+  const refuse = (status: number, detail: string): never => { throw { status, detail }; };
+
+  const view = (s: Space, me: Any) => { const { receipts: _, failNextSave: _f, ...state } = swap(s.state, me.id, 'you') as Any; return { state, version: s.version, now: api.now, team: s.team.map(({ user: _u, ...m }) => ({ ...m, id: m.id === me.id ? 'you' : m.id })) }; };
+  function command(s: Space, me: Any, c: AnyCommand & Any, seen: number) {
+    const answer = (r: Any) => { const { team: _, ...v } = view(s, me); return { ...r, ...v }; }, no = (errors: Record<string, string>, more: Any = {}) => answer({ ok: false, message: Object.values(errors)[0], errors, ...more });
+    const was = s.receipts[c.key]; if (was) return was.what === JSON.stringify(c) ? answer({ ok: true, message: 'Already saved. Nothing was repeated.', replayed: true, subject_id: was.subject }) : no({ form: 'This action was already used with different details.' });
+    if (c.type === 'capacity' && me.role !== 'owner') return no({ form: 'Only an owner can change this.' });
+    const on: string[] = c.eventIds ?? [c.eventId ?? c.leadId].filter(Boolean);
+    if (on.some((x) => (s.touched[x] ?? 0) > seen)) return no({ form: CLASH });
+    setNow(api.now); setStudio(s.w.name); setTeam(s.team.map((m) => ({ ...m, id: m.id === me.id ? 'you' : m.id })) as Member[]);
+    let next = swap(s.state, me.id, 'you') as Studio, message = 'Saved.', subject: string | undefined;
+    const found = c.leadId ? s.leads.find((l) => l.id === c.leadId) : null, note = (about: string, text: string) => next.history.push({ id: id('h'), subjectId: about, at: api.now, by: me.name, text });
+    const run = (x: Any, sent = '') => { const r = act(next, x as CrmCommand, sent); if (r.ok) { next = r.state; message = r.message; subject = r.subjectId; } return r; };
+    const onFile = (address: string) => (c.sure || c.contactId ? [] : [...new Set(next.events.filter((e) => e.contactId && (same(e.address ?? '', address) || same(e.onFile?.address, address))).map((e) => e.contactId!))].map((contactId) => ({ contactId, name: next.contacts.find((x) => x.id === contactId)!.name, eventIds: next.events.filter((e) => e.contactId === contactId).map((e) => e.id) })));
+    const MATCH = { match: 'This number or email is already on file. Is it the same person?' };
+    if (!isRemote(c)) {
+      if (c.type === 'addEnquiry') { const m = onFile(c.address); if (m.length && c.name.trim().length > 1) return no(MATCH, { matches: m }); }
+      const r = run(c, c.sent); if (!r.ok) return no(r.errors!);
+    } else if (c.type === 'takeLead') {
+      if (!found) return no({ form: 'This lead is no longer here.' }); if (found.status === 'taken') return no({ form: 'This lead is already an enquiry.' });
+      const m = onFile(found.email ?? '').concat(onFile(found.phone ?? '')); if (m.length) return no(MATCH, { matches: m });
+      const ev = id('e'), who = c.contactId ?? id('c'), name = found.name.split(' | ').pop(); if (!c.contactId) next.contacts.push({ id: who, name });
+      next.events.push({ id: ev, title: found.matched_service === 'wedding' ? 'Wedding' : 'Event', place: found.location, contactId: who, day: null, owner: 'you', channel: found.email ? 'email' : found.phone ? 'phone' : 'public', address: found.email ?? found.phone ?? null, stage: 'new', receivedAt: api.now, origin: found.source === 'reddit_requests' ? 'Reddit' : 'Google Maps', words: found.their_words ?? undefined, missing: [] });
+      next.tasks.push({ id: id('t'), eventId: ev, purpose: found.email || found.phone ? 'respond' : 'public-reply', state: 'open', due: api.now, timed: false, why: found.intent === 'asked' ? 'They asked for a photographer' : 'Make a first introduction' }); next.looksAfter[ev] = 'you'; note(ev, 'Taken from a search'); Object.assign(found, { status: 'taken', event_id: ev }); subject = ev; message = `${name} is now an enquiry.`;
+    } else if (c.type === 'dismissLead') { if (!c.reason) return no({ reason: 'Choose a reason.' }); Object.assign(found!, { status: 'dismissed' }); message = 'Dismissed. You can bring it back.'; }
+    else if (c.type === 'deferLead') { if (!c.on) return no({ on: 'Choose a day.' }); Object.assign(found!, { status: 'deferred', revisit_on: c.on }); message = 'Put off.'; }
+    else if (c.type === 'restoreLead') { Object.assign(found!, { status: 'new', revisit_on: null }); message = 'It is back in your leads.'; }
+    else if (c.type === 'note') { if (!c.text.trim()) return no({ text: 'Write something first.' }); note(c.eventId, c.text); message = 'Note saved.'; }
+    else if (c.type === 'contact') { const e = next.events.find((x) => x.id === c.eventId)!; Object.assign(e, { channel: c.channel as Channel, address: c.address }); if (e.contactId) next.contacts.find((x) => x.id === e.contactId)!.name = c.name; else { e.contactId = id('c'); next.contacts.push({ id: e.contactId, name: c.name }); } note(e.id, 'Contact details changed'); message = 'Contact details saved.'; }
+    else if (c.type === 'addMessage') { if (!c.text.trim()) return no({ text: 'Copy in what they wrote.' }); if (c.eventId) { const r = run({ type: 'recordReply', key: `${c.key}r`, eventId: c.eventId, at: c.at, note: c.text }); if (!r.ok) return no(r.errors!); const t = (next.threads[c.eventId] ??= []), last = t.at(-1); if (last?.text !== c.text) t.push({ at: c.at, from: 'customer', channel: c.channel, text: c.text }); } else next.strays.push({ id: id('n'), channel: c.channel, from: c.from, at: c.at, text: c.text, maybe: [] }); message = 'Message added.'; }
+    else if (c.type === 'addPartner') { if (next.partners.includes(c.name)) return no({ name: 'This partner is already here.' }); next.partners.push(c.name); message = `${c.name} was added.`; }
+    else if (c.type === 'removePartner') { next.partners = next.partners.filter((p) => p !== c.name); message = `${c.name} was removed.`; }
+    s.state = swap({ ...next, receipts: {} }, 'you', me.id) as Studio; s.version++; for (const x of [...on, subject]) if (x) s.touched[x] = s.version; s.receipts[c.key] = { what: JSON.stringify(c), subject };
+    return answer({ ok: true, message, subject_id: subject });
+  }
+
+  async function route(method: string, path: string, query: URLSearchParams, body: Any, user: Any | null, cookie: (v: string) => void): Promise<any> {
+    const start = (u: Any) => { const t = `t${Math.random()}`; sessions[t] = u.id; cookie(t); }, strong = () => { if ((body.password ?? '').length < 8) refuse(400, 'Use at least 8 characters.'); };
+    if (path === '/auth/sign-in') { const u = users.find((x) => x.email === body.email?.toLowerCase() && x.password === body.password); if (!u) return refuse(400, 'The email or the password is not right.'); start(u); return { status: 'signed_in' }; }
+    if (path === '/auth/sign-up') {
+      strong(); const inv = body.invite && Object.values(spaces).flatMap((s) => s.invites.map((i) => ({ s, i }))).find((x) => x.i.token === body.invite);
+      if (body.invite && !inv) refuse(404, 'This invitation does not work any more.'); if (users.some((u) => u.email === body.email.toLowerCase())) refuse(400, 'There is already an account with this email. Sign in instead.');
+      const u: Any = { id: id('u'), name: body.name, email: body.email.toLowerCase(), password: body.password }; users.push(u);
+      if (inv) { u.at = inv.s.w.id; inv.s.team.push({ ...member(id('m'), u.id, body.name, inv.i.role, ''), shoots: inv.i.shoots }); inv.s.invites = inv.s.invites.filter((x) => x !== inv.i); inv.s.version++; } else { u.at = id('s'); spaces[u.at] = space(u.at, { name: body.studio }, blank(), [member(id('m'), u.id, body.name, 'owner', '')]); }
+      start(u); return { status: 'signed_in' };
+    }
+    if (path === '/auth/reset') return {};
+    if (path === '/auth/new-password') { strong(); if (body.access_token !== 'good') refuse(400, 'This link does not work any more. Ask for a new one.'); users[0].password = body.password; start(users[0]); return { status: 'signed_in' }; }
+    const inv = /^\/invites\/([^/]+)(\/accept)?$/.exec(path);
+    if (inv && method === 'GET') { const s = Object.values(spaces).find((x) => x.invites.some((i) => i.token === inv[1])); return s ? { studio: s.w.name, email: s.invites.find((i) => i.token === inv[1]).email } : refuse(404, 'This invitation does not work any more.'); }
+    if (!user) return refuse(401, 'Sign in first.');
+    const mine = () => Object.values(spaces).filter((s) => s.team.some((m) => m.user === user.id));
+    if (inv?.[2]) { const s = Object.values(spaces).find((x) => x.invites.some((i) => i.token === inv[1]))!; if (!s) refuse(404, 'This invitation does not work any more.'); const i = s.invites.find((x) => x.token === inv[1]); if (i.email !== user.email) refuse(403, 'This invitation is for another email address.'); s.team.push({ ...member(id('m'), user.id, user.name, i.role, ''), shoots: i.shoots }); s.invites = s.invites.filter((x) => x !== i); user.at = s.w.id; s.version++; }
+    const s = mine().find((x) => x.w.id === user.at) ?? mine()[0]; if (!s) return refuse(403, 'You are not in a studio.');
+    const me = s.team.find((m) => m.user === user.id)!, owner = () => { if (me.role !== 'owner') refuse(403, 'Only an owner can do this.'); }, who = () => ({ user: { id: user.id, name: user.name, email: user.email }, workspace: { ...s.w, role: me.role }, workspaces: mine().map((x) => ({ id: x.w.id, name: x.w.name, role: x.team.find((m) => m.user === user.id)!.role })) });
+    const real = (x: string) => (x === 'you' ? me.id : x), searches = () => ({ runs: s.runs, spent_usd: s.spent, allowance_usd: s.w.allowance_usd, unknown_cost_runs: s.runs.filter((r) => r.cost_usd == null && r.finished_at).length }), shown = (l: Any) => { const { their_words: _t, facts: _f, ...x } = l; return x; };
+    const [, a, b] = path.split('/');
+    switch (`${method} /${a}${b ? '/:id' : ''}`) {
+      case 'POST /auth/:id': for (const t of Object.keys(sessions)) if (sessions[t] === user.id) delete sessions[t]; cookie(''); return {};
+      case 'GET /me': case 'POST /invites/:id': return who();
+      case 'POST /workspace/:id': if (!mine().some((x) => x.w.id === body.id)) refuse(404, 'This studio is not yours.'); user.at = body.id; return route('GET', '/me', query, {}, user, cookie);
+      case 'PUT /workspace': owner(); Object.assign(s.w, body); s.version++; return who().workspace;
+      case 'GET /team': return { members: view(s, me).team, invites: s.invites.map(({ token: _, shoots: _s, name: _n, ...i }) => i) };
+      case 'POST /team': owner(); s.team.push(member(id('m'), null, body.name, 'member', body.role_title)); s.version++; return {};
+      case 'PATCH /team/:id': owner(); Object.assign(s.team.find((m) => m.id === real(b))!, body); s.version++; return {};
+      case 'DELETE /team/:id': { owner(); const m = real(b); s.team = s.team.filter((x) => x.id !== m); const shoots = s.state.events.filter((e) => e.stage === 'booked' && s.state.bookings[e.id]?.by === m).map((e) => ({ event_id: e.id, name: s.state.contacts.find((c) => c.id === e.contactId)!.name, day: e.day })); for (const e of s.state.events) if (s.state.looksAfter[e.id] === m && e.stage !== 'booked') { e.owner = null; delete s.state.looksAfter[e.id]; } s.version++; return { shoots }; }
+      case 'POST /invites': { owner(); const token = id('token'); api.lastInvite = token; const i = { id: id('i'), token, email: body.email.toLowerCase(), role: body.role, name: body.name, shoots: body.shoots, expires_at: '2026-12-21T15:00:00Z' }; s.invites.push(i); return { link: `http://127.0.0.1:5190/#/invite/${token}`, expires_at: i.expires_at }; }
+      case 'DELETE /invites/:id': owner(); s.invites = s.invites.filter((i) => i.id !== b); return {};
+      case 'GET /connections': return [{ name: 'Google Maps', connected: true }, { name: 'Reddit', connected: true }, { name: 'Instagram', connected: false }, { name: 'Claude', connected: true }];
+      case 'GET /state': return Number(query.get('since')) === s.version ? null : view(s, me);
+      case 'POST /commands': return command(s, me, body.command, body.seen);
+      case 'GET /leads': return s.leads.map(shown);
+      case 'GET /leads/:id': return s.leads.find((l) => l.id === b) ?? refuse(404, 'Not found.');
+      case 'GET /searches': return searches();
+      case 'GET /searches/:id': { const r = s.runs.find((x) => x.run_id === b); return r ? { ...r, leads: s.leads.filter((l) => l.run === b).map(shown) } : refuse(404, 'Not found.'); }
+      case 'POST /searches': {
+        if (s.runs.some((r) => !r.finished_at)) refuse(409, 'A search is already running. Wait until it is done.'); if (s.spent + 0.6 > s.w.allowance_usd) refuse(402, 'This month’s allowance is used up. An owner can raise it in Settings.');
+        const r: Any = { run_id: id('r'), status: 'running', errors: [], steps: [{ id: 'a', node: 'discover', source: 'apify_maps', status: 'running', summary: '' }], created_at: new Date().toISOString(), finished_at: null, search: body, cost_usd: null, new_leads: 0 }; s.runs.unshift(r);
+        setTimeout(() => { s.leads.push(lead(id('f'), 'Willow House', { run: r.run_id, score: 8, email: 'willow@example.com' })); Object.assign(r, { status: 'completed', finished_at: new Date().toISOString(), cost_usd: 0.22, new_leads: 1 }); r.steps[0].status = 'completed'; s.spent += 0.22; }, 3000).unref(); return { run_id: r.run_id };
+      }
+      case 'GET /conversation': return { messages: s.talk[user.id] ?? [] };
+      case 'DELETE /conversation': s.talk[user.id] = []; return {};
+      case 'POST /chat': {
+        const t = (s.talk[user.id] ??= []), text: string = body.messages.at(-1).text, at = new Date().toISOString(), search = /find|search/i.test(text) ? { ...ask, city: 'Oakville' } : null, open = body.record_id ? [body.record_id] : s.state.events.slice(0, 1).map((e) => e.id), draft = /draft|write/i.test(text) ? 'Hello, I photograph events near you. Could I send you some pictures?' : null, leads = /lead/i.test(text) ? s.leads.slice(0, 2).map(shown) : [];
+        t.push(...body.messages.map((m: Any) => ({ id: id('q'), at, ...m })), { id: id('q'), at, role: 'assistant', text: 'This is a practice answer.', show: leads.map((l) => l.id), open, search, draft }); return { reply: 'This is a practice answer.', leads, open, search, draft };
+      }
+    }
+    return refuse(404, 'Not found.');
+  }
+  const read = (q: IncomingMessage) => new Promise<string>((ok) => { let x = ''; q.on('data', (d) => (x += d)); q.on('end', () => ok(x)); });
+  const server = createServer(async (q, r) => {
+    const url = new URL(q.url!, 'http://x'), raw = await read(q), path = url.pathname, method = q.method!, token = /crm=([^;]+)/.exec(q.headers.cookie ?? '')?.[1] ?? '', user = users.find((u) => u.id === sessions[token]) ?? null;
+    if (path.startsWith('/leads/export')) { r.writeHead(200, { 'Content-Type': 'text/csv', 'Content-Disposition': 'attachment; filename="leads.csv"' }).end('Name\n'); return; }
+    const body = raw ? JSON.parse(raw) : {}; api.requests.push({ method, path, body });
+    const send = (status: number, x?: unknown) => { r.writeHead(status, { 'Content-Type': 'application/json' }); r.end(x === undefined ? '' : JSON.stringify(x)); };
+    if (api.slow) await new Promise((f) => setTimeout(f, api.slow));
+    if (api.down === 'before') { q.socket.destroy(); return; }
+    if (method !== 'GET' && q.headers['x-crm'] !== '1') return send(403, { detail: 'This request did not come from the app.' });
+    try { const x = await route(method, path, url.searchParams, body, user, (v) => r.setHeader('Set-Cookie', `crm=${v}; Path=/; HttpOnly; SameSite=Lax${v ? '' : '; Max-Age=0'}`)); if (api.down === 'after') { q.socket.destroy(); return; } if (x === null) { r.writeHead(204).end(); return; } send(200, x); }
+    catch (e: any) { if (e.status) send(e.status, { detail: e.detail }); else { console.error(e); send(500, { detail: 'Internal Server Error' }); } }
+  });
+  return { ...api, api, server, add: addDays };
+}
+/** Ids of people are kept in two places: who looks after an enquiry, and who photographs a booking. */
+function swap(s: Studio, from: string, to: string): Studio {
+  const x = structuredClone(s), f = (v: string) => (v === from ? to : v);
+  for (const k of Object.keys(x.looksAfter)) x.looksAfter[k] = f(x.looksAfter[k]);
+  for (const b of Object.values(x.bookings)) if (b.by || from === 'you') b.by = f(b.by ?? 'you');
+  return x;
+}
+if (process.argv[1]?.endsWith('fake-api.ts')) { const { server } = makeApi(); server.listen(5198, '127.0.0.1', () => console.log('Practice server on http://127.0.0.1:5198')); }

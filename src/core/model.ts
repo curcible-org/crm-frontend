@@ -1,6 +1,11 @@
-// One data model for all three studies. Times are studio-local strings ("2026-12-14T09:18"), so a reviewer's own time zone changes nothing.
-export const NOW = '2026-12-14T10:00';
-export const TODAY = '2026-12-14';
+// The data model. Times are studio-local strings ("2026-12-14T09:18"), so the time zone of this computer changes nothing.
+// The server says what time it is in the studio and what the studio is called. Importers always read the latest value.
+export let NOW = '2026-01-01T00:00';
+export let TODAY = '2026-01-01';
+export let TOMORROW = '2026-01-02';
+export let STUDIO = 'the studio';
+export const setNow = (now: string) => { NOW = now.slice(0, 16); TODAY = now.slice(0, 10); TOMORROW = addDays(TODAY, 1); };
+export const setStudio = (name: string) => { STUDIO = name; };
 
 export type Channel = 'text' | 'email' | 'phone' | 'public';
 export type Purpose = 'respond' | 'review-reply' | 'public-reply' | 'quote-review' | 'call' | 'follow-up' | 'check-back';
@@ -29,15 +34,14 @@ export interface Source {
 export interface Restriction { channel: Channel; address: string; by: string; on: string; reason: string }
 export interface Job { id: string; ref: string; kind: 'studio-alert' }
 export interface Entry { id: string; subjectId: string; at: string; by: string; text: string }
-export interface Conditions { intake: 'receiving' | 'unverified'; alert: 'sent' | 'failed'; finder: 'zero' | 'failed' | 'unknown'; queue: 'full' | 'clear' }
+
 
 export interface State {
   contacts: Contact[]; events: EventRec[]; tasks: Task[]; sources: Source[]; restrictions: Restriction[]; jobs: Job[]; history: Entry[];
   receipts: Record<string, string>;                 // command key -> digest of what was sent
-  conditions: Conditions; failNextSave: boolean; seq: number;
+  failNextSave: boolean; seq: number;
 }
 
-export const PLANNERS = ['Juniper Lane Events', 'Harbour & Vine Planning'];
 export const channelWord: Record<Channel, string> = { text: 'text', email: 'email', phone: 'phone call', public: 'public reply' };
 export const aChannel = (c: Channel) => `${c === 'email' ? 'an' : 'a'} ${channelWord[c]}`;
 

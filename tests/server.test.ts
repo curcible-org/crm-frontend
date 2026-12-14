@@ -1,0 +1,75 @@
+// The way between the page and the server: saving, losing the connection, two people at once, and changing studio.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import type { AddressInfo } from 'node:net';
+import { PASSWORD, makeApi } from '../dev/fake-api.ts';
+import { ApiError, get, post, setBase } from '../src/app/api.ts';
+import { CONFLICT, Sync } from '../src/app/sync.ts';
+
+// The browser keeps the cookie. Here this does.
+let jar = ''; const real = fetch;
+globalThis.fetch = (async (url: any, init: any = {}) => { const r = await real(url, { ...init, headers: { ...init.headers, cookie: jar } }), c = r.headers.get('set-cookie'); if (c) jar = c.split(';')[0]; return r; }) as typeof fetch;
+async function start(t: any, email = 'owner@example.com') {
+  const { api, server } = makeApi(); await new Promise<void>((f) => server.listen(0, '127.0.0.1', f)); setBase(`http://127.0.0.1:${(server.address() as AddressInfo).port}`); jar = '';
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  await post('/auth/sign-in', { email, password: PASSWORD });
+  const sync = new Sync(); await sync.refresh(); return { api, sync };
+}
+const add = (key: string, x = {}) => ({ type: 'addEnquiry' as const, key, name: 'Grace Holt', via: 'text' as const, address: '416 555 0199', celebration: 'Maternity shoot', city: 'Toronto', day: '', referral: '', words: 'Somewhere warm.', ...x });
+
+test('signed out gets 401, and a wrong password says so without ending anything', async (t) => {
+  await start(t); jar = '';
+  await assert.rejects(get('/state'), (e: ApiError) => e.status === 401);
+  await assert.rejects(post('/auth/sign-in', { email: 'owner@example.com', password: 'wrong' }), (e: ApiError) => /not right/.test(e.message));
+});
+test('a saved enquiry is there after loading again', async (t) => {
+  const { sync } = await start(t), r = await sync.run(add('k1')); assert.equal(r.ok, true); assert.ok(r.subjectId);
+  const again = new Sync(); await again.refresh(); assert.ok(again.state!.events.some((e) => e.id === r.subjectId && e.words === 'Somewhere warm.'));
+});
+test('a wrong field is refused here, without asking the server', async (t) => {
+  const { api, sync } = await start(t), n = api.requests.length, r = await sync.run(add('k1', { name: '' }));
+  assert.ok(r.errors?.name); assert.equal(api.requests.length, n);
+});
+test('lost before saving: nothing is kept, and trying again saves once', async (t) => {
+  const { api, sync } = await start(t), n = sync.state!.events.length; api.down = 'before';
+  const a = await sync.run(add('k1')); assert.equal(a.ok, false); assert.equal(a.unsure, true); assert.equal(sync.offline, true);
+  api.down = ''; assert.equal((await sync.run(add('k1'))).ok, true); assert.equal(sync.state!.events.length, n + 1); assert.equal(sync.offline, false);
+});
+test('lost after saving: trying again does not save it twice', async (t) => {
+  const { api, sync } = await start(t), n = sync.state!.events.length; api.down = 'after';
+  assert.equal((await sync.run(add('k1'))).ok, false); api.down = '';
+  const r = await sync.run(add('k1')); assert.equal(r.replayed, true); assert.equal(sync.state!.events.length, n + 1);
+});
+test('pressing twice sends one request', async (t) => {
+  const { api, sync } = await start(t), [a, b] = await Promise.all([sync.run(add('k1')), sync.run(add('k2'))]);
+  assert.equal(a, b); assert.equal(api.requests.filter((r) => r.path === '/commands').length, 1);
+});
+test('two people change the same customer: the second is told, and sees the new version', async (t) => {
+  const { sync } = await start(t), other = new Sync(); await other.refresh(); const id = sync.state!.events[0].id;
+  assert.equal((await other.run({ type: 'note', key: 'n1', eventId: id, text: 'From the other computer' })).ok, true);
+  const r = await sync.run({ type: 'note', key: 'n2', eventId: id, text: 'Mine' }); assert.equal(r.errors?.form, CONFLICT); assert.ok(sync.state!.history.some((h) => h.text === 'From the other computer'));
+  assert.equal((await sync.run({ type: 'note', key: 'n2', eventId: id, text: 'Mine' })).ok, true);
+});
+test('a late answer never replaces a newer one', async (t) => {
+  const { sync } = await start(t), old = await get<any>('/state'); await sync.run(add('k1')); const n = sync.state!.events.length, v = sync.version;
+  (sync as any).take(old); assert.equal(sync.version, v); assert.equal(sync.state!.events.length, n);
+});
+test('the same number on file is asked about, never merged', async (t) => {
+  const { sync } = await start(t), r = await sync.run(add('k1', { address: '(416) 555-0142' })); assert.equal(r.ok, false); assert.equal(r.matches?.[0].name, 'Nadia Rahman');
+  assert.equal((await sync.run(add('k1', { address: '(416) 555-0142', sure: true }))).ok, true);
+});
+test('taking a found lead makes one enquiry, and not twice', async (t) => {
+  const { sync } = await start(t), a = await sync.run({ type: 'takeLead', key: 'k1', leadId: 'f2' }); assert.equal(a.ok, true); assert.ok(sync.state!.events.some((e) => e.id === a.subjectId));
+  assert.equal((await sync.run({ type: 'takeLead', key: 'k2', leadId: 'f2' })).ok, false);
+});
+test('a member may not change the numbers, and reads the reason', async (t) => {
+  const { sync } = await start(t, 'member@example.com'), r = await sync.run({ type: 'capacity', key: 'k1', usual: 2, most: 3 }); assert.match(r.errors!.form, /owner/);
+});
+test('another studio has its own records', async (t) => {
+  const { sync } = await start(t); assert.ok(sync.state!.events.length); await post('/workspace/switch', { id: 's3' });
+  const next = new Sync(); await next.refresh(); assert.equal(next.state!.events.length, 0); assert.equal(next.state!.strays.length, 0);
+});
+test('an answer that arrives after leaving a studio is dropped', async (t) => {
+  const { api, sync } = await start(t), n = sync.state!.events.length; api.slow = 40; const p = sync.run(add('k1')); sync.close(); assert.equal((await p).ok, false); assert.equal(sync.state!.events.length, n);
+});
+test('nothing new means nothing is sent again', async (t) => { const { sync } = await start(t), was = sync.state; await sync.refresh(); assert.equal(sync.state, was); });

@@ -1,10 +1,10 @@
-// What the product design adds on top of the unchanged CRM rules: more invented records, conversations, views, bookings and dates. Carried over from crm-design-v2; booking is now capacity-aware.
-import { makeState, ASK } from './fixtures.ts';
-import { NOW, PLANNERS, TODAY, addDays, clock as clock24, daysBetween, longDate, shortDate, stamp as stamp24 } from './model.ts';
-import type { Channel, Conditions, EventRec, State, Task } from './model.ts';
+// What the product adds on top of the rules: conversations, the team, views, bookings and dates.
+import { ASK } from './asks.ts';
+import { NOW, STUDIO, TODAY, addDays, clock as clock24, daysBetween, longDate, shortDate, stamp as stamp24 } from './model.ts';
+import type { Channel, EventRec, State } from './model.ts';
 import { formatCents, isCurrency, readAmount } from './money.ts';
-import { ASSUMED, closeExtra, daysOf, refuse, roomOn, type Capacity, type Extra } from './capacity.ts';
-import { apply, buildToday as build, digits, draftFor, emptyMessage, factsFor as facts, historyFor as history, nameOf, notices as rawNotices, openTasks, type Command, type Filter, type Notice, type Result, type Row } from './rules.ts';
+import { closeExtra, daysOf, refuse, roomOn, type Capacity, type Extra } from './capacity.ts';
+import { apply, buildToday as build, digits, draftFor, factsFor as facts, historyFor as history, nameOf, openTasks, type Command, type Filter, type Result, type Row } from './rules.ts';
 
 /** Every save makes a new state object, so what is worked out from one can be kept with it. Needed at 500 leads. */
 export function memo<T>(f: (s: Studio) => T): (s: Studio) => T { const at = new WeakMap<Studio, T>(); return (s) => { if (!at.has(s)) at.set(s, f(s)); return at.get(s)!; }; }
@@ -22,18 +22,6 @@ export function buildToday(s: State, filter?: Filter) {
   for (const r of t.queue) r.owed = { ...r.owed, big: t12(r.owed.big) };
   if (!filter) days.set(s, t);
   return t;
-}
-const PLAIN: Record<string, (s: State, n: Notice) => [string, string]> = {
-  'intake ok': (_, n) => ['Website form is working', n.detail], 'intake warn': (_, n) => ['The website form may not be working', n.detail],
-  'alert ok': (s, n) => ['Last alert reached you', `About ${person(s, n)}`], 'alert warn': (s, n) => ['An alert did not reach you', `Nobody was told about ${person(s, n)}. The enquiry itself is saved here.`],
-  'finder ok': () => ['Finder finished', 'No new requests at 07:06'], 'finder failed': () => ['Finder failed today', 'It stopped at 07:04, so there may be requests we did not see. The cost was not reported.'],
-  'finder unknown': () => ['Finder gave no result today', 'It started at 07:00 and never reported back. It may have found requests. The cost is unknown.'],
-};
-const person = (s: State, _: Notice) => { const e = s.events.find((x) => x.ref === s.jobs[0]?.ref); return e ? nameOf(s, e) : 'an enquiry'; };
-export const notices = (s: State): Notice[] => rawNotices(s).map((n) => { const [title, detail] = PLAIN[`${n.id} ${n.id === 'finder' && n.level === 'warn' ? s.conditions.finder : n.level}`](s, n); return { ...n, title, detail: t12(detail) }; });
-export function nothingDue(s: State, filter: Filter) {
-  const m = emptyMessage(s, filter);
-  return filter !== 'all' ? m : { ...m, detail: m.clear ? 'The website form is working, and the finder found no new requests.' : `${notices(s).filter((n) => n.level === 'warn' && n.id !== 'alert').map((n) => n.title).join('. ')}.` };
 }
 /** The rules report what happened in system words. This says the same thing the way a person would. */
 export function said(s: State, c: Command, r: Result): string {
@@ -57,105 +45,18 @@ export const willSay = (will: string[]) => { const out = [...new Set(will.map((w
 
 export interface Msg { at: string; from: 'customer' | 'studio'; channel: Channel; text: string; via?: string }  // via: it came from an address that is not on the record
 export interface Booking { amount: string; evidence: string; deposit: 'received' | 'not recorded'; by?: string }  // by is a team member's id
-export interface Member { id: string; name: string; role: string; shoots: boolean }
-export const TEAM: Member[] = [{ id: 'you', name: 'You', role: 'Owner and photographer', shoots: true }, { id: 'kiran', name: 'Kiran Dsouza', role: 'Photographer', shoots: true }, { id: 'mel', name: 'Mel Tran', role: 'Studio manager', shoots: false }];
+export interface Member { id: string; name: string; role: 'owner' | 'member'; role_title: string; shoots: boolean; signs_in: boolean }
+/** Who works here. The person looking at the screen always has the id "you". The server sends the list. */
+export let TEAM: Member[] = [];
+export const setTeam = (team: Member[]) => { TEAM = team; };
+/** Records can name somebody who has left since. */
+export const memberName = (id = 'you') => TEAM.find((m) => m.id === id)?.name ?? (id === 'you' ? 'You' : 'Someone who left');
 export interface Archived { id: string; name: string; title: string; place: string; date: string; reason: string; on: string; origin?: string; event?: EventRec; booking?: Booking }
 /** A message that could not be tied to one customer. It waits for a person, it is never guessed. */
 export interface Stray { id: string; channel: Channel; from: string; at: string; text: string; maybe: string[] }
-export interface Run { id: string; at: string; country: string; place: string; what: string; state: 'running' | 'done' | 'failed' | 'unknown'; found: number; fresh: number; cost: number | null }
 /** Something a customer told us that answers one of our questions. */
 export interface Known { label: string; ask: string; value: string }
-export type Studio = State & { capacity: Capacity; moreDays: Record<string, string[]>; known: Record<string, Known[]>; looksAfter: Record<string, string>; strays: Stray[]; runs: Run[]; nextSearch: 'some' | 'none' | 'failed' | 'unknown'; signOff: string; threads: Record<string, Msg[]>; bookings: Record<string, Booking>; archive: Archived[] };
-
-type Seed = [id: string, name: string, title: string, place: string, day: string | null, channel: Channel, address: string, stage: EventRec['stage'], receivedAt: string, owner: 'you' | null, words: string, extra?: Partial<EventRec>];
-const SEEDS: Seed[] = [
-  ['e8', 'Priya Raval', 'Wedding', 'Vaughan', '2027-06-12', 'email', 'priya@example.com', 'replied', '2026-12-05T19:22', 'you', 'The hall confirmed June 12. Haldi is at my parents’ house the day before. Can one team cover both?', { missing: [ASK.budget, ASK.hours] }],
-  ['e9', 'Sana Sheikh', 'Wedding', 'Mississauga', '2027-06-12', 'phone', '(905) 555-0151', 'quoted', '2026-12-01T11:05', 'you', 'Nikah in the afternoon, dinner after. Two hundred people, mostly family.', { quote: { version: 1, amount: 'CAD 4,200', issued: '2026-12-10', expires: '2026-12-24' }, waitingOn: 'Sana is showing the quote to her parents' }],
-  ['e10', 'Grace Owusu', 'Maternity shoot', 'Toronto', '2027-01-16', 'text', '(416) 555-0136', 'contacted', '2026-12-06T20:14', 'you', 'I will be 34 weeks. Somewhere warm please, I get tired standing.', { missing: [ASK.place] }],
-  ['e11', 'Lakshmi Iyer', 'Godh bharai', 'Scarborough', '2027-02-13', 'phone', '(647) 555-0122', 'new', '2026-12-14T07:52', 'you', 'It is for my daughter. My mother is flying in from Chennai and I want good pictures of the two of them.', { ref: 'PF-4M7V', missing: [ASK.guests, ASK.budget] }],
-  ['e12', 'Daniel Park', 'Engagement shoot', 'Toronto Islands', '2027-05-22', 'email', 'daniel@example.com', 'contacted', '2026-12-07T09:40', 'you', 'She thinks it is a picnic. I need you already there with a camera.', { missing: [ASK.budget], waitingOn: 'Daniel is checking ferry times' }],
-  ['e14', 'Sofia Marchetti', 'Wedding', 'King City', '2027-09-18', 'email', 'sofia@example.com', 'quoted', '2026-11-27T16:30', 'you', 'Outdoor ceremony, and my nonno does not walk far.', { quote: { version: 1, amount: 'CAD 3,900', issued: '2026-12-04', expires: '2026-12-21' }, waitingOn: 'Sofia is comparing two quotes' }],
-  ['e15', 'Jaspreet Gill', 'Wedding', 'Brampton', '2027-08-21', 'phone', '(905) 555-0149', 'booked', '2026-09-30T13:10', 'you', 'Anand Karaj at ten in the morning, reception the same night.', { origin: 'Added by hand' }],
-  ['e16', 'Bela Shah', 'Couple shoot', 'Toronto', '2026-12-27', 'text', '(416) 555-0158', 'booked', '2026-11-19T18:45', 'you', 'It is our tenth anniversary and we never had proper photographs.'],
-  ['e17', 'Olivia Chen', 'Gender reveal', 'Richmond Hill', '2027-02-06', 'text', '(647) 555-0190', 'contacted', '2026-12-11T12:25', 'you', 'Backyard, coloured smoke, about twenty people. Is smoke a problem for your gear?', { missing: [ASK.budget] }],
-  ['e18', 'Amara Nwosu', 'Wedding', 'Toronto', '2027-07-10', 'email', 'amara@example.com', 'booked', '2026-10-12T10:00', 'you', 'Traditional ceremony Friday, church on Saturday.', { origin: 'Added by hand' }],
-  ['e19', 'Hassan Mirza', '50th anniversary', 'Oakville', '2027-04-17', 'phone', '(905) 555-0174', 'quoted', '2026-11-30T14:00', 'you', 'My parents hate posing. Please just catch them.', { quote: { version: 1, amount: 'CAD 1,400', issued: '2026-12-09', expires: '2027-01-08' }, waitingOn: 'Hassan is asking his sister' }],
-  ['e20', 'Ruth Adeyemi', 'First birthday', 'Toronto', '2027-01-09', 'email', 'ruth@example.com', 'contacted', '2026-12-09T21:30', 'you', 'He has just started walking, so it may be chaos.', { missing: [ASK.hours], waitingOn: 'Ruth is confirming the start time' }],
-];
-const TASKS: [string, Task['purpose'], string, boolean, string][] = [
-  ['e8', 'review-reply', '2026-12-14T08:40', true, 'Priya replied. Read it and answer'], ['e9', 'check-back', '2026-12-17T23:59', false, 'Check what her parents said'],
-  ['e10', 'follow-up', '2026-12-12T23:59', false, 'You said you would suggest two warm places'], ['e11', 'respond', '2026-12-14T07:52', true, 'Complete enquiry, no reply yet'],
-  ['e12', 'check-back', '2026-12-16T23:59', false, 'Check the ferry times'], ['e14', 'check-back', '2026-12-18T23:59', false, 'Her quote ends on Monday. Ask if she has questions'],
-  ['e17', 'follow-up', '2026-12-14T16:30', true, 'Tell her whether smoke is a problem'], ['e19', 'check-back', '2026-12-21T23:59', false, 'Check what his sister said'], ['e20', 'check-back', '2026-12-17T23:59', false, 'Check the start time'],
-];
-// Earlier messages for records where the conversation matters. Every other thread starts from the customer's first words.
-const TALK: Record<string, Msg[]> = {
-  e2: [
-    { at: '2026-12-03T13:40', from: 'customer', channel: 'email', text: 'Two hours outdoors, then a few frames indoors if it snows.' },
-    { at: '2026-12-04T10:15', from: 'studio', channel: 'email', text: 'Hi Meera, congratulations to you both. Two hours by the lake is plenty in February. I will send a quote with an indoor hour in case of snow.' },
-    { at: '2026-12-05T18:02', from: 'customer', channel: 'email', text: 'Perfect. Could you also add a small album? My grandmother does not use a phone.' },
-    { at: '2026-12-08T16:10', from: 'studio', channel: 'email', text: 'Here is the new quote with the album added: CAD 1,850, valid until Tuesday, December 22.' },
-  ],
-  e4: [
-    { at: '2026-12-10T11:20', from: 'customer', channel: 'phone', text: 'The room has no windows. Can we talk about light?' },
-    { at: '2026-12-11T15:45', from: 'studio', channel: 'phone', text: 'Spoke for five minutes. She will send pictures of the room. I promised to call on Monday at 2:00 PM about lighting.' },
-  ],
-  e8: [
-    { at: '2026-12-05T19:22', from: 'customer', channel: 'email', text: 'We are getting married in June, about 250 people. Do you do two days?' },
-    { at: '2026-12-06T09:30', from: 'studio', channel: 'email', text: 'Hi Priya, congratulations. Yes, we often photograph two days. Which dates is the hall holding for you?' },
-    { at: '2026-12-14T08:40', from: 'customer', channel: 'email', text: 'The hall confirmed June 12. Haldi is at my parents’ house the day before. Can one team cover both?' },
-  ],
-  e9: [
-    { at: '2026-12-01T11:05', from: 'customer', channel: 'phone', text: 'Nikah in the afternoon, dinner after. Two hundred people, mostly family.' },
-    { at: '2026-12-10T17:20', from: 'studio', channel: 'phone', text: 'Went through the quote on the phone. CAD 4,200, valid until December 24. She will show her parents.' },
-  ],
-  e10: [
-    { at: '2026-12-06T20:14', from: 'customer', channel: 'text', text: 'I will be 34 weeks. Somewhere warm please, I get tired standing.' },
-    { at: '2026-12-09T09:10', from: 'studio', channel: 'text', text: 'Of course. I will find two places with seating and good light and send them to you by Saturday.' },
-  ],
-  e17: [
-    { at: '2026-12-11T12:25', from: 'customer', channel: 'text', text: 'Backyard, coloured smoke, about twenty people. Is smoke a problem for your gear?' },
-    { at: '2026-12-11T17:40', from: 'studio', channel: 'text', text: 'Good question. Let me check with the team and get back to you Monday at 4:30 PM.' },
-  ],
-};
-
-const STRAYS: Stray[] = [
-  { id: 'n1', channel: 'text', from: '(416) 555-0187', at: '2026-12-14T09:36', text: 'Hi, this is Harold’s daughter. Could someone ring me about the birthday on the 30th? Dad is not good with his phone.', maybe: ['e5'] },
-  { id: 'n2', channel: 'email', from: 'bookings@example.com', at: '2026-12-13T18:20', text: 'June 12 is confirmed on our side. Please send your arrival time for the hall.', maybe: ['e8', 'e9'] },
-  { id: 'n3', channel: 'email', from: 'offers@example.com', at: '2026-12-12T08:02', text: 'Your studio could be on page one. Reply YES for a free website check.', maybe: [] },
-];
-const RUNS = (c: Conditions): Run[] => [
-  { id: 'r4', at: '2026-12-14T07:00', country: 'Canada', place: 'Toronto', what: 'Any celebration', state: c.finder === 'zero' ? 'done' : c.finder, found: 0, fresh: 0, cost: c.finder === 'zero' ? 0.18 : null },
-  { id: 'r3', at: '2026-12-13T07:00', country: 'United States', place: 'Dallas', what: 'Any celebration', state: 'done', found: 2, fresh: 2, cost: 0.22 },
-  { id: 'r2', at: '2026-12-11T07:00', country: 'Canada', place: 'Hamilton', what: 'Weddings', state: 'failed', found: 0, fresh: 0, cost: null },
-  { id: 'r1', at: '2026-12-09T07:00', country: 'Canada', place: 'Mississauga', what: 'Birthdays', state: 'done', found: 3, fresh: 0, cost: 0.2 },
-];
-
-export function makeStudio(c: Partial<Conditions> = {}): Studio {
-  const s = makeState(c), threads: Record<string, Msg[]> = {};
-  if (s.conditions.queue === 'full') {
-    for (const [id, name, title, place, day, channel, address, stage, receivedAt, owner, words, extra] of SEEDS) {
-      const byHand = extra?.origin === 'Added by hand';
-      s.contacts.push({ id: `c-${id}`, name });
-      s.events.push({ id, title, place, contactId: `c-${id}`, day, owner, channel, address, stage, receivedAt, origin: 'Website form', words, missing: [], ...extra });
-      s.history.push({ id: `h-${id}`, subjectId: id, at: receivedAt, by: byHand ? 'You' : 'Website form', text: byHand ? 'Enquiry added by hand' : 'Enquiry received' });
-      if (stage === 'booked') s.history.push({ id: `hb-${id}`, subjectId: id, at: `${receivedAt.slice(0, 8)}30T12:00`, by: 'You', text: 'Booking confirmed with a signed agreement' });
-    }
-    TASKS.forEach(([eventId, purpose, due, timed, why], i) => s.tasks.push({ id: `u${i}`, eventId, purpose, state: 'open', due, timed, why }));
-  }
-  const old = (id: string, name: string, title: string, place: string, day: string, channel: Channel, address: string, receivedAt: string): EventRec => { s.contacts.push({ id: `c-${id}`, name }); return { id, title, place, contactId: `c-${id}`, day, owner: 'you', channel, address, stage: 'contacted', receivedAt, origin: 'Website form', missing: [] }; };
-  for (const e of s.events) threads[e.id] = TALK[e.id] ?? (e.words ? [{ at: e.receivedAt, from: 'customer', channel: e.channel, text: e.words }] : []);
-  return {
-    ...s, threads, capacity: structuredClone(ASSUMED), known: {}, moreDays: s.conditions.queue === 'full' ? { e8: ['2027-06-11'], e18: ['2027-07-09'] } : {}, looksAfter: {}, signOff: '', nextSearch: 'some',
-    strays: s.conditions.queue === 'full' ? STRAYS : [], runs: RUNS(s.conditions),
-    bookings: { e6: { amount: 'CAD 3,600', evidence: 'Signed agreement', deposit: 'received' }, e15: { amount: 'CAD 4,800', evidence: 'Signed agreement', deposit: 'received' }, e16: { amount: 'CAD 650', evidence: 'Signed agreement', deposit: 'not recorded' }, e18: { amount: 'CAD 5,100', evidence: 'Signed agreement', deposit: 'received' } },
-    archive: [
-      { id: 'x1', name: 'Peter Novak', title: 'Family shoot', place: 'Guelph', date: 'Sun, Nov 29', reason: 'Chose another photographer', on: '2026-11-20', event: old('x1', 'Peter Novak', 'Family shoot', 'Guelph', '2026-11-29', 'email', 'peter@example.com', '2026-11-09T18:20') },
-      { id: 'x2', name: 'Yasmin Haddad', title: 'Baby shower', place: 'Ajax', date: 'Sat, Dec 5', reason: 'Event cancelled', on: '2026-11-24', event: old('x2', 'Yasmin Haddad', 'Baby shower', 'Ajax', '2026-12-05', 'phone', '(289) 555-0163', '2026-11-12T12:05') },
-      { id: 'x3', name: 'Name not known', title: 'Birthday party', place: 'Frisco, Texas', date: 'Early December', reason: 'Post was already answered', on: '2026-12-02' },
-    ],
-  };
-}
+export type Studio = State & { capacity: Capacity; moreDays: Record<string, string[]>; known: Record<string, Known[]>; looksAfter: Record<string, string>; strays: Stray[]; partners: string[]; signOff: string; threads: Record<string, Msg[]>; bookings: Record<string, Booking>; archive: Archived[] };
 
 // ---- booking: date, amount, currency, owner and evidence are all required; the deposit is a separate fact ----
 export interface BookCommand { type: 'book'; key: string; eventId: string; day: string; amount: string; currency: 'CAD' | 'USD' | ''; evidence: string; deposit: boolean; by?: string; extra?: Extra; more?: string[]; change?: boolean }
@@ -214,14 +115,14 @@ function book(prev: Studio, c: BookCommand): StudioResult {
   const by = c.by || 'you', room = roomOn(prev, c.day, c.eventId), no = c.day && !keeps ? refuse(room, prev.capacity.most, room.booked.map((x) => nameOf(prev, x)), c.extra) : null;
   if (no) errors[no.field] = no.text;
   const clash = room.booked.find((x) => (prev.bookings[x.id]?.by ?? 'you') === by);
-  if (clash && !errors.room) errors.by = `${by === 'you' ? 'You are' : `${TEAM.find((m) => m.id === by)?.name} is`} already photographing ${nameOf(prev, clash)} that day. Choose someone else.`;
+  if (clash && !errors.room) errors.by = `${by === 'you' ? 'You are' : `${memberName(by)} is`} already photographing ${nameOf(prev, clash)} that day. Choose someone else.`;
   if (!TEAM.find((m) => m.id === by)?.shoots) errors.by = 'Choose someone who takes photographs.';
   // shortcut: only the main day can ask for an extra place. A full second day is refused; open a place for it in Settings first. Ask for each day once the studio has a capacity policy.
   const more = [...new Set((c.more ?? []).filter((d) => d && d !== c.day))].sort();
   for (const d of more) {
     const r2 = roomOn(prev, d, c.eventId), busy = r2.booked.find((x) => (prev.bookings[x.id]?.by ?? 'you') === by);
     const had = held.includes(d);
-    errors.more ??= !had && d < TODAY ? `${shortDate(d)} has passed.` : !had && r2.limit === 0 ? `The studio is closed on ${shortDate(d)}: ${r2.why}.` : !had && r2.left === 0 ? `${shortDate(d)} is full. ${r2.booked.map((x) => nameOf(prev, x)).join(' and ')} ${r2.booked.length === 1 ? 'is' : 'are'} booked. Add an opening for that day in Settings first.` : busy ? `${by === 'you' ? 'You are' : `${TEAM.find((m) => m.id === by)?.name} is`} already photographing ${nameOf(prev, busy)} on ${shortDate(d)}.` : '';
+    errors.more ??= !had && d < TODAY ? `${shortDate(d)} has passed.` : !had && r2.limit === 0 ? `The studio is closed on ${shortDate(d)}: ${r2.why}.` : !had && r2.left === 0 ? `${shortDate(d)} is full. ${r2.booked.map((x) => nameOf(prev, x)).join(' and ')} ${r2.booked.length === 1 ? 'is' : 'are'} booked. Add an opening for that day in Settings first.` : busy ? `${by === 'you' ? 'You are' : `${memberName(by)} is`} already photographing ${nameOf(prev, busy)} on ${shortDate(d)}.` : '';
     if (!errors.more) delete errors.more;
   }
   if (Object.keys(errors).length) return stop(errors);
@@ -235,7 +136,7 @@ function book(prev: Studio, c: BookCommand): StudioResult {
   const after = daysOf(s, e), now = s.bookings[e.id], say = (d: string[]) => d.map(shortDate).join(' and ');
   for (const d of before) if (!after.includes(d)) closeExtra(s, d);
   if (c.change) {
-    const name = (id = 'you') => TEAM.find((m) => m.id === id)?.name, diff = [say(before) !== say(after) && `Day: ${say(before)} to ${say(after)}`, was?.amount !== now.amount && `Amount: ${was?.amount ?? 'not recorded'} to ${now.amount}`, name(was?.by) !== name(now.by) && `Photographer: ${name(was?.by)} to ${name(now.by)}`, was?.evidence !== now.evidence && `Confirmed by: ${now.evidence}`, was?.deposit !== now.deposit && `Deposit ${now.deposit}`].filter(Boolean);
+    const name = memberName, diff = [say(before) !== say(after) && `Day: ${say(before)} to ${say(after)}`, was?.amount !== now.amount && `Amount: ${was?.amount ?? 'not recorded'} to ${now.amount}`, name(was?.by) !== name(now.by) && `Photographer: ${name(was?.by)} to ${name(now.by)}`, was?.evidence !== now.evidence && `Confirmed by: ${now.evidence}`, was?.deposit !== now.deposit && `Deposit ${now.deposit}`].filter(Boolean);
     if (!diff.length) return stop({ form: 'Nothing is different yet.' });
     const late = say(before) !== say(after) && s.tasks.find((t) => t.eventId === e.id && t.state === 'open' && t.due.slice(0, 10) > after.at(-1)!);
     s.history.push({ id: `h${++s.seq}`, subjectId: e.id, at: NOW, by: 'You', text: `Booking changed. ${diff.join('. ')}` }); s.receipts[c.key] = digest;
@@ -247,20 +148,20 @@ function book(prev: Studio, c: BookCommand): StudioResult {
 }
 
 // ---- leads: one row type for events, posts, unfinished forms, partners and the archive ----
-export const VIEWS = [['all', 'All'], ['website', 'Website'], ['requests', 'Public posts'], ['partners', 'Partners'], ['review', 'Needs review'], ['unassigned', 'Unassigned'], ['archived', 'Archived']] as const;
-export type View = (typeof VIEWS)[number][0];
+export const VIEWS = [['all', 'All'], ['enquiries', 'Enquiries'], ['found', 'Found'], ['unassigned', 'Unassigned'], ['partners', 'Partners'], ['archived', 'Archived']] as const;
+export type View = (typeof VIEWS)[number][0] | 'website' | 'requests' | 'review';
 export const STAGE: Record<EventRec['stage'], string> = { new: 'New', contacted: 'Contacted', replied: 'Replied', quoted: 'Quoted', booked: 'Booked' };
 export interface Lead {
   id: string; open: string | null; name: string; title: string; place: string; date: string; day: string | null; days: string[]; stage: string; owner: string; next: string;
-  due: string; when: 'late' | 'now' | 'later' | 'none'; turn: 'you' | 'them' | 'booked' | 'none'; value: string; received: string; contact: string; views: View[]; row?: Row;
+  due: string; when: 'late' | 'now' | 'later' | 'none'; turn: 'you' | 'them' | 'booked' | 'none'; value: string; received: string; contact: string; views: View[]; row?: Row; origin?: string; words?: string;
 }
-const who = (s: Studio, e: EventRec) => (!e.owner ? 'Nobody' : TEAM.find((m) => m.id === s.looksAfter[e.id])?.name ?? 'You');
+const who = (s: Studio, e: EventRec) => (!e.owner ? 'Nobody' : memberName(s.looksAfter[e.id]));
 export const ownerOf = who;
 export const leadsFor = memo(list);
 function list(s: Studio): Lead[] {
   const t = buildToday(s), mine = new Set(t.queue.map((r) => r.id)), blank = { place: '', date: '', day: null, days: [] as string[], owner: '', due: '', when: 'none', turn: 'none', value: '', contact: '', open: null } as const;
   const out: Lead[] = [...t.queue, ...t.waiting, ...t.upcoming].map((r) => {
-    const e = r.event, booked = e?.stage === 'booked', due = r.task?.due.slice(0, 10) ?? r.source?.revisitOn ?? '', views: View[] = e ? ['all'] : ['requests', 'review'];
+    const e = r.event, booked = e?.stage === 'booked', due = r.task?.due.slice(0, 10) ?? r.source?.revisitOn ?? '', views: View[] = e ? ['all', 'enquiries'] : ['requests', 'review'];
     if (e?.origin === 'Website form') views.push('website');
     if (e?.origin === 'Public post') views.push('requests');
     if (e && !e.owner) views.push('unassigned');
@@ -271,7 +172,7 @@ function list(s: Studio): Lead[] {
     };
   });
   for (const p of s.sources) if (p.status === 'partial') { const m = s.events.find((e) => e.id === p.possibleMatch); out.push({ ...blank, id: p.id, open: m?.id ?? null, name: 'Unfinished form', title: p.ref, stage: 'Not checked', next: m ? `Same phone as ${nameOf(s, m)}. Not merged` : 'Stopped part way', received: p.receivedAt, views: ['review'] }); }
-  for (const p of PLANNERS) { const n = s.events.filter((e) => e.referral === p).length; out.push({ ...blank, id: `partner-${p}`, name: p, title: 'Event planner', stage: 'Partner', next: n ? `Referred ${n} ${n === 1 ? 'event' : 'events'}` : 'No referrals recorded', received: '', views: ['partners'] }); }
+  for (const p of s.partners) { const n = s.events.filter((e) => e.referral === p).length; out.push({ ...blank, id: `partner-${p}`, name: p, title: 'Sends you customers', stage: 'Partner', next: n ? `Referred ${n} ${n === 1 ? 'event' : 'events'}` : 'No referrals recorded', received: '', views: ['partners'] }); }
   for (const a of s.archive) out.push({ ...blank, id: a.id, open: a.event ? a.id : null, name: a.name, title: a.title, place: a.place, date: a.date, stage: 'Archived', next: a.reason, received: a.on, views: ['archived'] });
   for (const x of s.sources) if (x.status === 'dismissed' && x.post) out.push({ ...blank, id: x.id, name: 'Author not known', title: x.post.celebration, place: x.post.eventCity, date: x.post.dateText, stage: 'Archived', next: x.reason ?? '', received: x.receivedAt, views: ['archived'] });
   return out;
@@ -279,7 +180,7 @@ function list(s: Studio): Lead[] {
 export type Sort = 'next' | 'due' | 'day' | 'name' | 'received';
 export function pick(list: Lead[], o: { view: View; q: string; stage: string; sort: Sort; desc?: boolean }): Lead[] {
   const q = o.q.trim().toLowerCase(), dir = o.desc ? -1 : 1, key = (l: Lead) => (o.sort === 'name' ? l.name : o.sort === 'day' ? l.day ?? '' : o.sort === 'received' ? l.received : o.sort === 'due' ? l.due : '');  // 'next' keeps the order Today uses
-  const hit = (l: Lead) => !q || [l.name, l.title, l.place, l.date, l.next, l.row?.event?.ref ?? ''].join(' ').toLowerCase().includes(q) || (digits(q).length > 3 && digits(l.row?.event?.address ?? '').includes(digits(q)));
+  const hit = (l: Lead) => !q || [l.name, l.title, l.place, l.date, l.next, l.row?.event?.ref ?? '', l.words ?? ''].join(' ').toLowerCase().includes(q) || (digits(q).length > 3 && digits(l.row?.event?.address ?? l.words ?? '').includes(digits(q)));
   return list.filter((l) => l.views.includes(o.view) && (!o.stage || l.stage === o.stage) && hit(l)).map((l, i) => [l, i] as const)
     .sort(([a, i], [b, j]) => { const x = key(a), y = key(b); return !x && !y ? i - j : !x ? 1 : !y ? -1 : dir * x.localeCompare(y) || i - j; }).map(([l]) => l);  // blanks stay last in both directions
 }
@@ -298,7 +199,7 @@ export const weekendOf = (d: string) => { const n = new Date(`${d}T00:00Z`).getU
 export const GAP = /\[[^\]]*\]/;
 export function openingFor(s: Studio, r: Row): string { const t = opening(s, r); return s.signOff.trim() && r.event!.channel !== 'public' ? `${t}\n\n${s.signOff.trim()}` : t; }
 function opening(s: Studio, r: Row): string {
-  const e = r.event!, hi = `Hi ${r.who.split(' ')[0]}, this is Photo Factory`, why = e.channel === 'public' ? '' : r.task?.purpose;
+  const e = r.event!, hi = `Hi ${r.who.split(' ')[0]}, this is ${STUDIO}`, why = e.channel === 'public' ? '' : r.task?.purpose;
   if (e.stage === 'booked' && why !== 'review-reply') return `${hi}, about your ${e.title.toLowerCase()}${e.day ? ` on ${longDate(e.day)}` : ''}. [Write your message here]`;
   if (why === 'review-reply') return `${hi}. Thank you for your reply about your ${e.title.toLowerCase()}. [Write your answer here]`;
   if (why === 'follow-up') return `${hi}, getting back to you about your ${e.title.toLowerCase()}. [Write what you promised here]`;

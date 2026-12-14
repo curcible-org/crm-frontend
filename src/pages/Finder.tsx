@@ -1,52 +1,79 @@
-// Lead Finder: look for public posts from people who want a photographer, then check each one by hand.
+// Lead Finder: look for people who may want a photographer, then decide about each one by hand.
 import { useEffect } from 'react';
-import { LoaderCircle, Search, TriangleAlert } from 'lucide-react';
-import { TODAY } from '../core/model.ts';
-import type { Row } from '../core/rules.ts';
-import { ALLOWANCE, POST_STATE, spend } from '../core/crm.ts';
-import { rowFor, stamp, type Run } from '../core/studio.ts';
-import { Empty, Flag, Head, Pager, Ready } from '../app/parts.tsx';
-import { Field, FormError, Tick, useErrorFocus } from '../app/forms.tsx';
-import { useForm, useKept, useStore } from '../app/store.tsx';
+import { LoaderCircle, Search as Glass, TriangleAlert } from 'lucide-react';
+import { over, startSearch, useFound, type FoundLead, type Run, type Search } from '../app/found.ts';
+import { full, service, serviceCode, SERVICES } from '../app/leadchat.ts';
+import { Progress } from '../app/ChatPanel.tsx';
+import { Empty, Flag, Head, Pager, Ready, Seg } from '../app/parts.tsx';
+import { Field, FormError, useErrorFocus } from '../app/forms.tsx';
+import { eventOf, first, nameOf, needOf, on, sourceOf, toCheck, town } from '../app/reallead.ts';
+import { useMe, whenAt } from '../app/session.ts';
+import { useKept, useStore } from '../app/store.tsx';
 
-const WHAT = ['Any celebration', 'Weddings', 'Birthdays', 'Baby showers', 'Anniversaries'], PER_PAGE = 25;
-const result = (r: Run) => (r.state === 'running' ? 'Looking now' : r.state === 'failed' ? 'Failed. Posts may have been missed' : r.state === 'unknown' ? 'No answer. It may have found posts' : r.found === 0 ? 'Finished, no posts found' : `Finished, ${r.fresh} new and ${r.found - r.fresh} already here`);
+const PER_PAGE = 25, STATES: [string, (l: FoundLead) => boolean][] = [['To check', toCheck], ['Put off', (l) => l.status === 'deferred' && !toCheck(l)], ['Became an enquiry', (l) => l.status === 'taken'], ['Dismissed', (l) => l.status === 'dismissed']];
+const stateOf = (l: FoundLead) => STATES.find(([, f]) => f(l))?.[0] ?? '';
+const usd = (n: number) => `US$${n.toFixed(2)}`;
+const result = (r: Run) => (!over(r) ? 'Looking now' : r.status === 'failed' ? `Failed. ${r.errors[0] ?? 'Leads may have been missed.'}` : r.new_leads === undefined ? 'Finished' : r.new_leads === 0 ? 'Finished, nothing new found' : `Finished, ${r.new_leads} new`);
 
 export function Finder() {
-  const { state, href, go, open, load } = useStore(), [tab, setTab] = useKept<'posts' | 'runs'>('d:tab', 'posts'), [show, setShow] = useKept('d:show', 'To check'), [place, setPlace] = useKept('d:in', ''), [page, setPage] = useKept('d:page', 0), cost = spend(state), running = state.runs.find((r) => r.state === 'running');
-  const posts = state.sources.filter((s) => s.post), places = [...new Set(posts.map((p) => p.post!.searchedCity))].sort(), list = posts.filter((p) => (!show || POST_STATE[p.status] === show) && (!place || p.post!.searchedCity === place)), n = (x: string) => posts.filter((p) => POST_STATE[p.status] === x).length, left = n('To check'), pages = Math.ceil(list.length / PER_PAGE), at = Math.min(page, Math.max(0, pages - 1));
-  useEffect(() => { if (running) { setTab('posts'); setShow('To check'); setPlace(''); } }, [running?.id]);
+  const { href, go, open } = useStore(), { leads, searches, offline } = useFound(), me = useMe(), w = me.workspace, area = w.service_areas?.[0], usual: Search | null = w.services?.length || area ? { type: 'individual', city: area?.city ?? '', radius_miles: area?.radius_miles ?? 25, min_budget_usd: w.min_budget_usd ?? 0, services: w.services ?? [], portfolio_url: w.portfolio_url } : null, all = leads ?? [], runs = searches?.runs ?? [], running = runs.find((r) => !over(r));
+  const [tab, setTab] = useKept<'leads' | 'runs'>('d:tab', 'leads'), [show, setShow] = useKept('d:show', 'To check'), [source, setSource] = useKept('d:in', ''), [page, setPage] = useKept('d:page', 0);
+  const list = all.filter((l) => (!show || stateOf(l) === show) && (!source || sourceOf(l) === source)).sort(first), n = (x: string) => all.filter((l) => stateOf(l) === x).length, left = n('To check'), pages = Math.ceil(list.length / PER_PAGE), at = Math.min(page, Math.max(0, pages - 1)), sources = [...new Set(all.map(sourceOf))].sort();
   return <div className="page finder">
-    <Head title="Lead Finder" sub={load === 'ready' ? `${left} ${left === 1 ? 'post' : 'posts'} to check` : ' '} />
-    <Ask />
-    <p className="meter"><strong>US${cost.known.toFixed(2)} of US${ALLOWANCE}.00</strong> used this month, shared by every search.{cost.unknown > 0 && ` ${cost.unknown} ${cost.unknown === 1 ? 'search' : 'searches'} did not report a cost, so the real amount may be higher.`}</p>
-    {!running && (state.runs[0]?.state === 'failed' || state.runs[0]?.state === 'unknown') && <p className="note care"><TriangleAlert aria-hidden className="i" /><span>The last search, in {state.runs[0].place}, {state.runs[0].state === 'failed' ? 'failed. Posts may have been missed.' : 'did not answer. It may have found posts and may have cost money.'} <button className="link" onClick={() => setTab('runs')}>See searches</button></span></p>}
-    {running && <p className="running" role="status"><LoaderCircle aria-hidden className="i spin" />Looking in {running.place}. You can keep working.</p>}
-    <nav className="tabs" aria-label="Show"><button aria-pressed={tab === 'posts'} onClick={() => setTab('posts')}>Posts<span className="n">{posts.length}</span></button><button aria-pressed={tab === 'runs'} onClick={() => setTab('runs')}>Searches<span className="n">{state.runs.length}</span></button></nav>
-    <Ready what="posts">{tab === 'posts' ? <>
-      <div className="tools"><label><select aria-label="State" value={show} onChange={(e) => { setShow(e.target.value); setPage(0); }}><option value="">Every state</option>{['To check', 'Put off', 'Became a lead', 'Dismissed'].map((x) => <option key={x} value={x}>{x} ({n(x)})</option>)}</select></label><label><select aria-label="Found by a search in" value={place} onChange={(e) => { setPlace(e.target.value); setPage(0); }}><option value="">Every search</option>{places.map((x) => <option key={x}>{x}</option>)}</select></label></div>
-      {!list.length ? <Empty title={show === 'To check' && !place ? 'Every post has been checked' : 'No posts here'} action={show !== '' || place ? <button className="btn" onClick={() => { setShow(''); setPlace(''); }}>Show every post</button> : undefined}>{show === 'To check' && !place ? 'New ones appear here after a search.' : ''}</Empty>
-        : <><table className="grid posts"><caption className="sr">Posts found, newest first</caption><thead><tr><th scope="col">What they ask for</th><th scope="col">Where</th><th scope="col">When</th><th scope="col">Found in</th><th scope="col">State</th><th scope="col"><span className="sr">What you can do</span></th></tr></thead>
-          <tbody>{list.slice(at * PER_PAGE, (at + 1) * PER_PAGE).map((s) => {
-            const p = s.post!, row: Row | undefined = rowFor(state, s.status === 'linked' ? s.eventId! : s.id), to = s.status === 'dismissed' ? undefined : row?.id;
-            return <tr key={s.id} className={to ? '' : 'still'} onClick={(e) => { if (to && !(e.target as HTMLElement).closest('a, button')) go('record', to); }}><th scope="row">{to ? <a href={href('record', to)}>{p.celebration}</a> : p.celebration}<small>{p.excerpt}</small></th><td className="ev">{p.eventCity}{p.eventCity.split(',')[0] !== p.searchedCity && <small>by a {p.searchedCity} search</small>}</td><td className="dt">{p.dateText}</td><td className="evd">{p.foundIn}{row && s.status !== 'linked' && <Flag row={row} />}</td><td className="stg">{POST_STATE[s.status]}{s.reason && <small>{s.reason}</small>}</td>
-              <td className="act">{row && (s.status === 'unverified' || s.status === 'deferred') && (p.access === 'open' ? <button className="btn small" onClick={() => open('verify', row)} aria-label={`Check it, ${p.celebration} in ${p.eventCity}`}>Check it</button> : <button className="btn small" onClick={() => open('dismiss', row)} aria-label={`Dismiss the ${p.celebration} post in ${p.eventCity}`}>Dismiss</button>)}{s.status === 'linked' && row && <a className="btn small" href={href('record', row.id)}>Open lead</a>}</td></tr>;
-          })}</tbody></table><Pager page={at} pages={pages} set={setPage} label="Pages of posts" /></>}
-    </> : <table className="grid runs"><caption className="sr">Searches, newest first</caption><thead><tr><th scope="col">Where</th><th scope="col">Looking for</th><th scope="col">Started</th><th scope="col">Result</th><th scope="col" className="num">Cost</th></tr></thead>
-      <tbody>{state.runs.map((r) => <tr key={r.id} className="still"><th scope="row">{r.place}<small>{r.country}</small></th><td className="ev">{r.what}</td><td className="dt">{stamp(r.at)}</td><td className={`nx ${r.state}`}>{(r.state === 'failed' || r.state === 'unknown') && <TriangleAlert aria-hidden className="i" />}{result(r)}</td><td className="num">{r.cost === null ? (r.state === 'running' ? '' : 'Not reported') : `US$${r.cost.toFixed(2)}`}</td></tr>)}</tbody></table>}
+    <Head title="Lead Finder" sub={leads ? `${left} ${left === 1 ? 'lead' : 'leads'} to check` : ' '} />
+    {searches ? <Ask last={runs.find((r) => r.search)?.search ?? usual} busy={!!running} /> : !offline && <div className="reading" role="status"><span className="sr">Reading your searches</span><i /></div>}
+    {searches && <p className="meter"><strong>{usd(searches.spent_usd)} of {usd(searches.allowance_usd)}</strong> used this month, shared by every search.{searches.unknown_cost_runs > 0 && ` ${searches.unknown_cost_runs} ${searches.unknown_cost_runs === 1 ? 'search' : 'searches'} did not report a cost, so the real amount may be higher.`}{me.workspace.role === 'owner' && <> <a className="link" href={href('settings')}>Change the allowance</a></>}</p>}
+    {!running && runs[0]?.status === 'failed' && <p className="note care"><TriangleAlert aria-hidden className="i" /><span>The last search{runs[0].search && `, in ${runs[0].search.city},`} failed. Leads may have been missed. <button className="link" onClick={() => setTab('runs')}>See searches</button></span></p>}
+    {running && <><p className="running" role="status"><LoaderCircle aria-hidden className="i spin" />Looking{running.search && ` in ${running.search.city}`}. You can keep working.</p>{running.search && <Progress search={running.search} run={running} />}</>}
+    <nav className="tabs" aria-label="Show"><button aria-pressed={tab === 'leads'} onClick={() => setTab('leads')}>Leads<span className="n">{all.length}</span></button><button aria-pressed={tab === 'runs'} onClick={() => setTab('runs')}>Searches<span className="n">{runs.length}</span></button></nav>
+    <Ready what="found leads">{offline && (!leads || !searches) ? <Empty title="Could not read found leads">The server is not answering. It is tried again when you come back to this page.</Empty> : tab === 'leads' ? <>
+      <div className="tools"><label><select aria-label="State" value={show} onChange={(e) => { setShow(e.target.value); setPage(0); }}><option value="">Every state</option>{STATES.map(([x]) => <option key={x} value={x}>{x} ({n(x)})</option>)}</select></label>{sources.length > 1 && <label><select aria-label="Found on" value={source} onChange={(e) => { setSource(e.target.value); setPage(0); }}><option value="">Found anywhere</option>{sources.map((x) => <option key={x}>{x}</option>)}</select></label>}</div>
+      {!list.length ? <Empty title={!all.length ? 'No leads found yet' : show === 'To check' && !source ? 'Every lead has been checked' : 'No leads here'} action={all.length && (show || source) ? <button className="btn" onClick={() => { setShow(''); setSource(''); }}>Show every lead</button> : undefined}>{!all.length ? 'Say what you photograph and where, then press Find leads. A search takes about four minutes.' : show === 'To check' && !source ? 'New ones appear here after a search.' : ''}</Empty>
+        : <><table className="grid posts"><caption className="sr">Leads found, the strongest first</caption><thead><tr><th scope="col">Who</th><th scope="col">Where</th><th scope="col">Found</th><th scope="col">On</th><th scope="col">State</th><th scope="col"><span className="sr">What you can do</span></th></tr></thead>
+          <tbody>{list.slice(at * PER_PAGE, (at + 1) * PER_PAGE).map((l) => { const to = l.status === 'taken' && l.event_id ? l.event_id : l.id; return <tr key={l.id} onClick={(e) => { if (!(e.target as HTMLElement).closest('a, button')) go('record', to); }}>
+            <th scope="row"><a href={href('record', to)}>{nameOf(l)}</a><small>{eventOf(l)}. {l.proof || `${needOf(l)}.`}</small></th><td className="ev">{town(l.location) || 'Not known'}</td><td className="dt">{on(l.created_at)}</td><td className="evd">{sourceOf(l)}{l.blocked && <Flag row={{ blocked: {} } as never} />}</td><td className="stg">{stateOf(l)}</td>
+            <td className="act">{l.status === 'taken' ? <a className="btn small" href={href('record', to)}>Open enquiry</a> : l.status === 'dismissed' ? <a className="btn small" href={href('record', to)}>Look again</a> : <button className="btn small" onClick={() => open('take', undefined, l.id)} aria-label={`Make an enquiry of ${nameOf(l)}`}>Take it</button>}</td></tr>; })}</tbody></table><Pager page={at} pages={pages} set={setPage} label="Pages of leads" /></>}
+    </> : !runs.length ? <Empty title="No searches yet">Each search is listed here with what it found and what it cost.</Empty> : <table className="grid runs"><caption className="sr">Searches, newest first</caption><thead><tr><th scope="col">Where</th><th scope="col">Looking for</th><th scope="col">Started</th><th scope="col">Result</th><th scope="col" className="num">Cost</th></tr></thead>
+      <tbody>{runs.map((r) => <tr key={r.run_id} className="still"><th scope="row">{r.search?.city ?? 'Not recorded'}{r.search && <small>within {r.search.radius_miles} miles</small>}</th><td className="ev">{r.search ? r.search.services.map(service).join(', ') : 'Not recorded'}</td><td className="dt">{whenAt(r.created_at)}</td><td className={`nx ${r.status}`}>{r.status === 'failed' && <TriangleAlert aria-hidden className="i" />}{result(r)}{r.status === 'completed' && r.errors.map((x) => <small key={x}>{x}</small>)}</td><td className="num">{r.cost_usd == null ? (over(r) ? 'Not reported' : '') : usd(r.cost_usd)}</td></tr>)}</tbody></table>}
     </Ready>
   </div>;
 }
-function Ask() {
-  const { state } = useStore(), f = useForm('find:', () => undefined), ref = useErrorFocus(f.errors), [country, setCountry] = useKept('find:c', 'Canada'), [place, setPlace] = useKept('find:p', ''), [what, setWhat] = useKept('find:w', WHAT[0]), [again, setAgain] = useKept('find:a', false), busy = state.runs.some((r) => r.state === 'running');
-  const silent = state.runs.some((r) => r.state === 'unknown' && r.at.slice(0, 10) === TODAY && r.place.toLowerCase() === place.trim().toLowerCase());
-  return <form ref={ref} className="ask" data-form="search" noValidate onSubmit={(e) => { e.preventDefault(); f.send({ type: 'search', key: f.key, country, place, what, again }); }}>
-    <FormError text={f.errors?.form} />
-    <Field label="Country" error={f.errors?.country}>{(a) => <select {...a} value={country} onChange={(e) => setCountry(e.target.value)}><option>Canada</option><option>United States</option></select>}</Field>
-    <Field label="City" error={f.errors?.place}>{(a) => <input {...a} value={place} placeholder="One city at a time" onChange={(e) => setPlace(e.target.value)} />}</Field>
-    <Field label="Looking for">{(a) => <select {...a} value={what} onChange={(e) => setWhat(e.target.value)}>{WHAT.map((w) => <option key={w}>{w}</option>)}</select>}</Field>
-    <button className="btn main" type="submit" disabled={busy}><Search aria-hidden className="i" />Find posts</button>
-    {(silent || f.errors?.again) && <Tick label="Search again, even if it costs twice" checked={again} set={setAgain} error={f.errors?.again} />}
-    <p className="hint">Practice search. The posts and the cost shown are invented, and no money is spent. The real one looks at public posts and uses the monthly allowance.</p>
+
+const LEVELS = [['', 'Not said'], ['beginner', 'Starting out'], ['intermediate', 'Some experience'], ['expert', 'Very experienced']] as const;
+/** What to look for. It starts from the last search of this studio, or from what Settings says it does. */
+function Ask({ last, busy }: { last: Search | null; busy: boolean }) {
+  const { say } = useStore(), [errors, setErrors] = useKept<Record<string, string> | undefined>('find:errors', undefined), [sending, setSending] = useKept('find:sending', false), ref = useErrorFocus(errors);
+  const [city, setCity] = useKept('find:city', last?.city ?? ''), [miles, setMiles] = useKept('find:miles', String(last?.radius_miles ?? 25)), [from, setFrom] = useKept('find:from', last ? String(last.min_budget_usd) : ''), [kinds, setKinds] = useKept<string[]>('find:kinds', last?.services ?? []), [other, setOther] = useKept('find:other', '');
+  const [type, setType] = useKept<Search['type']>('find:type', last?.type ?? 'individual'), [who, setWho] = useKept('find:who', last?.target_clients?.join(', ') ?? ''), [level, setLevel] = useKept('find:level', last?.experience_level ?? ''), [site, setSite] = useKept('find:site', last?.portfolio_url ?? ''), [details, setDetails] = useKept('find:details', last?.details ?? '');
+  const list = (x: string) => x.split(',').map((y) => y.trim()).filter(Boolean), services = [...new Set([...kinds, ...list(other).map(serviceCode)])], choices = [...new Set([...Object.keys(SERVICES), ...(last?.services ?? [])])];
+  useEffect(() => { if (errors) setErrors(undefined); setSending(false); }, []);
+  const send = async () => {
+    const e: Record<string, string> = {}, r = Number(miles), money = from.trim() ? Number(from) : NaN;
+    if (city.trim().length < 2) e.city = 'Enter one city.';
+    if (!services.length) e.services = 'Choose at least one.';
+    if (!(r >= 1 && r <= 500)) e.miles = 'Enter a distance from 1 to 500.';
+    if (!(money >= 0)) e.from = 'Enter an amount, or 0.';
+    if (site.trim() && !/^https?:\/\/\S+\.\S+/i.test(site.trim())) e.site = 'Start with https://';
+    if (Object.keys(e).length) return setErrors(e);
+    setSending(true);
+    const s: Search = { type, city: city.trim(), radius_miles: r, min_budget_usd: money, services, details: details.trim(), target_clients: list(who), experience_level: level || null, portfolio_url: site.trim() || null }, a = await startSearch(s);
+    setSending(false);
+    if ('problem' in a) setErrors({ form: a.problem }); else { setErrors(undefined); say(`Looking for ${full(s)}`); }
+  };
+  return <form ref={ref} className="ask" data-form="search" noValidate onSubmit={(e) => { e.preventDefault(); if (!busy && !sending) void send(); }}>
+    <FormError text={errors?.form} />
+    <Field label="City" error={errors?.city}>{(a) => <input {...a} value={city} placeholder="One city at a time" autoComplete="off" onChange={(e) => setCity(e.target.value)} />}</Field>
+    <Field label="Within, miles" error={errors?.miles}>{(a) => <input {...a} type="number" min={1} max={500} inputMode="numeric" value={miles} onChange={(e) => setMiles(e.target.value)} />}</Field>
+    <Field label="Jobs from, US$" error={errors?.from}>{(a) => <input {...a} type="number" min={0} inputMode="decimal" value={from} onChange={(e) => setFrom(e.target.value)} />}</Field>
+    <fieldset className="opts kinds"><legend>Looking for</legend>{choices.map((k) => <label key={k}><input type="checkbox" checked={kinds.includes(k)} aria-invalid={errors?.services ? true : undefined} onChange={(e) => setKinds(e.target.checked ? [...kinds, k] : kinds.filter((x) => x !== k))} /><span>{service(k)}</span></label>)}{errors?.services && <p className="err"><TriangleAlert aria-hidden className="i" />{errors.services}</p>}</fieldset>
+    <details className="plainopen" open={!!errors?.site || undefined}><summary>Say more about it</summary><div className="pair">
+      <Field label="Something else you photograph" hint="Separate with commas">{(a) => <input {...a} value={other} onChange={(e) => setOther(e.target.value)} />}</Field>
+      <Field label="Who you want as clients" hint="Separate with commas. Empty means the usual ones">{(a) => <input {...a} value={who} onChange={(e) => setWho(e.target.value)} />}</Field>
+      <Field label="Your experience">{(a) => <select {...a} value={level} onChange={(e) => setLevel(e.target.value)}>{LEVELS.map(([id, t]) => <option key={id} value={id}>{t}</option>)}</select>}</Field>
+      <Field label="Your portfolio" error={errors?.site}>{(a) => <input {...a} type="url" placeholder="https://" value={site} onChange={(e) => setSite(e.target.value)} />}</Field></div>
+      <Field label="Details to look for">{(a) => <textarea {...a} rows={2} maxLength={500} value={details} onChange={(e) => setDetails(e.target.value)} />}</Field>
+      <div className="workas"><span>You work as</span><Seg label="You work as" value={type} set={setType} options={[['individual', 'Individual'], ['business', 'Company']]} /></div></details>
+    <button className="btn main" type="submit" disabled={busy || sending}><Glass aria-hidden className="i" />{sending ? 'Starting' : 'Find leads'}</button>
+    <p className="hint">A search takes about four minutes and uses some of this month’s allowance. Nobody is contacted.</p>
   </form>;
 }

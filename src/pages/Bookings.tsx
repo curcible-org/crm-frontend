@@ -1,7 +1,7 @@
 // Bookings: confirmed shoots in date order, who photographs them, and what is still not recorded.
 import { TODAY, shortDate } from '../core/model.ts';
 import { roomOn } from '../core/capacity.ts';
-import { TEAM, daysLeft, leadsFor } from '../core/studio.ts';
+import { TEAM, daysLeft, leadsFor, memberName } from '../core/studio.ts';
 import { Empty, Head, Pager, Places, Ready, Seg, Tile, Warnings } from '../app/parts.tsx';
 import { useKept, useStore } from '../app/store.tsx';
 
@@ -16,7 +16,7 @@ export function Bookings() {
     <Ready what="bookings">{!list.length ? <Empty title={show === 'deposit' ? 'Every deposit is recorded' : 'No upcoming shoots'} action={by ? <button className="btn" onClick={() => setBy('')}>Show everybody’s</button> : undefined}>{show === 'next' && !by ? 'A booking appears here when you confirm one on a customer’s record.' : ''}</Empty> : <>
       <table className="grid book"><caption className="sr">Confirmed shoots in date order</caption><thead><tr><th scope="col">Day</th><th scope="col">Customer</th><th scope="col">Event</th><th scope="col">Photographer</th><th scope="col">Confirmed by</th><th scope="col" className="num">Amount</th><th scope="col">Deposit</th></tr></thead>
         <tbody>{list.slice(at * PER_PAGE, (at + 1) * PER_PAGE).map((l) => { const b = state.bookings[l.id], room = roomOn(state, l.day!); return <tr key={l.id} onClick={(e) => { if (!(e.target as HTMLElement).closest('a, button')) go('record', l.id); }}>
-          <td className="dy"><Tile day={l.day} /></td><th scope="row"><a href={href('record', l.id)}>{l.name}</a>{room.booked.length > 1 && <a className="daylink" href={href('calendar', l.day!)}><Places room={room} /></a>}</th><td className="ev">{l.title}<small>{l.place}{l.days.length > 1 && `, ${l.days.length} days from ${shortDate(l.days[0])}`}</small></td><td className="own">{TEAM.find((m) => m.id === (b?.by ?? 'you'))!.name}</td><td className="evd">{b?.evidence ?? 'Not recorded'}</td><td className="num">{b?.amount ?? 'Not recorded'}</td><td className="dep">{b?.deposit === 'received' ? 'Received' : <button className="btn small" onClick={() => open('deposit', l.row)} aria-label={`Record deposit from ${l.name}`}>Record deposit</button>}</td></tr>; })}</tbody></table>
+          <td className="dy"><Tile day={l.day} /></td><th scope="row"><a href={href('record', l.id)}>{l.name}</a>{room.booked.length > 1 && <a className="daylink" href={href('calendar', l.day!)}><Places room={room} /></a>}</th><td className="ev">{l.title}<small>{l.place}{l.days.length > 1 && `, ${l.days.length} days from ${shortDate(l.days[0])}`}</small></td><td className="own">{memberName(b?.by)}</td><td className="evd">{b?.evidence ?? 'Not recorded'}</td><td className="num">{b?.amount ?? 'Not recorded'}</td><td className="dep">{b?.deposit === 'received' ? 'Received' : <button className="btn small" onClick={() => open('deposit', l.row)} aria-label={`Record deposit from ${l.name}`}>Record deposit</button>}</td></tr>; })}</tbody></table>
       <Pager page={at} pages={pages} set={setPage} label="Pages of bookings" /></>}
     </Ready>
   </div></>;

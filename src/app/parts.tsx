@@ -1,15 +1,16 @@
 // The component library. Every page is built from these. Looks live in app.css, meaning lives here.
 import { Component, useEffect, useRef, type ReactNode } from 'react';
-import { Ban, Bot, Check, ChevronLeft, ChevronRight, Eye, Link2, Lock, Mail, Megaphone, MessageSquare, Phone, TriangleAlert, UserPlus, X, type LucideIcon } from 'lucide-react';
+import { Ban, Bot, Check, ChevronLeft, ChevronRight, Mail, Megaphone, MessageSquare, Phone, TriangleAlert, UserPlus, X, type LucideIcon } from 'lucide-react';
 import { TODAY, dayNum, daysBetween, eventDate, month, shortDate, weekday, type Channel } from '../core/model.ts';
-import { alsoFor, digits, matchFor, type Row } from '../core/rules.ts';
+import { alsoFor, digits, type Row } from '../core/rules.ts';
 import { daysOf, roomOn, type Room } from '../core/capacity.ts';
 import { crowded } from '../core/crm.ts';
-import { TEAM, buildToday, dayUse, leadsFor, memo, nothingDue, notices, stamp, type DayUse, type Lead, type Studio } from '../core/studio.ts';
+import { TEAM, buildToday, dayUse, leadsFor, memo, type DayUse, type Lead, type Studio } from '../core/studio.ts';
 import { useStore } from './store.tsx';
-import mark from './mark.svg';
+import { useFound } from './found.ts';
 
-export const Seal = ({ size = 34 }: { size?: number }) => <img src={mark} alt="" width={size} height={size} />;
+/** The studio’s initials in a frame. */
+export const Seal = ({ name }: { name: string }) => <span className="seal" aria-hidden>{name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</span>;
 const ICONS: Record<Channel, LucideIcon> = { text: MessageSquare, email: Mail, phone: Phone, public: Megaphone };
 export const ChannelIcon = ({ channel }: { channel: Channel }) => { const I = ICONS[channel]; return <I aria-hidden className="i" />; };
 
@@ -44,34 +45,21 @@ export const contests = memo((s: Studio): Contest[] => dayUse(leadsFor(s)).filte
 
 /** A state that stops or changes what can be done. Always words, with a shape beside them. */
 export function Flag({ row }: { row: Row }) {
-  const { state } = useStore();
   if (row.blocked) return <span className="flag bad"><Ban aria-hidden className="i" />Do not contact</span>;
-  if (row.source?.post?.access === 'restricted') return <span className="flag"><Lock aria-hidden className="i" />Members only</span>;
-  if (matchFor(state, row)) return <span className="flag"><Link2 aria-hidden className="i" />Possible match</span>;
   return null;
 }
 /** What opening this row lets you do, as a verb. The whole row is the link, so this is a label, not a second button. */
 export function Verb({ row }: { row: Row }) {
-  const e = row.event, [I, word] = !e ? [Eye, row.source!.post!.access === 'restricted' ? 'Decide' : 'Check post'] as const : row.blocked ? [Ban, 'See why'] as const : !e.owner ? [UserPlus, 'Assign to me'] as const : [ICONS[e.channel], { text: 'Text', email: 'Email', phone: 'Call', public: 'Reply' }[e.channel]] as const;
+  const e = row.event!, [I, word] = row.blocked ? [Ban, 'See why'] as const : !e.owner ? [UserPlus, 'Assign to me'] as const : [ICONS[e.channel], { text: 'Text', email: 'Email', phone: 'Call', public: 'Reply' }[e.channel]] as const;
   return <span className="verb"><I aria-hidden className="i" />{word}</span>;
 }
 /** Warnings come before work. */
 export function Warnings() {
-  const { state, href } = useStore(), bad = notices(state).filter((x) => x.level === 'warn'), over = crowded(state);
-  return bad.length + over.length ? <section className="warnings" aria-label="Warnings">
+  const { state, href, offline, again } = useStore(), over = crowded(state);
+  return offline || over.length ? <section className="warnings" aria-label="Warnings">
+    {offline && <p><TriangleAlert aria-hidden className="i" /><span><strong>The server is not answering.</strong> This page may be out of date, and changes cannot be saved now.</span><button className="link" onClick={again}>Try again</button></p>}
     {over.map((r) => <p key={r.day}><TriangleAlert aria-hidden className="i" /><span><strong>{shortDate(r.day)} has {r.booked.length} bookings but takes {r.limit}.</strong></span><a className="link" href={href('calendar', r.day)}>Look at the day</a></p>)}
-    {bad.map((x) => <p key={x.id} data-notice={x.id}><TriangleAlert aria-hidden className="i" /><span><strong>{x.title}.</strong> {x.detail}</span>{x.eventId ? <a className="link" href={href('record', x.eventId)}>Open the enquiry</a> : x.id === 'finder' && <a className="link" href={href('finder')}>Open Lead Finder</a>}</p>)}
   </section> : null;
-}
-export function Health() {
-  const { state } = useStore(), ok = notices(state).filter((x) => x.level === 'ok');
-  return ok.length ? <ul className="health" aria-label="System status">{ok.map((x) => <li key={x.id}><Check aria-hidden className="i" /><span>{x.title}. {x.detail}</span></li>)}</ul> : null;
-}
-export function Match({ row }: { row: Row }) {
-  const { state, run, newKey } = useStore(), p = matchFor(state, row);
-  if (!p) return null;
-  const settle = (decision: 'link' | 'separate') => run({ type: 'resolvePartial', key: newKey(), sourceId: p.id, decision });
-  return <section className="note care" aria-label="Possible match"><p><strong>Is this the same person?</strong> Unfinished enquiry {p.ref} came from the same phone {stamp(p.receivedAt).replace('Today', 'today at')}. It is kept apart until you decide.</p><p className="acts"><button className="btn" onClick={() => settle('link')}>Same person, link it</button><button className="btn" onClick={() => settle('separate')}>Keep separate</button></p></section>;
 }
 export function Also({ row }: { row: Row }) {
   const { state, href } = useStore(), list = alsoFor(state, row);
@@ -91,14 +79,12 @@ function OneSame({ row, day, named }: { row: Row; day: string; named: boolean })
 }
 /** A number you can tap. Opening the dialler is not contact. */
 export function Dial({ address }: { address: string }) {
-  const { say } = useStore();
-  // shortcut: the prototype never dials, so the link only says what it would do. Remove onClick in the real build.
-  return <p className="number">{digits(address).length === 10 ? <a href={`tel:+1${digits(address)}`} onClick={(x) => { x.preventDefault(); say('Practice: this would open your phone. A call counts only after you record it.'); }}>{address}</a> : address}</p>;
+  return <p className="number">{digits(address).length === 10 ? <a href={`tel:+1${digits(address)}`}>{address}</a> : address}</p>;
 }
 /** Who looks after an enquiry, changed in place. It never contacts the customer. */
 export function Owner({ row }: { row: Row }) {
   const { state, run, newKey } = useStore(), e = row.event!;
-  return <label className="owner">Looked after by<select value={e.owner ? state.looksAfter[e.id] ?? 'you' : ''} disabled={e.stage === 'booked'} onChange={(x) => run({ type: 'assign', key: newKey(), eventIds: [e.id], to: x.target.value })}>{!e.owner && <option value="">Nobody yet</option>}{TEAM.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>;
+  return <label className="owner">Looked after by<select value={e.owner ? state.looksAfter[e.id] ?? 'you' : ''} onChange={(x) => void run({ type: 'assign', key: newKey(), eventIds: [e.id], to: x.target.value })}>{!e.owner && <option value="">Nobody yet</option>}{TEAM.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>;
 }
 export function Pager({ page, pages, set, label }: { page: number; pages: number; set: (n: number) => void; label: string }) {
   return pages > 1 ? <nav className="pager" aria-label={label}><button className="btn" disabled={page === 0} onClick={() => set(page - 1)}><ChevronLeft aria-hidden className="i" />Previous</button><span>Page {page + 1} of {pages}</span><button className="btn" disabled={page >= pages - 1} onClick={() => set(page + 1)}>Next<ChevronRight aria-hidden className="i" /></button></nav> : null;
@@ -115,16 +101,19 @@ export function Menu({ label, children, className = '' }: { label: ReactNode; ch
   }, []);
   return <details ref={box} className={`menu ${className}`}><summary>{label}</summary><div className="menulist" onClick={(e) => { if ((e.target as HTMLElement).closest('button, a') && box.current) box.current.open = false; }}>{children}</div></details>;
 }
+/** Today with nothing on it. A studio that has nothing at all is told what to do first. */
 export function Nothing() {
-  const { state, href } = useStore(), m = nothingDue(state, 'all');
-  return <div className="nothing"><h2>{m.title}</h2><p>{m.detail}</p><a className="btn" href={href('followups')}>See what is coming up</a></div>;
+  const { state, href, open } = useStore(), { leads } = useFound();
+  if (state.events.length || state.archive.length) return <div className="nothing"><h2>Nothing is due today</h2><p>Replies, promises and reminders appear here on their day.</p><a className="btn" href={href('followups')}>See what is coming up</a></div>;
+  return <div className="nothing"><h2>Start with one customer</h2><p>Add somebody who already wrote or called. You will see who is waiting, what you promised and which days are taken.</p><button className="btn main" onClick={() => open('add')}>Add the first enquiry</button>
+    <ul className="starts"><li><a className="link" href={href('finder')}>{leads?.length ? `Look at ${leads.length} found ${leads.length === 1 ? 'lead' : 'leads'}` : 'Find people who may need a photographer'}</a></li><li><a className="link" href={href('settings')}>Say who works with you, and how many shoots a day takes</a></li></ul></div>;
 }
 export const Empty = ({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) => <div className="nothing"><h2>{title}</h2>{children && <p>{children}</p>}{action}</div>;
 /** One place decides whether the page can be trusted: still reading, could not read, or ready. */
 export function Ready({ what, children }: { what: string; children: ReactNode }) {
-  const { load, setLoad } = useStore();
+  const { load, again } = useStore();
   if (load === 'loading') return <div className="reading" role="status"><span className="sr">Reading {what}</span>{[0, 1, 2, 3, 4, 5].map((i) => <i key={i} />)}</div>;
-  if (load === 'failed') return <div className="nothing" role="alert"><h2>Could not read {what}</h2><p>Nothing was changed. It is hidden because it may be out of date.</p><button className="btn main" onClick={() => { setLoad('loading'); setTimeout(() => setLoad('ready'), 700); }}>Try again</button></div>;
+  if (load === 'failed') return <div className="nothing" role="alert"><h2>Could not read {what}</h2><p>The server is not answering. Nothing was changed.</p><button className="btn main" onClick={again}>Try again</button></div>;
   return children;
 }
 export function Toast() {
@@ -135,6 +124,6 @@ export function Toast() {
 export class Failsafe extends Component<{ children: ReactNode }, { broken: boolean }> {
   state = { broken: false };
   static getDerivedStateFromError() { return { broken: true }; }
-  render() { return this.state.broken ? <main style={{ padding: 32 }}><h1>This screen stopped working</h1><p>Nothing was sent. Reload to start again from the same invented data.</p><a className="btn main" href="?">Reload</a></main> : this.props.children; }
+  render() { return this.state.broken ? <main style={{ padding: 32 }}><h1>This screen stopped working</h1><p>What was saved is safe. Reload to carry on.</p><a className="btn main" href="?">Reload</a></main> : this.props.children; }
 }
 export const todayCount = (s: Studio) => buildToday(s).queue.length;
