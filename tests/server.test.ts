@@ -108,3 +108,14 @@ test('another tab changed studio: a save from here is refused, and lands in neit
   for (let i = 0; i < 40 && !session.space().endsWith(':s3'); i++) await new Promise((f) => setTimeout(f, 10));
   assert.equal(session.space().endsWith(':s3'), true);
 });
+test('a person without a studio can make one, and the only owner cannot delete their account', async (t) => {
+  const { api } = await start(t, 'member@example.com'); api.spaces.s1.team = api.spaces.s1.team.filter((m) => m.user !== 'u2');
+  await assert.rejects(get('/me'), (e: ApiError) => e.status === 403);
+  const me = await post<any>('/workspaces', { name: 'Own Studio', timezone: 'America/Toronto' }); assert.equal(me.workspace.name, 'Own Studio'); assert.equal(me.workspace.role, 'owner');
+  await assert.rejects(post('/me/delete', { password: 'wrong' }), (e: ApiError) => /not right/.test(e.message));
+  await assert.rejects(post('/me/delete', { password: PASSWORD }), (e: ApiError) => /Hand over/.test(e.message));
+});
+test('a deleted account is signed out and cannot sign in', async (t) => {
+  await start(t, 'member@example.com'); await post('/me/delete', { password: PASSWORD });
+  await assert.rejects(get('/me'), (e: ApiError) => e.status === 401); await assert.rejects(post('/auth/sign-in', { email: 'member@example.com', password: PASSWORD }));
+});

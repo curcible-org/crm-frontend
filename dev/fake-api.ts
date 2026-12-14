@@ -93,6 +93,12 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     const mine = () => Object.values(spaces).filter((s) => s.team.some((m) => m.user === user.id));
     if (path === '/invites/accept') { const s = given(), i = s.invites.find((x) => x.token === body.token)!; if (i.email !== user.email) refuse(403, 'This invitation is for another email address.'); s.team.push({ ...member(id('m'), user.id, user.name, i.role, ''), shoots: i.shoots }); s.invites = s.invites.filter((x) => x !== i); user.at = s.w.id; s.version++; }
     if (path === '/auth/sign-out') { for (const t of Object.keys(sessions)) if (sessions[t] === user.id) delete sessions[t]; cookie(''); return {}; }
+    if (path === '/workspaces') { if (Object.values(spaces).filter((x) => x.team.some((m) => m.user === user.id && m.role === 'owner')).length >= 5) refuse(409, 'You already own 5 studios.'); user.at = id('s'); spaces[user.at] = space(user.at, { name: body.name, timezone: body.timezone }, blank(), [member(id('m'), user.id, user.name, 'owner', '')]); return route('GET', '/me', query, {}, user, cookie); }
+    if (path === '/me/delete') {
+      if (body.password !== user.password) refuse(400, 'The password is not right.');
+      if (mine().some((x) => x.team.filter((m) => m.role === 'owner' && m.user).every((m) => m.user === user.id))) refuse(409, 'Hand over or delete the studio first. You are its only owner.');
+      for (const x of mine()) { x.team = x.team.filter((m) => m.user !== user.id); x.version++; } users.splice(users.indexOf(user), 1); for (const t of Object.keys(sessions)) if (sessions[t] === user.id) delete sessions[t]; cookie(''); return {};
+    }
     // Removed from the open studio: everything is refused until the page asks again who it is.
     if (user.at && path !== '/me' && !mine().some((x) => x.w.id === user.at)) return refuse(403, 'You can no longer open this studio.');
     if (path === '/me' && !mine().some((x) => x.w.id === user.at)) user.at = mine()[0]?.w.id ?? user.at;

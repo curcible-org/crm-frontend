@@ -9,8 +9,9 @@ import { ApiError, del, get, patch, post, put, said } from '../app/api.ts';
 import { loadSearches } from '../app/found.ts';
 import { service, serviceCode } from '../app/leadchat.ts';
 import { Account } from '../app/Account.tsx';
+import { DeleteAccount } from './Gate.tsx';
 import { Empty, Head, Places, Ready } from '../app/parts.tsx';
-import { changeWorkspace, loadMe, useMe, whenAt, type Role, type Workspace } from '../app/session.ts';
+import { ZONES, changeWorkspace, loadMe, useMe, whenAt, type Role, type Workspace } from '../app/session.ts';
 import { Field, FormError, Tick, useErrorFocus } from '../app/forms.tsx';
 import { focusOn, useForm, useKept, useStore, type Errors } from '../app/store.tsx';
 
@@ -22,7 +23,7 @@ export function Settings() {
   useEffect(() => { const to = kept.get('s:goto') as string | undefined; if (to) { kept.delete('s:goto'); setTimeout(() => went(to), 60); } }, []);
   return <div className="page settings"><Head title="Settings" sub={owner ? 'Changes are saved for everybody in the studio' : 'Only an owner changes the studio, the team and the numbers'} />
     <Ready what="settings"><div className="setgrid"><nav aria-label="Settings sections">{PARTS.map(([id, label]) => <button key={id} onClick={() => went(id)}>{label}</button>)}</nav><div className="sets">
-      <section id="set-you"><h2 tabIndex={-1}>Your account</h2><Account button="btn" /></section>
+      <section id="set-you"><h2 tabIndex={-1}>Your account</h2><Account button="btn" /><DeleteAccount /></section>
       <section id="set-studio"><h2 tabIndex={-1}>Studio</h2><StudioForm owner={owner} /></section>
       <section id="set-team"><h2 tabIndex={-1}>Team</h2><Team owner={owner} /></section>
       <section id="set-booking"><h2 tabIndex={-1}>Shoots on one day</h2>{owner ? <Numbers /> : <p>A usual day takes {state.capacity.usual}, and never more than {state.capacity.most}.</p>}</section>
@@ -53,7 +54,6 @@ function useSave(prefix: string) {
   };
   return { errors, busy, ref, save };
 }
-const ZONES = (Intl.supportedValuesOf?.('timeZone') ?? []).filter((z) => /^(America|Pacific\/Honolulu)/.test(z));
 const PER = { job: 'a job', day: 'a day', hour: 'an hour' } as const;
 function StudioForm({ owner }: { owner: boolean }) {
   const { workspace: w } = useMe(), { again } = useStore(), p = 's:studio:', f = useSave(p), x = f.errors;

@@ -1,8 +1,8 @@
 // Before the app: sign in, sign up, a forgotten password, a new password, and an invitation to a studio.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ApiError, post, said } from '../app/api.ts';
+import { ApiError, get, post, said } from '../app/api.ts';
 import { Field, FormError, useErrorFocus } from '../app/forms.tsx';
-import { enter, loadMe, signOut, signedIn, useSession, type Me } from '../app/session.ts';
+import { ZONES, accountGone, enter, hereZone, loadMe, signOut, signedIn, useSession, type Me } from '../app/session.ts';
 
 export const GATES = ['sign-in', 'sign-up', 'reset', 'new-password', 'invite'];
 function Card({ title, children }: { title: string; children: ReactNode }) {
@@ -30,7 +30,7 @@ const Text = ({ label, error, hint, value, set, type = 'text', auto }: { label: 
 
 /** Only the part of the app a signed-out person may see. A pasted link opens its page after signing in. */
 export function Gate({ page, letter }: { page: string; letter: { token: string; invite: string; note: string } }) {
-  const { status, ended } = useSession();
+  const { status, ended, left } = useSession();
   if (status === 'loading') return <main className="gate"><p role="status">Opening</p></main>;
   if (status === 'offline') return <Card title="The server is not answering"><p>Check your connection, then try again. Nothing was changed.</p><p className="acts"><button className="btn main" onClick={() => void loadMe()}>Try again</button></p></Card>;
   if (status === 'none' && page !== 'invite') return <NoStudio />;
@@ -38,12 +38,29 @@ export function Gate({ page, letter }: { page: string; letter: { token: string; 
   if (page === 'reset') return <Reset />;
   if (page === 'new-password') return <NewPassword token={letter.token} done={() => { letter.token = ''; }} />;
   if (page === 'invite') return letter.invite ? <Invite key={letter.invite} token={letter.invite} done={() => { letter.invite = ''; }} /> : <Card title="Open your invitation link again"><p>For safety the link is not kept in the address. Use the one the studio sent you.</p><p className="other"><a className="link" href="#/sign-in">Go to sign in</a></p></Card>;
-  return <SignIn note={letter.note || (ended ? 'You were signed out. Sign in to carry on. What you typed is still here.' : '')} />;
+  return <SignIn note={letter.note || (ended ? 'You were signed out. Sign in to carry on. What you typed is still here.' : left)} />;
 }
 /** Signed in, but no studio has this person any more. */
 function NoStudio() {
   const [problem, setProblem] = useState('');
-  return <Card title="You are not in a studio">{problem && <p className="note care" role="alert">{problem}</p>}<p>The studio may have removed you. Ask an owner for a new invitation, then open its link.</p><p className="acts"><button className="btn main" onClick={() => { signOut().catch((e) => setProblem(said(e))); }}>Sign out</button><button className="btn" onClick={() => void loadMe()}>Try again</button></p></Card>;
+  const [making, setMaking] = useState(false), [name, setName] = useState(''), [zone, setZone] = useState(hereZone), lost = useRef(false);
+  const make = async () => {
+    // When the last answer was lost, the studio may be there already. Look first, so it is not made twice.
+    if (lost.current) try { enter(await get<Me>('/me')); return; } catch (e) { if (!(e instanceof ApiError && e.status === 403)) throw e; }
+    try { const me = await post<Me>('/workspaces', { name: name.trim(), timezone: zone }); location.hash = '#/today'; enter(me); await signedIn(); } catch (e) { lost.current = e instanceof ApiError && (!e.status || e.status >= 500); throw e; }
+  };
+  const out = () => { signOut().catch((e) => setProblem(said(e))); };
+  if (making) return <Card title="Make your own studio"><Form button="Make the studio" check={() => ({ name: name.trim().length < 2 && 'Enter the name customers know.' })} send={make}>
+    {(e) => <><Text label="Studio name" auto="organization" value={name} set={setName} error={e?.name} hint="It is used in the messages you write to customers." /><Field label="Time zone" hint="Decides what today is.">{(a) => <select {...a} value={zone} onChange={(x) => setZone(x.target.value)}>{[...new Set([zone, ...ZONES])].map((z) => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}</select>}</Field></>}</Form><p className="other"><button className="link" onClick={() => setMaking(false)}>Back</button></p></Card>;
+  return <Card title="You are not in a studio">{problem && <p className="note care" role="alert">{problem}</p>}<p>The studio may have removed you. Ask an owner for a new invitation and open its link, or make a studio of your own.</p><p className="acts"><button className="btn main" onClick={() => setMaking(true)}>Make your own studio</button><button className="btn" onClick={out}>Sign out</button></p><p className="other"><button className="link" onClick={() => void loadMe()}>Look again</button></p><DeleteAccount /></Card>;
+}
+/** Asks for the password, because this cannot be undone. */
+export function DeleteAccount() {
+  const [open, setOpen] = useState(false), [password, setPassword] = useState(''), lost = useRef(false), button = useRef<HTMLButtonElement>(null);
+  const shut = () => { setOpen(false); setPassword(''); setTimeout(() => button.current?.focus()); };
+  const send = async () => { try { await post('/me/delete', { password }); } catch (e) { if (!(lost.current && e instanceof ApiError && e.status === 401)) { lost.current = e instanceof ApiError && (!e.status || e.status >= 500); throw e; } } location.hash = '#/sign-in'; accountGone(); };
+  if (!open) return <p className="other"><button ref={button} className="link" onClick={() => setOpen(true)}>Delete my account</button></p>;
+  return <div className="leave" role="group" aria-label="Delete my account"><p><strong>Delete your account?</strong> You cannot sign in any more, and this cannot be undone. Studios you work in keep their customers and bookings.</p><Form button="Delete my account" check={() => ({ password: !password && 'Enter your password.' })} send={send}>{(e) => <Text label="Your password" type="password" auto="current-password" value={password} set={setPassword} error={e?.password} />}</Form><p className="other"><button className="link" onClick={shut}>Keep my account</button></p></div>;
 }
 function SignIn({ note, to, email: known = '' }: { note?: string; to?: () => Promise<void>; email?: string }) {
   const [email, setEmail] = useState(known), [password, setPassword] = useState('');
