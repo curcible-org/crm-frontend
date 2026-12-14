@@ -63,13 +63,12 @@ function Steps({ row, done }: { row: Row; done: () => void }) {
       <Dial address={e.address!} />
       <Answers row={row} answers={log.answers} legend="Ask while you are talking" />
       <p className="acts"><button className="btn main" onClick={() => to(2)}>I called {first}</button><button className="btn" onClick={() => open('reply', row)}>{cap(first)} called me</button></p>
-      <p className="hint">Press it after you spoke or left a message.{e.missing.length > 0 && ' What you typed is saved with the call.'}</p>
     </>}
     {step === 2 && !call && <>
       {w.byHand && <Field label="Copy these words" hint="Copying is blocked here. Press in the box, then Ctrl+C or ⌘C.">{(x) => <textarea {...x} rows={6} readOnly value={w.text} onFocus={(v) => v.target.select()} />}</Field>}
-      <p>{e.channel === 'public' ? 'Paste it under the original post, from the studio’s own account.' : <>Open your own {e.channel === 'email' ? 'mailbox' : 'phone'}, paste the words and send them to <strong className="to">{e.address}</strong></>}</p>
+      <p>{e.channel === 'public' ? 'Paste it under the original post, from the studio’s own account.' : <>Paste it in your own {e.channel === 'email' ? 'mailbox' : 'phone'} and send it to <strong className="to">{e.address}</strong></>}</p>
       <p className="acts"><button className="btn main" onClick={() => to(3)}>I sent it</button><button className="btn" onClick={() => to(1)}><ArrowLeft aria-hidden className="i" />Change the words</button></p>
-      <p className="hint">This app sends nothing. {first === 'the author' ? 'The author' : first} is still waiting until you send it.</p>
+      <p className="hint">The app does not send it for you.</p>
     </>}
     {last && <form ref={ref} noValidate onSubmit={(x) => { x.preventDefault(); void log.save(); }}>
       <FormError text={log.errors?.form} />
@@ -83,7 +82,6 @@ function Steps({ row, done }: { row: Row; done: () => void }) {
       <details className="plainopen" open={!!log.errors?.at}><summary>{call ? 'Called' : 'Sent'} {log.at === NOW ? 'just now' : `${log.at.slice(0, 10) === TODAY ? 'today' : longDate(log.at)} at ${clock(log.at)}`}. Change the time</summary><Field label="When it happened" error={log.errors?.at}>{(x) => <input {...x} type="datetime-local" max={NOW} value={log.at} onChange={(v) => log.setAt(v.target.value)} />}</Field></details>
       {log.will.length > 0 && <p className="will"><strong>When you save:</strong> {willSay(log.will)}</p>}
       <p className="acts"><button className="btn main" type="submit" disabled={log.busy}>{log.busy ? 'Saving' : 'Save'}</button><button type="button" className="btn" onClick={() => to(step - 1)}><ArrowLeft aria-hidden className="i" />Back</button></p>
-      <p className="hint">Saving says that you {call ? 'made the call' : 'sent it'} yourself.</p>
     </form>}
   </section>;
 }

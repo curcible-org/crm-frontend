@@ -116,7 +116,7 @@ export function useWrite(row: Row) {
     return true;
   };
   const toggle = (ask: string) => setText(text.includes(ask) ? text.replace(` ${ask}`, '').replace(ask, '').trim() : `${text.trimEnd()} ${ask}`);
-  const hint = GAP.test(text) ? 'Write over the part in brackets. Everything else is yours to change.' : 'Written from the record. Change anything you like.';
+  const hint = GAP.test(text) ? 'Fill in the part in brackets.' : undefined;
   return { byHand: !!kept.get(`${row.id}:byhand`), subject, setSubject, subjectBox, copySubject, typed, use, e, hint, box, text, setText, problems, problem: problems.length ? `Take out ${problems.join(' and ')} before you copy. Anyone can read this reply.` : undefined, copy, toggle };
 }
 /** Answers typed while talking. They wait here until the call or the reply is saved, and are saved with it. */

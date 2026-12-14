@@ -32,7 +32,7 @@ export function Activity() {
     {!list ? !problem && <p role="status">Reading the activity</p> : !list.length ? <p role="status">{member || kind ? 'Nothing fits these choices.' : 'Nothing was recorded yet.'}</p>
       : <ul className="log" ref={box} aria-busy={busy}>{list.map((x) => <li key={x.id} id={`act-${x.id}`} tabIndex={-1}><time>{when(x.at)}</time><p><strong>{x.by}</strong> {x.what}{x.subject && <>. {to(x.subject.id) ? <a className="link" href={to(x.subject.id)}>{x.subject.name}</a> : x.subject.name}</>}{x.reason && <small>Why: {x.reason}</small>}</p></li>)}</ul>}
     {more && <p><button className="btn" disabled={busy} onClick={() => void load(list!.at(-1)!.id)}>{busy ? 'Reading' : 'Show older'}</button></p>}
-    <p className="hint">Nobody can change this list. Entries are kept for 24 months.</p></>;
+    <p className="hint">Kept for 24 months.</p></>;
 }
 
 /** A number or an email address is blocked once for the whole studio. */
@@ -40,7 +40,7 @@ export function Blocked({ owner }: { owner: boolean }) {
   const { state } = useStore(), all = state.restrictions.filter((r, i, list) => list.findIndex((x) => x.address === r.address) === i), [every, setEvery] = useState(false), [open, setOpen] = useState('');
   return <>{all.length ? <ul className="people">{(every ? all : all.slice(0, 20)).map((r) => <li key={r.address}><strong><Ban aria-hidden className="i" />{r.address}</strong><span>{r.reason}<small>{shortDate(r.on)}</small></span>{owner && <button className="btn small" aria-expanded={open === r.address} aria-label={`Allow contact again: ${r.address}`} onClick={() => setOpen(open === r.address ? '' : r.address)}>Allow contact again</button>}{open === r.address && <Lift r={r} done={() => { setOpen(''); focusOn('#set-blocked h2'); }} />}</li>)}</ul> : <p>Nobody is on this list.</p>}
     {all.length > 20 && !every && <button className="btn quiet" onClick={() => setEvery(true)}>Show all {all.length}</button>}
-    <p className="hint">Add someone from their record, under More. {owner ? 'Lifting a block is kept in Activity.' : 'Only an owner can lift a block.'}</p></>;
+    <p className="hint">Add someone from their record, under More.{!owner && ' Only an owner can lift a block.'}</p></>;
 }
 function Lift({ r, done }: { r: Restriction; done: () => void }) {
   const p = `s:lift:${r.address}:`, f = useForm(p, done), x = f.errors, ref = useErrorFocus(x), [reason, setReason] = useKept(`${p}why`, ''), [sure, setSure] = useKept(`${p}sure`, false), mail = r.channel === 'email';

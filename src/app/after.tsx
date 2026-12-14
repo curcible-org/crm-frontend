@@ -46,7 +46,7 @@ export function Checklist({ owner }: { owner: boolean }) {
   return <form ref={ref} data-form="checklist" noValidate onSubmit={(e) => { e.preventDefault(); void f.send({ type: 'checklist', key: f.key, items: now.map((l) => ({ ...(l.id && { id: l.id }), text: l.text.trim(), days: /^\d+$/.test(l.when.trim()) ? Number(l.when) : -1, ...(l.money && { money: true }) })) }); }}><FormError text={f.errors?.form} />
     <Lines lines={now} set={set} kind="days" errors={f.errors} name="items" />
     {!now.some((l) => l.money) && now.length < 20 && <p><button type="button" className="link" onClick={() => set([...now, { text: 'Collect the balance', when: '21', money: true }])}>Add “Collect the balance”, which ticks itself</button></p>}
-    <p className="acts"><button className="btn" type="submit" disabled={f.busy}>{f.busy ? 'Saving' : 'Save steps'}</button></p><p className="hint">Shoots that are already marked as done keep their steps.</p></form>;
+    <p className="acts"><button className="btn" type="submit" disabled={f.busy}>{f.busy ? 'Saving' : 'Save steps'}</button></p></form>;
 }
 /** Today's part: shoots nobody has said anything about, and steps that are due. Late money has its own block. */
 export const afterToday = (s: Parameters<typeof dueNow>[0]) => { const unpaid = new Set(lateMoney(s).map((x) => x.event.id)); return dueNow(s).filter((d) => !(unpaid.has(d.eventId) && stepsOf(s, d.eventId).find((x) => x.id === d.stepId)?.money)); };

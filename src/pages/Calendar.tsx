@@ -17,9 +17,9 @@ export function Calendar() {
   const { state, route, load, open } = useStore(), [as, setAs] = useKept<'season' | 'month'>('c:as', 'season'), clash = contests(state);
   if (route.id) return <OneDay day={route.id} />;
   return <div className="page calendar">
-    <Head title="Calendar" sub={load === 'ready' ? clash.length ? `${clash.length} ${clash.length === 1 ? 'day has' : 'days have'} more enquiries than openings` : 'No day has more enquiries than openings' : ' '}><Seg label="Show" value={as} set={setAs} options={[['season', 'Season'], ['month', 'Month']]} /><button className="btn main phone" onClick={() => open('add')}><Plus aria-hidden className="i" />New enquiry</button></Head>
+    <Head title="Calendar" sub={load === 'ready' ? clash.length ? `${clash.length} date ${clash.length === 1 ? 'conflict' : 'conflicts'}` : 'No date conflicts' : ' '} quiet={!clash.length}><Seg label="Show" value={as} set={setAs} options={[['season', 'Season'], ['month', 'Month']]} /><button className="btn main phone" onClick={() => open('add')}><Plus aria-hidden className="i" />New enquiry</button></Head>
     <Key />
-    <Ready what="the calendar">{as === 'season' ? <Season /> : <Month />}<p className="hint foot">Only dates recorded in this app are shown. Days the studio keeps anywhere else are not checked.</p></Ready>
+    <Ready what="the calendar">{as === 'season' ? <Season /> : <Month />}</Ready>
   </div>;
 }
 
@@ -33,14 +33,14 @@ function Season() {
       const any = sats.some((s) => by.has(s));
       return <section key={m} className={any ? '' : 'bare'}><h2>{month(`${m}-01`, true)}<small>{m.slice(0, 4)}</small></h2><ol>{sats.map((sat) => {
         const here = [...(by.get(sat) ?? [])].sort(order), sun = addDays(sat, 1), hot = [addDays(sat, -5), addDays(sat, -4), addDays(sat, -3), addDays(sat, -2), addDays(sat, -1), sat, sun].filter((x) => clash.has(x)), past = sun < TODAY;
-        return <li key={sat} className={`${here.length ? 'has' : ''} ${hot.length ? 'care' : ''} ${past ? 'past' : ''}`}><p className="wk">{dayNum(sat)} and {dayNum(sun)}</p>
+        return <li key={sat} className={`${here.length ? 'has' : ''} ${hot.length ? 'care' : ''} ${past ? 'past' : ''}`}><p className="wk">{dayNum(sat)}–{dayNum(sun)}</p>
           {here.slice(0, 3).map((l) => <Entry key={l.id} l={l} />)}
           {here.length > 3 && <span className="rest">and {here.length - 3} more</span>}
           {hot.map((x) => <a key={x} className="link cmp" href={href('calendar', x)}>Compare {use.find((u) => u.day === x)!.leads.length} for {weekday(x)} {dayNum(x)}</a>)}
           {!past && !here.length && <button className="addday" aria-label={`New enquiry for ${longDate(sat)}`} onClick={() => { kept.set('add:day', sat); open('add'); }}><Plus aria-hidden className="i" /></button>}</li>;
       })}</ol>{!any && <p className="none">Nothing recorded</p>}</section>;
     })}</div>
-    {undated.length > 0 && <section className="tray"><h2>No exact date yet <span className="n">{undated.length}</span></h2><ul>{undated.slice(0, 12).map((l) => <li key={l.id}><a className="ent asked" href={href('record', l.id)}><strong>{l.name}</strong><span>{l.title}, {l.date.toLowerCase()}</span></a></li>)}</ul>{undated.length > 12 && <p className="hint">and {undated.length - 12} more in Leads</p>}</section>}
+    {undated.length > 0 && <section className="tray"><h2>No date yet <span className="n">{undated.length}</span></h2><ul>{undated.slice(0, 12).map((l) => <li key={l.id}><a className="ent asked" href={href('record', l.id)}><strong>{l.name}</strong><span>{l.title}</span></a></li>)}</ul>{undated.length > 12 && <p className="hint">and {undated.length - 12} more in Leads</p>}</section>}
   </>;
 }
 

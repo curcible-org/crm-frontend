@@ -7,7 +7,7 @@ import { useKept, useStore } from './store.tsx';
 import { sourceName, ask, begin, clients, decline, edit, full, loadChat, over, restart, service, useLeadChat, words, type FoundLead, type Item, type Run, type Search as Wanted } from './leadchat.ts';
 import { saidIt, town, web } from './reallead.ts';
 
-const TIPS: [string, string, LucideIcon][] = [['What needs me today?', 'Who is waiting, and what is late', Star], ['Which leads should I call first?', 'A short call list, with reasons', Phone], ['Draft a message to my top lead', 'Ready to copy and send yourself', PenLine], ['Find new clients for me', 'A new search, only when you press Start', Search]];
+const TIPS: [string, LucideIcon][] = [['What needs me today?', Star], ['Which leads should I call first?', Phone], ['Draft a message to my top lead', PenLine], ['Find new clients for me', Search]];
 const STEPS: [string, string][] = [['load_profile', 'Read your profile'], ['planner', 'Plan the searches'], ['collect', 'Search each source'], ['enrich', 'Look for email addresses'], ['dedupe', 'Remove repeats'], ['score', 'Score each lead']];
 
 const strength = (n: number) => (n >= 0.7 ? ['strong', 'Strong match'] : n >= 0.5 ? ['fair', 'Possible match'] : ['low', 'Weak match']);
@@ -91,8 +91,8 @@ export function ChatPanel({ shut }: { shut: () => void }) {
     <Edge width={width} set={setWidth} />
     <header><span className="face"><Bot aria-hidden className="i" /></span><div><h2 tabIndex={-1}>Agent</h2><p role="status" className={offline ? 'cut' : ''}>{offline ? 'Not connected' : saved === null ? 'Connecting…' : `${saved} ${saved === 1 ? 'lead' : 'leads'} saved`}</p></div>{offline && <button className="btn small" onClick={() => { loadFound(); void loadChat(); }}>Try again</button>}{items.length > 0 && <button className="btn icon" aria-label="New conversation" title="New conversation" disabled={thinking} onClick={() => void restart()}><SquarePen aria-hidden className="i" /></button>}<button className="btn icon" aria-label="Close Agent" title="Close" onClick={shut}><X aria-hidden className="i" /></button></header>
     <div className="chatlog" ref={log} role="log" aria-label="Conversation" tabIndex={0}>
-      {!items.length && <div className="hello"><h3>Who should we find today?</h3><p>{saved ? `Ask about your ${saved} saved leads, or describe the clients you want next.` : 'Tell me what you photograph and where, and I’ll look for people who might hire you.'}</p>
-        <ul>{TIPS.map(([t, about, I]) => <li key={t}><button disabled={thinking} onClick={() => send(t)}><I aria-hidden className="i" /><span><strong>{t}</strong><small>{about}</small></span></button></li>)}</ul></div>}
+      {!items.length && <div className="hello"><h3>Who should we find today?</h3><p>{saved ? `Ask about your ${saved} saved leads, or describe who you want next.` : 'Tell me what you photograph and where, and I’ll look for people who might hire you.'}</p>
+        <ul>{TIPS.map(([t, I]) => <li key={t}><button disabled={thinking} onClick={() => send(t)}><I aria-hidden className="i" /><strong>{t}</strong></button></li>)}</ul></div>}
       {items.map((x) => <Row key={x.id} x={x} busy={thinking} again={x === last && x.kind === 'bot' && x.bad && !x.paused && asked ? () => void ask(asked) : undefined} />)}
       {thinking && <p className="dots" role="status"><i /><i /><i /><span className="sr">Agent is thinking</span></p>}
       {!thinking && last?.kind === 'bot' && <div className="nexts">{TIPS.filter(([t]) => !items.some((x) => x.kind === 'me' && x.text === t)).slice(0, 2).map(([t]) => <button key={t} onClick={() => send(t)}>{t}</button>)}</div>}

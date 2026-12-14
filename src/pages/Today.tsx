@@ -26,7 +26,7 @@ export function Today() {
       <header className="dayhead">
         {known ? <Tile day={TODAY} size="big" /> : <span className="tile big" aria-hidden />}
         <div><h1 tabIndex={-1}>{known ? `${weekday(TODAY, true)}, ${longDate(TODAY).split(', ')[1]}` : 'Today'}</h1>
-          {known && <p role="status">{t.queue.length === 0 && !unpaid.length && !shot.length ? 'Nothing is due.' : <>{waiting > 0 && `${waiting} ${waiting === 1 ? 'person is' : 'people are'} waiting. `}{late > 0 && `${late} ${late === 1 ? 'promise is' : 'promises are'} late.`}{unpaid.length > 0 && ` ${unpaid.length} ${unpaid.length === 1 ? 'payment is' : 'payments are'} late.`}{shot.length > 0 && ` ${shot.length} ${shot.length === 1 ? 'thing' : 'things'} to do after a shoot.`}</>}</p>}</div>
+          {known && <p role="status">{t.queue.length === 0 && !unpaid.length && !shot.length ? 'Nothing is due.' : <>{[waiting > 0 && `${waiting} to answer`, late > 0 && `${late} late`, unpaid.length > 0 && `${unpaid.length} late ${unpaid.length === 1 ? 'payment' : 'payments'}`, shot.length > 0 && `${shot.length} after a shoot`].filter(Boolean).join(', ')}</>}</p>}</div>
         {known && start && <a className="btn main" href={href('record', start.id)}>Start with {start.event && !start.event.contactId ? 'the first one' : start.who.split(' ')[0]}<ArrowRight aria-hidden className="i" /></a>}
         <AgentOpen />
       </header>
@@ -37,16 +37,16 @@ export function Today() {
       <Ready what="today’s plan"><div className="split">
         <div className="plan">
           {!t.queue.length && !unpaid.length && !shot.length && <Nothing />}
-          <Group id="answer" title="Waiting for your answer" rows={get('answer')} when={(r) => [r.owed.big, r.owed.small]} />
+          <Group id="answer" title="To answer" rows={get('answer')} when={(r) => [r.owed.big, r.owed.small]} />
           <BestNew leads={leads ?? []} />
           <Group id="late" title="Late" rows={get('overdue')} when={(r) => [r.owed.big, r.owed.small]} bad />
-          {unpaid.length > 0 && <section><h2>Money that is late <span className="n">{unpaid.length}</span></h2><ol>{(allMoney ? unpaid : unpaid.slice(0, SHOWN)).map(({ event: e, money: m }) => { const n = m.late_since ? daysBetween(m.late_since, TODAY) : 0; return <li key={e.id}><a className="line" href={href('record', e.id)}><span className="when late">{n} {n === 1 ? 'day' : 'days'}<small>late</small></span><Tile day={e.day} note="No exact date" /><span className="what"><strong>{nameOf(state, e)}</strong><span>{placed(e.title, e.place)}</span></span><span className="reason">{cash(m.late, m.currency)} late, {owedText(state, e.id, m)} still owed</span><span className="verb"><ReceiptText aria-hidden className="i" />Open</span></a></li>; })}</ol>{unpaid.length > SHOWN && <button className="btn quiet" aria-expanded={allMoney} onClick={() => setAllMoney(!allMoney)}>{allMoney ? 'Show fewer' : `Show all ${unpaid.length}`}</button>}</section>}
+          {unpaid.length > 0 && <section><h2>Late payments <span className="n">{unpaid.length}</span></h2><ol>{(allMoney ? unpaid : unpaid.slice(0, SHOWN)).map(({ event: e, money: m }) => { const n = m.late_since ? daysBetween(m.late_since, TODAY) : 0; return <li key={e.id}><a className="line" href={href('record', e.id)}><span className="when late">{n} {n === 1 ? 'day' : 'days'}<small>late</small></span><Tile day={e.day} note="No exact date" /><span className="what"><strong>{nameOf(state, e)}</strong><span>{placed(e.title, e.place)}</span></span><span className="reason">{cash(m.late, m.currency)} late, {owedText(state, e.id, m)} still owed</span><span className="verb"><ReceiptText aria-hidden className="i" />Open</span></a></li>; })}</ol>{unpaid.length > SHOWN && <button className="btn quiet" aria-expanded={allMoney} onClick={() => setAllMoney(!allMoney)}>{allMoney ? 'Show fewer' : `Show all ${unpaid.length}`}</button>}</section>}
           <AfterToday />
           <Group id="timed" title="At a set time today" rows={[...passed, ...ahead]} when={(r) => [r.owed.big, r.due <= NOW ? 'passed' : '']} nowAfter={passed.length} />
           <Group id="loose" title="Any time today" rows={loose} when={() => ['Today', '']} />
         </div>
         <aside className="near" aria-label="Dates to know about">
-          {clash.length > 0 && <section><h2>Multiple enquiries for the same date</h2><ul>{clash.slice(0, 4).map((c) => <li key={c.day}><a href={href('calendar', c.day)} className="care"><Tile day={c.day} /><span><strong>{c.use.leads.slice(0, 3).map(shortOf).join(', ')}{c.use.leads.length > 3 && ` and ${c.use.leads.length - 3} more`}</strong><Places room={c.room} /></span></a></li>)}</ul>{clash.length > 4 && <a className="link" href={href('calendar')}>All {clash.length} in Calendar</a>}</section>}
+          {clash.length > 0 && <section><h2>Date conflicts</h2><ul>{clash.slice(0, 4).map((c) => <li key={c.day}><a href={href('calendar', c.day)} className="care"><Tile day={c.day} /><span><strong>{c.use.leads.slice(0, 3).map(shortOf).join(', ')}{c.use.leads.length > 3 && ` and ${c.use.leads.length - 3} more`}</strong><Places room={c.room} /></span></a></li>)}</ul>{clash.length > 4 && <a className="link" href={href('calendar')}>All {clash.length} in Calendar</a>}</section>}
           {shoots.length > 0 && <section><h2>Next shoots</h2><ul>{shoots.map((d) => { const l = starts(d)[0]; return <li key={d.day}><a href={href('record', l.id)}><Tile day={d.day} /><span><strong>{l.name}{starts(d).length > 1 && ` and ${starts(d).length - 1} more`}</strong><span>{placed(l.title, l.place)}</span><span>{daysLeft(d.day)}{l.days.length > 1 && `, for ${l.days.length} days`}</span></span></a></li>; })}</ul><a className="link" href={href('bookings')}>All bookings</a></section>}
         </aside>
       </div></Ready>
@@ -63,7 +63,7 @@ function Group({ id, title, rows, when, bad, nowAfter }: { id: string; title: st
     {nowAfter === 0 && now}
     {shown.flatMap((r, i) => { const [big, small] = when(r); return [<li key={r.id}><a className="line" href={href('record', r.id)}>
       <span className={`when ${bad || small === 'passed' ? 'late' : ''}`}>{big}{small && <> <small>{small}</small></>}</span>
-      <Tile day={r.day} note="No exact date" />
+      <Tile day={r.day} note="No date" />
       <span className="what"><strong>{r.who}</strong><span>{r.title}, {r.place}</span></span>
       <span className="reason">{r.why}<Flag row={r} /></span><Verb row={r} /></a></li>, ...(nowAfter === i + 1 ? [now] : [])]; })}
   </ol>{rows.length > SHOWN && <button className="btn quiet" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${rows.length}`}</button>}</section>;

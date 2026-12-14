@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Ban } from 'lucide-react';
 import { Pager } from './parts.tsx';
 import { type FoundLead } from './found.ts';
-import { ORDERS, first, goodNew, nameOf, needOf, paidBy, pays, seen, settle, sourceOf, toCheck, town, wantedOn, titleOf, whyOf, type Order as By } from './reallead.ts';
+import { ORDERS, first, goodNew, nameOf, needOf, pays, seen, settle, sourceOf, toCheck, town, wantedOn, titleOf, againstOf, type Order as By } from './reallead.ts';
 import { useKept, useStore } from './store.tsx';
 
 const PER_PAGE = 25;
@@ -26,8 +26,11 @@ export function Decide({ lead: l }: { lead: FoundLead }) {
   return <span className="decide">{!l.blocked && <button className="btn small main" disabled={busy} onClick={(e) => void go('takeLead', e.currentTarget)} aria-label={`Take ${name}`}>Take</button>}<button className="btn small" disabled={busy} onClick={(e) => void go('dismissLead', e.currentTarget)} aria-label={`Dismiss ${name}`}>Dismiss</button></span>;
 }
 /** Somebody who asked, or a business that never did. In words, so it does not depend on colour. */
-const Need = ({ l }: { l: FoundLead }) => <b className={`need ${l.intent ?? ''}`}>{needOf(l)}</b>;
-const Pay = ({ l }: { l: FoundLead }) => <>{pays(l) || 'Not known'}{paidBy(l) && <small>{paidBy(l)}</small>}</>;
+const Need = ({ l }: { l: FoundLead }) => <b className={`need ${l.intent ?? ''}`} title={needOf(l)}>{l.intent === 'asked' ? 'Asked' : l.intent === 'likely' ? 'May need one' : l.intent === 'cold' ? 'Not asked' : 'Not checked'}</b>;
+/** An amount from the studio's own prices is marked, because the customer did not say it. */
+const guessed = (l: FoundLead) => !!pays(l) && l.opportunity!.basis !== 'stated';
+const Pay = ({ l }: { l: FoundLead }) => <>{pays(l) || <None />}{guessed(l) && <small>Estimate</small>}</>;
+const None = () => <><span aria-hidden>–</span><span className="sr">Not known</span></>;
 
 /** The order belongs to the page, so its box can stand beside the page's own filters. */
 export const useOrder = (kept: string) => useKept<By>(`${kept}:order`, 'best');
@@ -41,16 +44,16 @@ export function Opportunities({ leads, kept, label, order }: { leads: FoundLead[
   return <div ref={top} className="opps">
     {/* It lies over the list, so the list does not move when a lead arrives. */}
     <div className="waiting" role="status">{now.waiting > 0 && <button className="btn small main" onClick={show}>Show {now.waiting} new {now.waiting === 1 ? 'lead' : 'leads'}</button>}</div>
-    <table className="grid offers"><caption className="sr">{label}, {leads.length}</caption><thead><tr><th scope="col">What they need</th><th scope="col">Where</th><th scope="col">When</th><th scope="col">Pays</th><th scope="col">Fresh</th><th scope="col"><span className="sr">Decide</span></th></tr></thead>
+    <table className="grid offers"><caption className="sr">{label}, {leads.length}</caption><thead><tr><th scope="col">Lead</th><th scope="col">Where</th><th scope="col">When</th><th scope="col">Pays</th><th scope="col">Posted</th><th scope="col"><span className="sr">Decide</span></th></tr></thead>
       <tbody>{now.list.slice(at * PER_PAGE, (at + 1) * PER_PAGE).map((l) => { const to = l.status === 'taken' && l.event_id ? l.event_id : l.id; return <tr key={l.id} onClick={(e) => { if (!(e.target as HTMLElement).closest('a, button')) go('record', to); }}>
-        <th scope="row"><a href={href('record', to)}>{titleOf(l)}</a><small><Need l={l} />{whyOf(l) !== `${needOf(l)}.` && <> {whyOf(l)}</>}</small>{l.blocked && <span className="flag bad"><Ban aria-hidden className="i" />Do not contact</span>}</th>
-        <td className={town(l.location) || wantedOn(l) ? 'ev' : 'ev none'}>{town(l.location) || 'Not known'}{wantedOn(l) && <small className="whenlite">{wantedOn(l)}</small>}</td><td className={wantedOn(l) ? 'dt' : 'dt none'}>{wantedOn(l) || 'Not known'}</td><td className={pays(l) ? 'pay' : 'pay none'}><Pay l={l} /></td><td className="fresh">{seen(l)}<small>{sourceOf(l)}</small></td><td className="act"><Decide lead={l} /></td></tr>; })}</tbody></table>
+        <th scope="row"><a href={href('record', to)}>{titleOf(l)}</a><small><Need l={l} /> {againstOf(l)}</small>{l.blocked && <span className="flag bad"><Ban aria-hidden className="i" />Do not contact</span>}</th>
+        <td className={town(l.location) || wantedOn(l) ? 'ev' : 'ev none'}>{town(l.location) || <None />}{wantedOn(l) && <small className="whenlite">{wantedOn(l)}</small>}</td><td className={wantedOn(l) ? 'dt' : 'dt none'}>{wantedOn(l) || <None />}</td><td className={pays(l) ? 'pay' : 'pay none'}><Pay l={l} /></td><td className="fresh">{seen(l)}<small>{sourceOf(l)}</small></td><td className="act"><Decide lead={l} /></td></tr>; })}</tbody></table>
     <Pager page={at} pages={pages} set={(n) => { setPage(n); top.current?.scrollIntoView(); }} label={`Pages of ${label}`} />
   </div>;
 }
 /** The few best new ones, for Today. */
 export function BestNew({ leads }: { leads: FoundLead[] }) {
   const { href } = useStore(), list = leads.filter((l) => toCheck(l) && !l.blocked && goodNew(l)).sort(first);
-  return list.length ? <section><h2>New opportunities <span className="n">{list.length}</span></h2><ul className="best">{list.slice(0, 3).map((l) => <li key={l.id}><div><a href={href('record', l.id)}>{titleOf(l)}</a><p>{[town(l.location), wantedOn(l), pays(l) && `${pays(l)} (${paidBy(l).toLowerCase()})`, seen(l).toLowerCase()].filter(Boolean).join(', ')}</p><p className="hint"><Need l={l} /> {whyOf(l)}</p></div><Decide lead={l} /></li>)}</ul>
+  return list.length ? <section><h2>New opportunities <span className="n">{list.length}</span></h2><ul className="best">{list.slice(0, 3).map((l) => <li key={l.id}><div><a href={href('record', l.id)}>{titleOf(l)}</a><p><Need l={l} /> {[pays(l) && `${guessed(l) ? 'About ' : ''}${pays(l)}`, town(l.location), wantedOn(l), seen(l).toLowerCase()].filter(Boolean).join(', ')}</p>{againstOf(l) && <p className="hint">{againstOf(l)}</p>}</div><Decide lead={l} /></li>)}</ul>
     {list.length > 3 && <a className="link" href={href('leads')}>See all {list.length}</a>}</section> : null;
 }

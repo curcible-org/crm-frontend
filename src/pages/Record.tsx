@@ -74,7 +74,7 @@ function Closed({ a }: { a: Archived }) {
 function Diary({ row }: { row: Row }) {
   const { state } = useStore(), e = row.event!, talk = state.threads[e.id] ?? [], marks = milestones(state, e);
   const spine = [...talk.map((m) => ({ at: m.at, m, k: null })), ...marks.filter((k) => k.kind !== 'today' && !(k.kind === 'past' && talk.some((m) => m.at.slice(0, 10) === k.day))).map((k) => ({ at: `${k.day}T${k.day > TODAY ? '23:59' : '00:00'}`, m: null, k })), { at: `${TODAY}T23:58`, m: null, k: null }].sort((x, y) => x.at.localeCompare(y.at));
-  return <section><h2>Day by day</h2><ol className="spine">{spine.map(({ m, k }, n) => m
+  return <section><h2>Timeline</h2><ol className="spine">{spine.map(({ m, k }, n) => m
     ? <li key={n} className={m.from}><time>{month(m.at)} {dayNum(m.at)}<small>{clock(m.at)}</small></time><div><p className="by">{m.from === 'customer' ? (e.contactId ? row.who : 'They') : speaker(m)}, by {BY[m.channel].toLowerCase()}{m.via && `, from ${m.via}`}</p><p>{m.text}</p></div></li>
     : k ? <li key={n} className={`mark ${k.kind}`}><time>{month(k.day)} {dayNum(k.day)}</time><p><strong>{k.label === 'Was due' ? 'Your reminder was due' : k.label}</strong>{k.day > TODAY && ` ${daysLeft(k.day)}`}</p></li>
     : <li key={n} className="now"><span>Today, {month(TODAY)} {dayNum(TODAY)}</span></li>)}</ol>
@@ -82,11 +82,11 @@ function Diary({ row }: { row: Row }) {
 }
 function Facts({ row }: { row: Row }) {
   const { state, open } = useStore(), e = row.event!;
-  return <section className="facts"><h2>What we know</h2><dl>
+  return <section className="facts"><h2>Details</h2><dl>
     <div><dt>Stage</dt><dd>{{ new: 'New', contacted: 'Contacted', replied: 'Replied', quoted: 'Quoted', booked: 'Booked' }[e.stage]}</dd></div>
     {state.known[e.id]?.map((k) => <div key={k.label}><dt>{k.label}</dt><dd>{k.value}</dd></div>)}
     {<div><dt>Reply by</dt><dd>{BY[e.channel]}{e.address ? `, ${e.address}` : ''}</dd></div>}
-    {e.missing.length > 0 && <div><dt>Still unknown</dt><dd>{e.missing.map((m) => m.label).join(', ')}</dd></div>}
+    {e.missing.length > 0 && <div><dt>Missing</dt><dd>{e.missing.map((m) => m.label).join(', ')}</dd></div>}
     <div><dt>Came from</dt><dd>{e.origin}{e.ref ? `, ${e.ref}` : ''}{e.referral ? `. Referred by ${e.referral}` : ''}{web(e.link ?? null) && <>. <a className="link" href={web(e.link!)!} target="_blank" rel="noopener noreferrer">Open the original</a></>}</dd></div>
-  </dl><p className="acts"><button className="btn small" onClick={() => open('details', row)}>Change the details</button></p><details className="plainopen"><summary>Everything that was recorded</summary><ol className="hist">{historyFor(state, row).map((h) => <li key={h.id}><time>{stamp(h.at)}</time><span>{h.text}. {h.by}</span></li>)}</ol></details></section>;
+  </dl><p className="acts"><button className="btn small" onClick={() => open('details', row)}>Edit</button></p><details className="plainopen"><summary>History</summary><ol className="hist">{historyFor(state, row).map((h) => <li key={h.id}><time>{stamp(h.at)}</time><span>{h.text}. {h.by}</span></li>)}</ol></details></section>;
 }

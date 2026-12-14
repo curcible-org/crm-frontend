@@ -24,7 +24,7 @@ export const ChannelIcon = ({ channel }: { channel: Channel }) => { const I = IC
 /** Title, one line that says where things stand, and what can be done here. Every page starts with it. */
 /** Opens Agent from a page’s own header. It hides while Agent is open, which has its own close button. */
 export const AgentOpen = () => <button className="agentopen" aria-label="Open Agent" title="Open Agent" onClick={() => dispatchEvent(new Event('agent-open'))}><Bot aria-hidden className="i" /></button>;
-export const Head = ({ title, sub, children }: { title: string; sub?: ReactNode; children?: ReactNode }) => <header className="head"><div><h1 tabIndex={-1}>{title}</h1>{sub && <p role="status">{sub}</p>}</div><div className="acts">{children}<AgentOpen /></div></header>;
+export const Head = ({ title, sub, quiet, children }: { title: string; sub?: ReactNode; /** already on the page in another form, so only a screen reader gets it */ quiet?: boolean; children?: ReactNode }) => <header className="head"><div><h1 tabIndex={-1}>{title}</h1>{sub && <p role="status" className={quiet ? 'sr' : undefined}>{sub}</p>}</div><div className="acts">{children}<AgentOpen /></div></header>;
 
 /** The event date as it is written in a paper diary. */
 /** Beyond the next ten months a day and a month could be read as the nearer one, so the year is written out. */
@@ -39,7 +39,7 @@ export type Kind = 'asked' | 'quoted' | 'booked';
 export const kindOf = (l: Lead): Kind => (l.turn === 'booked' ? 'booked' : l.stage === 'Quoted' ? 'quoted' : 'asked');
 export const Frame = ({ kind }: { kind: Kind }) => <i aria-hidden className={`fr ${kind}`} />;
 export const Stage = ({ lead }: { lead: Lead }) => (lead.row?.event ? <span className={`stagetag chip ${kindOf(lead)}`}><Frame kind={kindOf(lead)} />{lead.stage}</span> : <span className="stagetag chip">{lead.stage}</span>);
-export const Key = () => <ul className="key" aria-label="What the shapes mean"><li><Frame kind="asked" />Asked</li><li><Frame kind="quoted" />Quoted</li><li><Frame kind="booked" />Booked</li><li><i aria-hidden className="fr care" />More enquiries than openings</li></ul>;
+export const Key = () => <ul className="key" aria-label="What the shapes mean"><li><Frame kind="asked" />Asked</li><li><Frame kind="quoted" />Quoted</li><li><Frame kind="booked" />Booked</li><li><i aria-hidden className="fr care" />Date conflict</li></ul>;
 
 /** How many shoots a day takes and who has them. */
 export function Places({ room, words = true }: { room: Room; words?: boolean }) {
@@ -92,7 +92,7 @@ export function Dial({ address }: { address: string }) {
 /** Who looks after an enquiry, changed in place. It never contacts the customer. */
 export function Owner({ row }: { row: Row }) {
   const { state, run, newKey } = useStore(), e = row.event!;
-  return <label className="owner">Looked after by<select onKeyDown={openFirst} value={e.owner ? state.looksAfter[e.id] ?? 'you' : ''} onChange={(x) => void run({ type: 'assign', key: newKey(), eventIds: [e.id], to: x.target.value })}>{!e.owner && <option value="">Nobody yet</option>}{TEAM.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>;
+  return <label className="owner">Assigned to<select onKeyDown={openFirst} value={e.owner ? state.looksAfter[e.id] ?? 'you' : ''} onChange={(x) => void run({ type: 'assign', key: newKey(), eventIds: [e.id], to: x.target.value })}>{!e.owner && <option value="">Nobody yet</option>}{TEAM.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>;
 }
 export function Pager({ page, pages, set, label }: { page: number; pages: number; set: (n: number) => void; label: string }) {
   return pages > 1 ? <nav className="pager" aria-label={label}><button className="btn" disabled={page === 0} onClick={() => set(page - 1)}><ChevronLeft aria-hidden className="i" />Previous</button><span>Page {page + 1} of {pages}</span><button className="btn" disabled={page >= pages - 1} onClick={() => set(page + 1)}>Next<ChevronRight aria-hidden className="i" /></button></nav> : null;
@@ -118,10 +118,10 @@ export function Menu({ label, children, className = '' }: { label: ReactNode; ch
 }
 /** Today with nothing on it. A studio that has nothing at all is told what to do first. */
 export function Nothing() {
-  const { state, href, open } = useStore(), { leads } = useFound();
+  const { state, href, open, kept } = useStore(), { leads } = useFound();
   if (state.events.length || state.archive.length) return <div className="nothing"><h2>Nothing is due today</h2><p>Replies, promises and reminders appear here on their day.</p><a className="btn" href={href('followups')}>See what is coming up</a></div>;
-  return <div className="nothing"><h2>Start with one customer</h2><p>Add somebody who already wrote or called. You will see who is waiting, what you promised and which days are taken.</p><button className="btn main" onClick={() => open('add')}>Add the first enquiry</button>
-    <ul className="starts"><li><a className="link" href={href('finder')}>{leads?.length ? `Look at ${leads.length} found ${leads.length === 1 ? 'lead' : 'leads'}` : 'Find people who may need a photographer'}</a></li><li><a className="link" href={href('settings')}>Say who works with you, and how many shoots a day takes</a></li></ul></div>;
+  return <div className="nothing"><h2>Start with one customer</h2><p>Add somebody who already wrote or called.</p><button className="btn main" onClick={() => open('add')}>Add the first enquiry</button>
+    <ul className="starts"><li><a className="link" href={href('finder')}>{leads?.length ? `Look at ${leads.length} found ${leads.length === 1 ? 'lead' : 'leads'}` : 'Find people who may need a photographer'}</a></li><li><a className="link" href={href('settings')} onClick={() => kept.set('s:goto', 'team')}>Add your team</a></li><li><a className="link" href={href('settings')} onClick={() => kept.set('s:goto', 'booking')}>Set shoots per day</a></li></ul></div>;
 }
 export const Empty = ({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) => <div className="nothing"><h2>{title}</h2>{children && <p>{children}</p>}{action}</div>;
 /** One place decides whether the page can be trusted: still reading, could not read, or ready. */

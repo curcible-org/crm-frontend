@@ -7,14 +7,14 @@ import { get, post, said, save } from './api.ts';
 import { whenAt } from './session.ts';
 import { focusOn, useKept, useStore } from './store.tsx';
 
-const OUT = [['customers', 'Customers', 'Names, numbers, emails and notes, and who must not be contacted'], ['shoots', 'Shoots', 'Every enquiry and booking, also closed ones, with the amounts'], ['payments', 'Payments', 'Every payment and refund, also those that were crossed out'], ['blocked', 'Do not contact', 'Every blocked number and email, also those without a customer, with the reason'], ['leads', 'Found leads', 'What your searches found']] as const;
+const OUT = [['customers', 'Customers', 'Contacts and notes'], ['shoots', 'Shoots', 'All enquiries and bookings'], ['payments', 'Payments', 'All payments and refunds'], ['blocked', 'Do not contact', 'Blocked numbers and emails'], ['leads', 'Found leads', 'Search results']] as const;
 export const getFile = (what: string) => (what === 'leads' ? save('/leads/export.csv', 'leads.csv') : save(`/export/${what}`, `${what === 'blocked' ? 'do-not-contact' : what}.csv`, 'POST'));
 export function Files() {
   const { say, href } = useStore(), [busy, setBusy] = useState(''), going = useRef(false);
   const take = async (what: string, name: string) => { if (going.current) return; going.current = true; setBusy(what); try { await getFile(what); say(`${name} downloaded.`); } catch (e) { say(said(e), true); } finally { going.current = false; setBusy(''); } };
-  return <><h3>Download</h3><p>Each file opens in a spreadsheet. It holds private details, so keep it somewhere safe.</p>
+  return <><h3>Download</h3><p>Files hold private details. Keep them safe.</p>
     <ul className="people files">{OUT.map(([id, name, about]) => <li key={id}><strong>{name}</strong><span>{about}</span><button className="btn small" aria-label={`Download ${name.toLowerCase()}`} disabled={!!busy} onClick={() => void take(id, name)}><Download aria-hidden className="i" />{busy === id ? 'Preparing' : 'Download'}</button></li>)}</ul>
-    <h3>Import customers</h3><p>Bring in a list from a spreadsheet or another app. You see the result before anything is saved.</p><LastImport /><p className="acts"><a className="btn" href={href('import')}><Upload aria-hidden className="i" />Import customers</a></p></>;
+    <h3>Import customers</h3><LastImport /><p className="acts"><a className="btn" href={href('import')}><Upload aria-hidden className="i" />Import customers</a></p></>;
 }
 /** The last import, and the way back for 7 days. */
 export function LastImport({ gone }: { gone?: () => void }) {

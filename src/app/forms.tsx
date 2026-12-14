@@ -70,7 +70,7 @@ function OtherDays({ days, set, error }: { days: string[]; set: (d: string[]) =>
 function Reply({ row, done }: P) {
   const { kept } = useStore(), answers = useAnswers(row), [learned] = answers, p = `${row.id}:reply:`, f = useForm(p, (id) => { kept.delete(`${row.id}:learn`); done(id); }), [at, setAt] = useKept(`${p}at`, ''), [note, setNote] = useKept(`${p}note`, ''), cmd: CrmCommand = { type: 'recordReply', key: f.key, eventId: row.id, at: at || NOW, note, learned };
   return <Shell name="reply" busy={f.busy} row={row} errors={f.errors} command={cmd} submit="Save their reply" onSubmit={() => { setAt(at || NOW); void f.send(cmd); }}>
-    <Field label="What they said" hint="You can leave this empty. It is added to this event only.">{(x) => <textarea {...x} rows={4} value={note} onChange={(v) => setNote(v.target.value)} />}</Field>
+    <Field label="What they said" hint="Optional">{(x) => <textarea {...x} rows={4} value={note} onChange={(v) => setNote(v.target.value)} />}</Field>
     <Answers row={row} answers={answers} legend="Did they answer any of these?" />
     <Field label="When it arrived" error={f.errors?.at}>{(x) => <input {...x} type="datetime-local" value={at || NOW} max={NOW} onChange={(v) => setAt(v.target.value)} />}</Field>
   </Shell>;
@@ -174,7 +174,7 @@ function Book({ row, done, change = false }: P & { change?: boolean }) {
       {closed ? <p>The studio is closed on this day: {room.why}.</p> : n > 0 && <p>{names.join(' and ')} {n === 1 ? 'is' : 'are'} booked{full ? ', so this day is full.' : '.'}</p>}
       {want.length > 0 && <p>{want.map((l) => l.name).join(' and ')} also {want.length === 1 ? 'wants' : 'want'} this day. Booking {first(row)} does not tell them.</p>}
       {others.map((d) => { const r = roomOn(state, d, held.includes(d) ? '' : e.id), too = sameDay(state, d, e.id).filter((l) => l.turn !== 'booked'); return <p key={d} className="daybox-top"><strong>{longDate(d)}</strong><Places room={r} />{r.booked.some((b) => b.id !== e.id) && <span>{r.booked.filter((b) => b.id !== e.id).map((b) => labelOf(state, b)).join(' and ')} booked.</span>}{too.length > 0 && <span>{too.map((l) => l.name).join(' and ')} also {too.length === 1 ? 'wants' : 'want'} it.</span>}</p>; })}
-      {stop && <p><strong>{closed ? 'Open the day in Settings to book it.' : full && !room.mayAdd ? `${state.capacity.most} is the most you allow on one day, so ${first(row)} cannot be booked here.` : `Nobody is free. Everyone who takes photographs is already booked${others.length ? ' on one of these days' : ' that day'}.`}</strong> {(closed || !nobody) && <a className="link" href={href('settings')} onClick={shut}>Open booking settings</a>}</p>}
+      {stop && <p><strong>{closed ? 'Open the day in Settings to book it.' : full && !room.mayAdd ? `${state.capacity.most} is the most you allow on one day, so ${first(row)} cannot be booked here.` : `Nobody is free. Everyone who takes photographs is already booked${others.length ? ' on one of these days' : ' that day'}.`}</strong> {(closed || !nobody) && <a className="link" href={href('settings')} onClick={() => { kept.set('s:goto', closed ? 'days' : 'booking'); shut(); }}>Open booking settings</a>}</p>}
       {extra && !stop && <><p>To add shoot number {next}, someone else has to photograph it. This answer is for {first(row)} only. Another booking on this day will ask again.</p>
         <Field label={`Who photographs ${first(row)}`} error={x?.by}>{(a) => cloneElement(photographer, a)}</Field>
         <Field label={next === 2 ? 'How you will cover both' : `How you will cover all ${next}`} error={x?.extra} hint="For example: a second team starts at 10 AM">{(a) => <input {...a} type="text" value={why} onChange={(v) => setWhy(v.target.value)} />}</Field></>}
@@ -206,7 +206,7 @@ function Details({ row, done }: P) {
   const { state } = useStore(), e = row.event!, p = `${row.id}:details:`, f = useForm(p, done), x = f.errors, asks = [...(state.known[e.id] ?? []), ...e.missing.filter((m) => m.label !== 'Exact date')];
   const [day, setDay] = useKept(`${p}day`, e.day ?? ''), [more, setMore] = useKept<string[]>(`${p}more`, () => state.moreDays[e.id] ?? []), [place, setPlace] = useKept(`${p}place`, e.place), [a, setA] = useKept<Record<string, string>>(`${p}a`, () => Object.fromEntries((state.known[e.id] ?? []).map((k) => [k.label, k.value]))), cmd: CrmCommand = { type: 'learn', key: f.key, eventId: e.id, answers: a, day, more, place };
   return <Shell name="details" busy={f.busy} row={row} errors={x} command={cmd} submit="Save details" onSubmit={() => f.send(cmd)} after="The record is updated. Nothing is sent.">
-    {e.stage !== 'booked' && <><Field label="Event date" error={x?.day} hint="Leave empty if they do not know yet">{(i) => <input {...i} type="date" min={TODAY} value={day} onChange={(v) => setDay(v.target.value)} />}</Field><OtherDays days={more} set={setMore} error={x?.more} /></>}
+    {e.stage !== 'booked' && <><Field label="Event date" error={x?.day} hint="Optional">{(i) => <input {...i} type="date" min={TODAY} value={day} onChange={(v) => setDay(v.target.value)} />}</Field><OtherDays days={more} set={setMore} error={x?.more} /></>}
     <Field label="City or place" error={x?.place}>{(i) => <input {...i} type="text" value={place} onChange={(v) => setPlace(v.target.value)} />}</Field>
     {asks.map((m) => <Field key={m.label} label={m.label} hint={m.ask}>{(i) => <input {...i} type="text" value={a[m.label] ?? ''} autoComplete="off" onChange={(v) => setA({ ...a, [m.label]: v.target.value })} />}</Field>)}
   </Shell>;
@@ -259,9 +259,9 @@ function Add({ done, contactId }: { done: P['done']; contactId?: string }) {
     <div className="pair">{!contactId && text('Customer’s name', name, setName, e?.name)}{text('What they are celebrating', celebration, setCelebration, e?.celebration)}</div>
     <Ways legend="They want a reply by" value={via as Way} set={setVia} />
     <div className="pair">{text(via === 'email' ? 'Email address' : 'Phone number', address, setAddress, e?.address, via === 'email' ? 'email' : 'tel')}{text('City', city, setCity, e?.city)}</div>
-    <div className="pair"><Field label="Event date" error={e?.day} hint="Leave empty if they do not know yet">{(x) => <input {...x} type="date" value={day} min={TODAY} onChange={(v) => setDay(v.target.value)} />}</Field>
-      {state.partners.length > 0 && <Field label="Referred by" hint="So you remember who sent them">{(x) => <select {...x} value={referral} onChange={(v) => setReferral(v.target.value)}><option value="">Nobody</option>{state.partners.map((p) => <option key={p}>{p}</option>)}</select>}</Field>}</div>
-    <Field label="What they said" hint="You can leave this empty">{(x) => <textarea {...x} rows={3} value={words} onChange={(v) => setWords(v.target.value)} />}</Field>
+    <div className="pair"><Field label="Event date" error={e?.day} hint="Optional">{(x) => <input {...x} type="date" value={day} min={TODAY} onChange={(v) => setDay(v.target.value)} />}</Field>
+      {state.partners.length > 0 && <Field label="Referred by">{(x) => <select {...x} value={referral} onChange={(v) => setReferral(v.target.value)}><option value="">Nobody</option>{state.partners.map((p) => <option key={p}>{p}</option>)}</select>}</Field>}</div>
+    <Field label="What they said" hint="Optional">{(x) => <textarea {...x} rows={3} value={words} onChange={(v) => setWords(v.target.value)} />}</Field>
   </Shell>;
 }
 export function Restriction({ row }: { row: Row }) {
