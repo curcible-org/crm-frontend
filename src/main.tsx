@@ -77,7 +77,7 @@ function Root() {
   const [route, set] = useState(read), trail = useRef<{ hash: string; top: number; link: string }[]>([]), first = useRef(true);
   // The chat is open beside the pages unless it was closed. On a phone it covers the page, so there it starts closed.
   const [chat, setChat] = useState(() => matchMedia('(min-width: 761px)').matches && localStorage.getItem('leadchat.open') !== 'no');
-  const show = (on: boolean) => { setChat(on); localStorage.setItem('leadchat.open', on ? 'yes' : 'no'); if (!on) focusOn('.agentopen'); };
+  const show = (on: boolean) => { setChat(on); localStorage.setItem('leadchat.open', on ? 'yes' : 'no'); if (on) setTimeout(() => document.querySelector<HTMLElement>('.chat header h2')?.focus(), 40); else focusOn('.agentopen'); };
   useEffect(() => {
     const at = () => location.hash || '#/today', main = () => document.querySelector<HTMLElement>('.stage main');
     let now = at(), top = 0, link = '', back: { top: number; link: string } | null = null;
