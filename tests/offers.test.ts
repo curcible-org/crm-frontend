@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import './sample.ts';
 import type { FoundLead, Opportunity } from '../src/app/found.ts';
+import { missing } from '../src/app/found.ts';
 import { age, first, goodNew, paidBy, pays, seen, settle, titleOf, town, whyOf } from '../src/app/reallead.ts';
 
 const worth = (x: Partial<Opportunity>): Opportunity => ({ score: 50, value_low: null, value_high: null, currency: null, basis: 'unknown', reasons: [], ...x });
@@ -35,6 +36,19 @@ test('age, place and reason read plainly', () => {
   const now = Date.parse('2026-12-14T12:00:00Z'); assert.equal(age(lead('a'), now), '2 hours ago'); assert.equal(age(lead('a', { posted_at: '2026-12-13T11:00:00Z' }), now), '1 day ago'); assert.equal(age(lead('a', { created_at: undefined }), now), 'Not known');
   assert.equal(town('Toronto, ON, Canada'), 'Toronto, ON'); assert.equal(town('12 King St, Austin, TX 78701, USA'), 'Austin, TX'); assert.equal(town('Lisbon, Portugal'), 'Lisbon, Portugal'); assert.equal(town(null), '');
   assert.equal(whyOf(lead('a', { opportunity: worth({ reasons: ['Near you'] }) })), 'Near you');
+  const why = (...reasons: string[]) => whyOf(lead('a', { opportunity: worth({ reasons: ['They asked for this', ...reasons] }) }));
+  assert.equal(why("It's in Vancouver, BC, outside your area", 'They pay 2,500 CAD'), "It's in Vancouver, BC, outside your area");
+  assert.equal(why("They want product photography, which you don't offer", 'There is no way to reach them'), "They want product photography, which you don't offer");
+  assert.equal(why('Fits your wedding work', 'They pay 150 CAD, less than your lowest price of 900 CAD'), 'They pay 150 CAD, less than your lowest price of 900 CAD');
+  assert.equal(why('Fits your wedding work, in Toronto, ON', 'You can reach them by email'), 'Fits your wedding work, in Toronto, ON');
+});
+test('a finished search says which source is missing', () => {
+  const run = (errors: string[], steps: [string, string][] = [], status = 'completed') => missing({ run_id: 'r', status, errors, steps: steps.map(([source, s], i) => ({ id: String(i), node: 'collect', source, status: s, summary: '' })), created_at: '', finished_at: '' }, (x) => ({ u: 'Upwork', r: 'Reddit' })[x] ?? x);
+  assert.deepEqual(run([], [['u', 'done']]), []);
+  assert.deepEqual(run(["The Upwork search for “photographer” didn't work"], [['u', 'failed'], ['r', 'done']]), ['Upwork didn’t answer, so leads from there are missing.']);
+  assert.deepEqual(run(['Part of the Reddit search was left out'], [['u', 'failed'], ['r', 'done']]), ['Upwork didn’t answer, so leads from there are missing.', 'Part of the Reddit search was left out.']);
+  assert.deepEqual(run([], [['u', 'failed'], ['r', 'failed']]), ['Upwork and Reddit didn’t answer, so leads from there are missing.']);
+  assert.deepEqual(run(['All failed'], [['u', 'failed']], 'failed'), []);
 });
 test('a thousand leads are put in order quickly', () => { const many = Array.from({ length: 1000 }, (_, i) => lead(String(i), { opportunity: worth({ score: (i * 37) % 100 }) })), t = (settle(many, [], 'best'), performance.now()); settle(many, [], 'best'); assert.ok(performance.now() - t < 100); });
 test('Today counts what the server calls new and good, and never a business that did not ask', () => {
