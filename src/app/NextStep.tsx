@@ -7,6 +7,9 @@ import { daysOf, roomOn } from '../core/capacity.ts';
 import { TEAM, clock, daysLeft, memberName, stamp, willSay } from '../core/studio.ts';
 import { Answers, Field, FormError, Restriction, useErrorFocus } from './forms.tsx';
 import { Dial, Places } from './parts.tsx';
+import { canBeDone, isDone, lastDay, partOf, stepsOf, ticked } from '../core/after.ts';
+import { Happened, useDone } from './after.tsx';
+import { Subject, UseTemplate } from './templates.tsx';
 import { copyLabel, firstOf, focusOn, useKept, useLog, useStore, useWrite } from './store.tsx';
 
 const Card = ({ title, why, children, form }: { title: string; why?: ReactNode; children: ReactNode; form?: string }) => <section className="next" data-form={form}><h2 tabIndex={-1}>{title}</h2>{why && <p className="why">{why}</p>}{children}</section>;
@@ -14,16 +17,18 @@ const after = () => focusOn('.next h2');
 
 const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
 export function NextStep({ row }: { row: Row }) {
-  const { state, run, newKey, open } = useStore(), [anyway, setAnyway] = useState(false), e = row.event!, first = firstOf(row);
+  const { state, run, newKey, open } = useStore(), [anyway, setAnyway] = useState(false), e = row.event!, first = firstOf(row), mark = useDone();
   const give = async (to: string) => { if ((await run({ type: 'assign', key: newKey(), eventIds: [e.id], to })).ok) after(); };
   if (e.stage === 'booked') {
     const b = state.bookings[e.id], by = b ? memberName(b.by) : 'Not recorded', owed = row.task && row.task.due.slice(0, 10) <= TODAY, days = daysOf(state, e);
-    const facts = <dl><div><dt>Photographer</dt><dd>{by}</dd></div><div><dt>Amount</dt><dd>{b?.amount ?? 'Not recorded'}</dd></div><div><dt>Confirmed by</dt><dd>{b?.evidence ?? 'Not recorded'}</dd></div>{days.map((d) => <div key={d}><dt>{days.length > 1 ? shortDate(d) : 'That day'}</dt><dd><Places room={roomOn(state, d)} /></dd></div>)}</dl>, alter = <button className="btn" onClick={() => open('change', row)}>Change booking</button>;
-    if (row.blocked) return <Card title={`Booked. You cannot write to ${first}`}><Restriction row={row} />{facts}<p className="acts"><button className="btn main" onClick={() => open('reply', row)}>Record what they said</button>{alter}</p></Card>;
+    const facts = <dl><div><dt>Photographer</dt><dd>{by}</dd></div><div><dt>Amount</dt><dd>{b?.amount ?? 'Not recorded'}</dd></div><div><dt>Confirmed by</dt><dd>{b?.evidence ?? 'Not recorded'}</dd></div>{days.map((d) => <div key={d}><dt>{days.length > 1 ? shortDate(d) : 'That day'}</dt><dd><Places room={roomOn(state, d)} /></dd></div>)}</dl>, alter = <button className="btn" onClick={() => open('change', row)}>Change booking</button>, done = isDone(state, e.id), over = canBeDone(state, e), past = over && lastDay(state, e)! < TODAY, next = done ? stepsOf(state, e.id).find((x) => !ticked(state, e.id, x)) : undefined;
+    const title = done ? (partOf(state, e) === 'finished' ? 'Everything is done' : 'The shoot is done') : e.day ? `Booked, ${daysLeft(e.day)}` : 'Booked', happened = over && !past && <button className="btn" onClick={async () => { if ((await mark(e.id, true)).ok) after(); }}>Mark as done</button>;
+    if (row.blocked) return <Card title={`Booked. You cannot write to ${first}`}><Restriction row={row} />{facts}<p className="acts"><button className="btn main" onClick={() => open('reply', row)}>Record what they said</button>{alter}{happened}</p>{past && <Happened row={row} />}</Card>;
     // Somebody booked can still write, and can still be owed an answer.
-    if (owed || anyway) return <><Steps key={row.task?.id ?? 'x'} row={row} done={() => { setAnyway(false); after(); }} /><section className="facts"><h2>The booking</h2>{facts}<p className="acts">{alter}</p></section></>;
-    return <Card title={e.day ? `Booked, ${daysLeft(e.day)}` : 'Booked'} why={row.task && `${row.task.why}, ${shortDate(row.task.due)}.`}>{facts}
-      <p className="acts"><button className="btn main" onClick={() => { setAnyway(true); after(); }}>{e.channel === 'phone' ? `Call ${first}` : `Write to ${first}`}</button>{alter}</p></Card>;
+    if (owed || anyway) return <><Steps key={row.task?.id ?? 'x'} row={row} done={() => { setAnyway(false); after(); }} /><section className="facts"><h2>The booking</h2>{facts}{past ? <><h3>Did this shoot happen?</h3><Happened row={row} /></> : <p className="acts">{alter}{happened}</p>}</section></>;
+    if (past) return <Card title="Did this shoot happen?" why={`It was booked for ${shortDate(lastDay(state, e)!)}.`}>{facts}<Happened row={row} main /></Card>;
+    return <Card title={title} why={row.task ? `${row.task.why}, ${shortDate(row.task.due)}.` : next && `Next: ${next.text.toLowerCase()}, ${shortDate(next.due)}.`}>{facts}
+      <p className="acts"><button className="btn main" onClick={() => { setAnyway(true); after(); }}>{e.channel === 'phone' ? `Call ${first}` : `Write to ${first}`}</button>{alter}{happened}</p></Card>;
   }
   const acts = actionsFor(state, row);
   if (row.blocked) return <Card title={`You cannot write to ${first}`}><Restriction row={row} /><p>If {first} writes or calls, record it here.</p><p className="acts"><button className="btn main" onClick={() => open('reply', row)}>Record what they said</button>{acts.some((a) => a.id === 'close') && <button className="btn" onClick={() => open('close', row)}>Close this follow-up</button>}</p></Card>;
@@ -49,6 +54,7 @@ function Steps({ row, done }: { row: Row; done: () => void }) {
     <h2 tabIndex={-1}>{title}</h2>
     {step === 1 && <p className="why">{row.task?.why ?? row.why}.</p>}
     {step === 1 && !call && <>
+      <UseTemplate row={row} w={w} /><Subject w={w} />
       <Field label={e.channel === 'public' ? 'Reply that anyone can read' : `${e.channel === 'email' ? 'Email' : 'Text'} to ${e.address}`} error={w.problem} hint={e.channel === 'public' ? 'Leave out names, prices, emails and phone numbers.' : w.hint}>{(x) => <textarea {...x} ref={w.box} rows={6} value={w.text} onChange={(v) => w.setText(v.target.value)} />}</Field>
       {e.missing.length > 0 && e.channel !== 'public' && <fieldset className="asks"><legend>Ask about</legend>{e.missing.map((m) => <label key={m.label}><input type="checkbox" checked={w.text.includes(m.ask)} onChange={() => w.toggle(m.ask)} /><span>{m.label}</span></label>)}</fieldset>}
       <p className="acts"><button className="btn main" disabled={w.problems.length > 0} onClick={async () => { if (await w.copy()) to(2); }}><Copy aria-hidden className="i" />{copyLabel[e.channel]}</button><button className="btn" onClick={() => open('reply', row)}>{cap(first)} replied</button>{e.channel === 'public' && <button className="btn" onClick={() => open('contact', row)}>Add their contact details</button>}</p>

@@ -45,7 +45,7 @@ const WILL: [RegExp, string][] = [[/^Finishes/, 'This task is done'], [/^Cancels
 export const willSay = (will: string[]) => { const out = [...new Set(will.map((w) => WILL.find(([re]) => re.test(w))?.[1] ?? w.replace('Reminds you', 'We remind you')).filter(Boolean))]; return out.length ? `${out.join('. ')}.` : ''; };
 
 export interface Msg { at: string; from: 'customer' | 'studio'; channel: Channel; text: string; via?: string }  // via: it came from an address that is not on the record
-export interface Booking { amount: string; evidence: string; deposit: 'received' | 'not recorded'; by?: string }  // by is a team member's id
+export interface Booking { amount: string; evidence: string; deposit: 'received' | 'not recorded'; by?: string; done?: { on: string; by: string } | null }  // by is a team member's id
 export interface Member { id: string; name: string; role: 'owner' | 'member'; role_title: string; shoots: boolean; signs_in: boolean }
 /** Who works here. The person looking at the screen always has the id "you". The server sends the list. */
 export let TEAM: Member[] = [];

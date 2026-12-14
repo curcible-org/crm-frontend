@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { act, isRemote, type AnyCommand, type CrmCommand } from '../src/core/crm.ts';
 import { addDays, setNow, setStudio, type Channel } from '../src/core/model.ts';
 import { setTeam, type Member, type Studio } from '../src/core/studio.ts';
-import { ensureWays, later, owing, told, worthOf } from './stage2.ts';
+import { dueSteps, ensureWays, later, listOf, owing, told, worthOf } from './stage2.ts';
 import { SAMPLE_NOW, makeStudio } from '../tests/sample.ts';
 
 type Any = Record<string, any>;
@@ -43,7 +43,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
   const api = { spaces, users, sessions, now, down: '' as '' | 'before' | 'after', slow: 0, requests: [] as { method: string; path: string; body: any }[], lastInvite: '' };
   const refuse = (status: number, detail: string, code?: string): never => { throw { status, detail, code }; };
 
-  const view = (s: Space, me: Any) => { const { receipts: _, failNextSave: _f, ...state } = swap(s.state, me.id, 'you') as Any; state.money = owing(s.state, api.now.slice(0, 10)); state.merges = (state.merges ?? []).map(({ other: _o, ...m }: Any) => m); return { state, version: s.version, now: api.now, team: s.team.map(({ user: _u, ...m }) => ({ ...m, id: m.id === me.id ? 'you' : m.id })) }; };
+  const view = (s: Space, me: Any) => { const { receipts: _, failNextSave: _f, ...state } = swap(s.state, me.id, 'you') as Any; state.money = owing(s.state, api.now.slice(0, 10)); state.due = dueSteps(s.state, api.now.slice(0, 10)); state.checklist = listOf(s.state); state.merges = (state.merges ?? []).map(({ other: _o, ...m }: Any) => m); return { state, version: s.version, now: api.now, team: s.team.map(({ user: _u, ...m }) => ({ ...m, id: m.id === me.id ? 'you' : m.id })) }; };
   function command(s: Space, me: Any, c: AnyCommand & Any, seen: number) {
     const answer = (r: Any) => { const { team: _, ...v } = view(s, me); return { ...r, ...v }; }, no = (errors: Record<string, string>, more: Any = {}) => answer({ ok: false, message: Object.values(errors)[0], errors, ...more });
     const was = s.receipts[c.key]; if (was) return was.what === JSON.stringify(c) ? answer({ ok: true, message: 'Already saved. Nothing was repeated.', replayed: true, subject_id: was.subject }) : no({ form: 'This action was already used with different details.' });
@@ -58,7 +58,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     const MATCH = { match: 'This number or email is already on file. Is it the same person?' };
     if (!isRemote(c)) {
       if (c.type === 'addEnquiry') { const m = onFile(c.address); if (m.length && c.name.trim().length > 1) return no(MATCH, { matches: m }); }
-      const bad = later.before(next, c, me, api.now); if (bad) return no(bad); const r = run(c, c.sent); if (!r.ok) return no(r.errors!); later.after(next, c, me, api.now, id); if (c.type === 'addEnquiry' && c.contactId) { const e = next.events.find((x) => x.id === subject)!, made = e.contactId; e.contactId = c.contactId; next.contacts = next.contacts.filter((x) => x.id !== made); }
+      const bad = later.before(next, c, me, api.now); if (bad) return no(bad); const done = next.bookings[c.eventId]?.done, r = run(c, c.sent); if (!r.ok) return no(r.errors!); later.after(next, c, me, api.now, id, done); if (c.type === 'addEnquiry' && c.contactId) { const e = next.events.find((x) => x.id === subject)!, made = e.contactId; e.contactId = c.contactId; next.contacts = next.contacts.filter((x) => x.id !== made); }
     } else if (later.has(c.type)) { const r = later.run(next, c, me, id, api.now, s.w); if (r.errors) return no(r.errors, r.more); next = r.state!; message = r.message!; subject = r.subject; did = r.what;
     } else if (c.type === 'takeLead') {
       if (!found) return no({ form: 'This lead is no longer here.' }); if (found.status === 'taken') return no({ form: 'This lead is already an enquiry.' });
@@ -173,7 +173,7 @@ function swap(s: Studio, from: string, to: string): Studio {
   for (const b of Object.values(x.bookings)) if (b.by || from === 'you') b.by = f(b.by ?? 'you');
   return x;
 }
-if (process.argv[1]?.endsWith('fake-api.ts')) { const { server, api } = makeApi(), many = Number(process.env.LEADS ?? 0);
+if (process.argv[1]?.endsWith('fake-api.ts')) { const { server, api } = makeApi(process.env.NOW ? { now: process.env.NOW } : {}), many = Number(process.env.LEADS ?? 0);
   // LEADS=1000 fills the first studio, to see how long lists behave.
   for (let i = 0; i < many; i++) api.spaces.s1.leads.push(lead(`many${i}`, `Business ${i + 1}`, worth((i * 37) % 60, 'unknown', null, null, 'Holds events near you.')));
   const port = Number(process.env.PORT ?? 5198); server.listen(port, '127.0.0.1', () => console.log(`Practice server on http://127.0.0.1:${port}`)); }

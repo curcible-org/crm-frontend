@@ -44,9 +44,15 @@ export type ServerCommand =
   | (K & { type: 'notSame'; contactIds: string[] })
   | (K & { type: 'pay'; eventId: string; kind: 'payment' | 'refund'; on: string; amount: string; how: string; note: string; over?: boolean; confirmed: boolean })
   | (K & { type: 'crossOut'; eventId: string; paymentId: string; reason: string })
-  | (K & { type: 'plan'; eventId: string; parts: TypedPart[] });
+  | (K & { type: 'plan'; eventId: string; parts: TypedPart[] })
+  | (K & { type: 'done'; eventId: string; done: boolean })
+  | (K & { type: 'step'; eventId: string; stepId: string; done: boolean })
+  | (K & { type: 'steps'; eventId: string; steps: { id?: string; text: string; due: string }[] })
+  | (K & { type: 'checklist'; items: { id?: string; text: string; days: number; money?: boolean }[] })
+  | (K & { type: 'template'; id?: string; name: string; for: 'any' | 'email' | 'text'; use: string; subject: string; text: string })
+  | (K & { type: 'templateOff'; id: string });
 export type AnyCommand = CrmCommand | ServerCommand;
-const REMOTE = new Set(['takeLead', 'dismissLead', 'deferLead', 'restoreLead', 'untakeLead', 'note', 'contact', 'addMessage', 'addPartner', 'removePartner', 'package', 'packageOff', 'unrestrict', 'customer', 'merge', 'unmerge', 'notSame', 'pay', 'crossOut', 'plan']);
+const REMOTE = new Set(['takeLead', 'dismissLead', 'deferLead', 'restoreLead', 'untakeLead', 'note', 'contact', 'addMessage', 'addPartner', 'removePartner', 'package', 'packageOff', 'unrestrict', 'customer', 'merge', 'unmerge', 'notSame', 'pay', 'crossOut', 'plan', 'done', 'step', 'steps', 'checklist', 'template', 'templateOff']);
 export const isRemote = (c: AnyCommand): c is ServerCommand => REMOTE.has(c.type);
 const OURS = new Set(['assign', 'remind', 'quote', 'lose', 'restrict', 'deposit', 'settle', 'discard', 'capacity', 'day', 'signOff', 'learn', 'cancel', 'reopen']);
 const isOurs = (c: CrmCommand): c is Ours => OURS.has(c.type);

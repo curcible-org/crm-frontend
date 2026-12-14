@@ -33,3 +33,15 @@ dialog.finding { width: min(620px, calc(100vw - 24px)); max-width: none; margin:
 .book .dep small { display: block; font-size: 14px; color: var(--slate); } .book .dep .link { display: block; min-height: 26px; } .plain.paytable td:nth-child(2) { width: auto; } .paytable { margin-top: 10px; }
 @media (max-width: 560px) { .part1 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--tap); } .part1 > input:first-child { grid-column: 1 / -1; } .book .dep .link { margin-left: auto; } }
 @media (max-width: 560px) { .book .dep::before { content: 'Still owed: '; color: var(--slate); } }
+
+/* ---- after the shoot ---- */
+.steps li { border-top: 1px solid var(--line); } .steps :is(label, li > div) { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 12px; padding: 10px 0; align-items: start; overflow-wrap: anywhere; } .steps label { cursor: pointer; } .steps input { width: 20px; height: 20px; margin-top: 2px; } .steps small { display: block; font-size: 14px; color: var(--slate); }
+.autotick { width: 20px; height: 20px; margin-top: 2px; border: 1px dashed var(--edge); border-radius: 4px; display: grid; place-items: center; } .autotick.did { border-style: solid; color: var(--peacock); } .autotick .i { width: 15px; height: 15px; }
+.step1 { display: grid; grid-template-columns: minmax(0, 1fr) 150px var(--tap); gap: 6px; align-items: center; } .step1 > * { min-width: 0; } .step1 > input { width: 100%; } .step1 > small { grid-column: 1 / -1; color: var(--slate); font-size: 14px; } .step1 .unit { display: flex; align-items: center; gap: 8px; } .step1 .unit input { width: 76px; }
+.plan li > .acts { padding: 0 0 14px 158px; } .after .hint { margin-bottom: 8px; } .book .evd small { display: block; color: var(--slate); font-size: 14px; } .next .facts h3, .facts > h3 { font-size: 16px; margin: 12px 0 8px; }
+@media (max-width: 560px) { .step1 { grid-template-columns: minmax(0, 1fr) var(--tap); } .step1 > input:first-child { grid-column: 1 / -1; } .plan li > .acts { padding-left: 59px; } }
+
+/* ---- message templates ---- */
+.usetpl { display: grid; gap: 10px; justify-items: start; } .menu.left .menulist { right: auto; left: 0; max-height: 320px; overflow-y: auto; } .usetpl .menulist span { text-align: left; overflow-wrap: anywhere; } .usetpl small { display: block; font-size: 14px; color: var(--slate); } .asktpl { display: grid; gap: 8px; width: 100%; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--mist); }
+.subject { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; } .putin { display: flex; flex-wrap: wrap; gap: 6px; } .endhead { margin-top: 26px; }
+@media (max-width: 560px) { .subject { grid-template-columns: minmax(0, 1fr); } .subject .btn { justify-self: start; } }

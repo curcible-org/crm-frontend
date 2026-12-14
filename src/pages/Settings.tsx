@@ -15,9 +15,11 @@ import { ZONES, changeWorkspace, loadMe, useMe, whenAt, type Role, type Workspac
 import { Field, FormError, Tick, useErrorFocus } from '../app/forms.tsx';
 import { Activity, Blocked } from './Activity.tsx';
 import { Prices } from './Prices.tsx';
+import { Checklist } from '../app/after.tsx';
+import { Templates } from '../app/templates.tsx';
 import { focusOn, useForm, useKept, useStore, type Errors } from '../app/store.tsx';
 
-const PARTS = [['you', 'Your account'], ['studio', 'Studio'], ['team', 'Team'], ['booking', 'Shoots on one day'], ['days', 'Days that are different'], ['partners', 'Partners'], ['prices', 'Price list'], ['words', 'Message ending'], ['activity', 'Activity'], ['blocked', 'Do not contact'], ['connected', 'Connections']] as const;
+const PARTS = [['you', 'Your account'], ['studio', 'Studio'], ['team', 'Team'], ['booking', 'Shoots on one day'], ['days', 'Days that are different'], ['partners', 'Partners'], ['prices', 'Price list'], ['after', 'After a shoot'], ['messages', 'Messages'], ['activity', 'Activity'], ['blocked', 'Do not contact'], ['connected', 'Connections']] as const;
 
 export function Settings() {
   const { state, kept } = useStore(), owner = useMe().workspace.role === 'owner';
@@ -32,7 +34,8 @@ export function Settings() {
       <section id="set-days"><h2 tabIndex={-1}>Days that are different</h2><p>Close a day, or let one day take more or fewer shoots. Bookings already made are never removed.</p><Days /></section>
       <section id="set-partners"><h2 tabIndex={-1}>Partners</h2><p>Planners, venues and others who send you customers. You choose them when you add an enquiry.</p><Partners /></section>
       <section id="set-prices"><h2 tabIndex={-1}>Price list</h2><p>What you sell. A quote can start from a package and be changed for one customer.</p><Prices owner={owner} /></section>
-      <section id="set-words"><h2 tabIndex={-1}>Message ending</h2><p>Added to the end of every new email and text draft.</p><Ending /></section>
+      <section id="set-after"><h2 tabIndex={-1}>After a shoot</h2><p>What you do after every shoot, and how many days later. It is copied to a shoot when you mark it as done.</p><Checklist owner={owner} /></section>
+      <section id="set-messages"><h2 tabIndex={-1}>Messages</h2><p>Templates for messages you send often. You choose one where you write. Nothing is sent by itself.</p><Templates /><h3 className="endhead">Ending</h3><p>Added to the end of every new email and text draft.</p><Ending /></section>
       {owner && <section id="set-activity"><h2 tabIndex={-1}>Activity</h2><p>Who did what, newest first.</p><Activity /></section>}
       <section id="set-blocked"><h2 tabIndex={-1}>Do not contact</h2><Blocked owner={owner} /></section>
       <section id="set-connected"><h2 tabIndex={-1}>Connections</h2><Connections /></section>

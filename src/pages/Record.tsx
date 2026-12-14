@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 // One customer’s event: its dates and messages in one column, the next step beside it.
-import { ArrowLeft, ArrowRight, Ban, Bell, CalendarCog, CalendarX2, ChevronDown, Contact, MessageSquarePlus, MessageSquareReply, NotebookPen, PencilLine, ReceiptText, XCircle } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Ban, Bell, CalendarCog, CalendarX2, ChevronDown, Contact, MessageSquarePlus, MessageSquareReply, NotebookPen, PencilLine, ReceiptText, Undo2, XCircle } from 'lucide-react';
 import { TODAY, dayNum, month, shortDate } from '../core/model.ts';
 import type { Row } from '../core/rules.ts';
 import { daysOf } from '../core/capacity.ts';
@@ -10,6 +10,8 @@ import { Latest, NextStep } from '../app/NextStep.tsx';
 import { useFound } from '../app/found.ts';
 import { Perhaps } from '../app/people.tsx';
 import { Money } from '../app/payments.tsx';
+import { AfterShoot, useDone } from '../app/after.tsx';
+import { isDone } from '../core/after.ts';
 import { Quotes } from '../app/quotes.tsx';
 import { web } from '../app/reallead.ts';
 import { BY, focusOn, useStore } from '../app/store.tsx';
@@ -17,7 +19,7 @@ import { FoundRecord } from './FoundRecord.tsx';
 
 const PLACES: { [page: string]: string } = { today: 'Today', inbox: 'Inbox', followups: 'Follow-ups', pipeline: 'Pipeline', calendar: 'Calendar', bookings: 'Bookings', finder: 'Lead Finder', reports: 'Reports', leads: 'Leads', customers: 'Customers' };
 export function Record() {
-  const { state, route, href, open, kept, load } = useStore(), row = rowFor(state, route.id ?? ''), queue = buildToday(state).queue, { leads, offline: unread } = useFound(), lost = leads?.find((l) => l.id === route.id), moved = lost?.status === 'taken' ? lost.event_id : undefined;
+  const { state, route, href, open, kept, load } = useStore(), row = rowFor(state, route.id ?? ''), queue = buildToday(state).queue, { leads, offline: unread } = useFound(), mark = useDone(), lost = leads?.find((l) => l.id === route.id), moved = lost?.status === 'taken' ? lost.event_id : undefined;
   useEffect(() => { if (!row && moved) location.replace(href('record', moved)); }, [moved, !!row]);
   if (!row) { const gone = state.archive.find((a) => a.id === route.id); return gone ? <Closed a={gone} /> : lost ? <FoundRecord key={lost.id} lead={lost} /> : load !== 'ready' || (!leads && !unread) ? <div className="page record"><h1 className="sr" tabIndex={-1}>Customer record</h1><Ready what="this record"><div className="reading" role="status"><span className="sr">Reading this record</span><i /><i /><i /></div></Ready></div> : <div className="page"><h1 tabIndex={-1}>This record is no longer here</h1><Empty title="It may have been removed, or it belongs to another studio." action={<a className="btn" href={href('leads')}>Go to Leads</a>} /></div>; }
   const e = row.event!, i = queue.findIndex((r) => r.id === row.id), name = (r: Row) => r.who, lead = e.stage !== 'booked', mine = lead && e.owner, days = daysOf(state, e), from = kept.get('from') as string, person = from === 'customers' ? state.contacts.find((c) => c.id === kept.get('fromId')) : undefined;
@@ -39,7 +41,7 @@ export function Record() {
           {!row.blocked && <button onClick={() => open('remind', row)}><Bell aria-hidden className="i" />Set a reminder</button>}
           <button onClick={() => open('change', row)}><CalendarCog aria-hidden className="i" />Change booking</button><button onClick={() => open('details', row)}><PencilLine aria-hidden className="i" />Change the details</button>
           {e.address && !row.blocked && <button onClick={() => open('restrict', row)}><Ban aria-hidden className="i" />Mark do not contact</button>}
-          <button onClick={() => open('cancel', row)}><CalendarX2 aria-hidden className="i" />Cancel this booking</button></Menu>}
+          {isDone(state, e.id) ? <button onClick={() => void mark(e.id, false)}><Undo2 aria-hidden className="i" />Mark as not done</button> : <button onClick={() => open('cancel', row)}><CalendarX2 aria-hidden className="i" />Cancel this booking</button>}</Menu>}
         {lead && <Menu label={<>More<ChevronDown aria-hidden className="i" /></>}>
           <button onClick={() => open('reply', row)}><MessageSquareReply aria-hidden className="i" />Record their reply</button>
           <button onClick={() => open('message', row)}><MessageSquarePlus aria-hidden className="i" />Add a message they sent</button><button onClick={() => open('note', row)}><NotebookPen aria-hidden className="i" />Write a note</button><button onClick={() => open('contact', row)}><Contact aria-hidden className="i" />Change contact details</button>
@@ -52,7 +54,7 @@ export function Record() {
       <div className="diary"><Also row={row} />{e.contactId && <Perhaps id={e.contactId} />}
         <Diary row={row} />
       </div>
-      <div className="beside"><Latest row={row} /><NextStep row={row} /><Money id={e.id} /><Quotes event={e} /><Facts row={row} /></div>
+      <div className="beside"><Latest row={row} /><NextStep row={row} /><AfterShoot event={e} /><Money id={e.id} /><Quotes event={e} /><Facts row={row} /></div>
     </div></Ready>
   </div>;
 }
