@@ -93,7 +93,7 @@ export function ChatPanel({ shut }: { shut: () => void }) {
     <div className="chatlog" ref={log} role="log" aria-label="Conversation" tabIndex={0}>
       {!items.length && <div className="hello"><h3>Who should we find today?</h3><p>{saved ? `Ask about your ${saved} saved leads, or describe the clients you want next.` : 'Tell me what you photograph and where, and I’ll look for people who might hire you.'}</p>
         <ul>{TIPS.map(([t, about, I]) => <li key={t}><button disabled={thinking} onClick={() => send(t)}><I aria-hidden className="i" /><span><strong>{t}</strong><small>{about}</small></span></button></li>)}</ul></div>}
-      {items.map((x) => <Row key={x.id} x={x} busy={thinking} again={x === last && x.kind === 'bot' && x.bad && asked ? () => void ask(asked) : undefined} />)}
+      {items.map((x) => <Row key={x.id} x={x} busy={thinking} again={x === last && x.kind === 'bot' && x.bad && !x.paused && asked ? () => void ask(asked) : undefined} />)}
       {thinking && <p className="dots" role="status"><i /><i /><i /><span className="sr">Agent is thinking</span></p>}
       {!thinking && last?.kind === 'bot' && <div className="nexts">{TIPS.filter(([t]) => !items.some((x) => x.kind === 'me' && x.text === t)).slice(0, 2).map(([t]) => <button key={t} onClick={() => send(t)}>{t}</button>)}</div>}
     </div>

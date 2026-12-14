@@ -7,7 +7,7 @@ export { over } from './found.ts';
 export type { FoundLead, Run, Search } from './found.ts';
 export type Item = { id: number } & (
   | { kind: 'me'; text: string }
-  | { kind: 'bot'; text: string; leads?: FoundLead[]; show?: string[]; open?: string[]; draft?: string | null; bad?: boolean }
+  | { kind: 'bot'; text: string; leads?: FoundLead[]; show?: string[]; open?: string[]; draft?: string | null; bad?: boolean; /** it stays refused until next month, so asking again does not help */ paused?: boolean }
   | { kind: 'offer'; search: Search; busy?: boolean }
   | { kind: 'run'; search: Search; run: Run });
 interface State { items: Item[]; thinking: boolean; offline: boolean }
@@ -85,7 +85,7 @@ export async function ask(text: string, record = openRecord()) {
     notes = [];
     add({ kind: 'bot', text: a.reply, leads: a.leads, open: a.open ?? [], draft: a.draft });
     if (a.search && !searching()) { set({ items: state.items.filter((x) => x.kind !== 'offer' || x.busy) }); add({ kind: 'offer', search: a.search }); }
-  } catch (e) { if (here !== where) return; add({ kind: 'bot', text: said(e), bad: true }); }
+  } catch (e) { if (here !== where) return; add({ kind: 'bot', text: said(e), bad: true, paused: e instanceof ApiError && e.status === 402 }); }
   set({ thinking: false });
 }
 /** The customer whose record is open, so “write to them” means that person. */
