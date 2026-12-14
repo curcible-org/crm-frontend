@@ -5,8 +5,10 @@ import { blockedWay, customers, perhapsSame, plain, sameWay, type Customer, type
 import type { AnyCommand } from '../core/crm.ts';
 import { Field, Shell, Tick, Who } from './forms.tsx';
 import { CONFLICT } from './sync.ts';
-import { useForm, useKept, useStore } from './store.tsx';
+import { focusOn, useForm, useKept, useStore } from './store.tsx';
 
+/** The comparison replaces the list, and back, while the form stays open. */
+const inForm = (selector: string) => setTimeout(() => document.querySelector<HTMLElement>(`dialog.form ${selector}`)?.focus(), 40);
 type Typed = Omit<Way, 'id'> & { id?: string };
 export function CustomerForm({ id, done }: { id?: string; done: (id?: string) => void }) {
   const { state } = useStore(), c = id ? customers(state).get(id) : undefined, p = `customer:${id ?? 'new'}:`, f = useForm(p, done), x = f.errors;
@@ -32,7 +34,7 @@ export function MergeForm({ id, done }: { id: string; done: (id?: string) => voi
   const { state, kept } = useStore(), all = customers(state), me = all.get(id), p = `merge:${id}:`, f = useForm(p, done), x = f.errors, [other, setOther] = useKept(`${p}other`, ''), [q, setQ] = useKept(`${p}q`, ''), [name, setName] = useKept(`${p}name`, ''), [sure, setSure] = useKept(`${p}sure`, false), [missing, setMissing] = useState<Record<string, string>>();
   const it = all.get(other), near = new Set(perhapsSame(state, id).map((c) => c.id)), t = plain(q.trim()), list = [...all.values()].filter((c) => c.id !== id && (t.length > 1 ? plain([c.name, ...c.ways.map((w) => w.address)].join(' ')).includes(t) : near.has(c.id))).slice(0, 8);
   if (!me) return <p>This customer is no longer here.</p>;
-  if (!it) return <div className="pickone"><Field label="Who is the same person?" hint="Type a name, number or email.">{(a) => <input {...a} type="search" autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} />}</Field>{list.length > 0 ? <ul className="people">{list.map((c) => <li key={c.id}><strong>{c.name}</strong><span>{c.ways.map((w) => w.address).join(', ') || 'No number or email'}</span><button className="btn small" aria-label={`Compare with ${c.name}`} onClick={() => setOther(c.id)}>Compare</button></li>)}</ul> : t.length > 1 && <p role="status">Nobody matches.</p>}</div>;
+  if (!it) return <div className="pickone"><Field label="Who is the same person?" hint="Type a name, number or email.">{(a) => <input {...a} type="search" autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} />}</Field>{list.length > 0 ? <ul className="people">{list.map((c) => <li key={c.id}><strong>{c.name}</strong><span>{c.ways.map((w) => w.address).join(', ') || 'No number or email'}</span><button className="btn small" aria-label={`Compare with ${c.name}`} onClick={() => { setOther(c.id); inForm('.compare h3'); }}>Compare</button></li>)}</ul> : t.length > 1 && <p role="status">Nobody matches.</p>}</div>;
   const names = [...new Set([me.name, it.name])], chosen = names.length === 1 ? names[0] : names.includes(name) ? name : '';
   const cmd: AnyCommand = { type: 'merge', key: f.key, keepId: id, otherId: it.id, name: chosen, confirmed: sure };
   const send = async () => {
@@ -40,10 +42,10 @@ export function MergeForm({ id, done }: { id: string; done: (id?: string) => voi
     if (!(await f.send(cmd))) setSure(false); // look again before the next try
   };
   const e = { ...x, ...missing };
-  const side = (c: Customer) => <div className="one"><h3>{c.name}</h3><ul>{c.ways.map((w) => <li key={w.id}>{w.address}{blockedWay(state, w) && <small className="late">Do not contact</small>}</li>)}{!c.ways.length && <li>No number or email</li>}</ul><p>{c.parts.length} {c.parts.length === 1 ? 'event' : 'events'}{c.parts.length > 0 && `: ${c.parts.map((p) => p.event.title).join(', ')}`}</p>{c.note && <p className="prewrap">{c.note}</p>}</div>;
+  const side = (c: Customer) => <div className="one"><h3 tabIndex={-1}>{c.name}</h3><ul>{c.ways.map((w) => <li key={w.id}>{w.address}{blockedWay(state, w) && <small className="late">Do not contact</small>}</li>)}{!c.ways.length && <li>No number or email</li>}</ul><p>{c.parts.length} {c.parts.length === 1 ? 'event' : 'events'}{c.parts.length > 0 && `: ${c.parts.map((p) => p.event.title).join(', ')}`}</p>{c.note && <p className="prewrap">{c.note}</p>}</div>;
   return <Shell name="merge" busy={f.busy} errors={x} command={cmd} submit="Join them" onSubmit={() => void send()} after="Both become one customer. Every event, quote, booking and message stays as it is, and blocks stay. You can undo this for 30 days.">
     {x?.form === CONFLICT && <p className="note">Below is how both records are now. Look at them, then tick the box again.</p>}
-    <div className="compare">{side(me)}{side(it)}</div><p><button type="button" className="link" onClick={() => { setOther(''); setName(''); setSure(false); kept.delete(`${p}q`); setMissing(undefined); f.setErrors(undefined); }}>Choose somebody else</button></p>
+    <div className="compare">{side(me)}{side(it)}</div><p><button type="button" className="link" onClick={() => { setOther(''); setName(''); setSure(false); kept.delete(`${p}q`); setMissing(undefined); f.setErrors(undefined); inForm('.pickone input'); }}>Choose somebody else</button></p>
     {names.length > 1 && <fieldset className="opts"><legend>Which name stays?</legend>{names.map((n) => <label key={n}><input type="radio" name="staying" checked={chosen === n} aria-invalid={e.name ? true : undefined} onChange={() => setName(n)} /><span>{n}</span></label>)}{e.name && !chosen && <p className="err"><TriangleAlert aria-hidden className="i" />{e.name}</p>}</fieldset>}
     <Tick label="This is the same person" checked={sure} set={setSure} error={sure ? undefined : e.confirmed} />
   </Shell>;
@@ -52,5 +54,5 @@ export function MergeForm({ id, done }: { id: string; done: (id?: string) => voi
 /** Only a question. Two planners can share one address, so a person decides. */
 export function Perhaps({ id }: { id: string }) {
   const { state, open, run, newKey, kept, href } = useStore(), list = perhapsSame(state, id);
-  return <>{list.map((c) => <div className="note perhaps" key={c.id}><div><p><strong>Perhaps the same person:</strong> <a className="link" href={href('customers', c.id)}>{c.name}</a> has the same number or email.</p><p className="acts"><button className="btn small" onClick={() => { kept.set(`merge:${id}:other`, c.id); open('merge', undefined, undefined, id); }}>Compare<ArrowRight aria-hidden className="i" /></button><button className="btn small" onClick={() => void run({ type: 'notSame', key: newKey(), contactIds: [id, c.id] })}>Not the same</button></p></div></div>)}</>;
+  return <>{list.map((c) => <div className="note perhaps" key={c.id}><div><p><strong>Perhaps the same person:</strong> <a className="link" href={href('customers', c.id)}>{c.name}</a> has the same number or email.</p><p className="acts"><button className="btn small" onClick={() => { kept.set(`merge:${id}:other`, c.id); open('merge', undefined, undefined, id); }}>Compare<ArrowRight aria-hidden className="i" /></button><button className="btn small" onClick={() => void run({ type: 'notSame', key: newKey(), contactIds: [id, c.id] }).then((r) => { if (r.ok) focusOn('h1'); })}>Not the same</button></p></div></div>)}</>;
 }
