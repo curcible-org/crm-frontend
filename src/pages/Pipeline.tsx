@@ -26,7 +26,7 @@ export function Pipeline() {
   };
   return <div className={`page pipeline ${as}`}>
     <Head title="Pipeline" sub={load === 'ready' ? counted(all.filter((l) => l.stage !== 'Booked').length, 'open enquiry', 'open enquiries') : ' '} quiet>
-      <label className="inline">Assigned to<select value={owner} onChange={(e) => setOwner(e.target.value)}><option value="">Anybody</option>{owners.map((o) => <option key={o}>{o}</option>)}</select></label>
+      <label className="inline"><span className="sr">Assigned to</span><select value={owner} onChange={(e) => setOwner(e.target.value)}><option value="">Assigned to anyone</option>{owners.map((o) => <option key={o}>{o}</option>)}</select></label>
       <Seg label="Layout" value={as} set={setAs} options={[['board', 'Board'], ['list', 'List']]} /></Head>
     <Ready what="the pipeline">{!all.length ? <Empty title="No enquiries here" action={owner ? <button className="btn" onClick={() => setOwner('')}>Show everybody’s</button> : <button className="btn main" onClick={() => open('add')}>New enquiry</button>}>{owner ? '' : 'Each enquiry becomes a card here, from the first message to the booking.'}</Empty> : <div className="lanes" tabIndex={as === 'board' ? 0 : undefined} role="group" aria-label="Stages">{STAGES.map(([stage, means, kind]) => {
       const list = all.filter((l) => l.stage === stage), n = more[stage] ?? 12, total = stage === 'Quoted' || stage === 'Booked' ? sums(list) : [];

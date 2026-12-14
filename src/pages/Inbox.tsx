@@ -22,7 +22,7 @@ export function Inbox() {
   return <div className={`inbox ${route.id ? 'reading-one' : ''}`}>
     <section className="talks" aria-label="Conversations">
       <Head title="Inbox" sub={load === 'ready' ? `${asked.length} ${asked.length === 1 ? 'needs' : 'need'} an answer${state.strays.length ? `, ${state.strays.length} to match` : ''}` : ' '} quiet><button className="btn" onClick={() => form('message')}><Plus aria-hidden className="i" />Add a message</button></Head>
-      <nav className="tabs" aria-label="Show">{tabs.map(([id, label, n]) => <button key={id} aria-pressed={show === id} onClick={() => { setShow(id); if (route.id) location.hash = href('inbox'); }}>{label}<span className="n">{n}</span></button>)}</nav>
+      <nav className="tabs" aria-label="Show">{tabs.map(([id, label, n]) => <button key={id} aria-pressed={show === id} onClick={() => { setShow(id); if (route.id) location.hash = href('inbox'); }}>{label}{n > 0 && <span className="n">{n}</span>}</button>)}</nav>
       <div className="find"><Search aria-hidden className="i" /><input type="search" aria-label="Find a conversation" placeholder="Name or words" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       <Ready what="messages"><ul>
         {show === 'unplaced' ? strays.map((m) => <li key={m.id}><a href={href('inbox', m.id)} aria-current={openId === m.id ? 'true' : undefined}><span className="top"><strong>{m.from}</strong><time>{when(m.at)}</time></span><span className="bit">{m.text}</span><span className="meta"><ChannelIcon channel={m.channel} />Unmatched</span></a></li>)

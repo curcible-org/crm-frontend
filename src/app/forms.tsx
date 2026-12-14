@@ -126,7 +126,7 @@ function ContactForm({ row, done }: P) {
   const send = () => { const a = addressError(way, address), errors = { ...(name.trim().length < 2 && { name: 'Enter the customer’s name.' }), ...(a && { address: a }) }; if (Object.keys(errors).length) f.setErrors(errors); else void f.send(cmd); };
   return <Shell name="contact" busy={f.busy} row={row} errors={x} command={cmd} submit="Save contact details" onSubmit={send} after="An address that is marked do not contact stays blocked. Nothing is sent.">
     <Field label="Customer’s name" error={x?.name}>{(a) => <input {...a} type="text" autoComplete="off" value={name} onChange={(v) => setName(v.target.value)} />}</Field>
-    <Ways legend="They want a reply by" value={way} set={setWay} />
+    <Ways legend="Reply by" value={way} set={setWay} />
     <Field label={way === 'email' ? 'Email address' : 'Phone number'} error={x?.address}>{(a) => <input {...a} type={way === 'email' ? 'email' : 'tel'} autoComplete="off" value={address} onChange={(v) => setAddress(v.target.value)} />}</Field>
   </Shell>;
 }
@@ -256,8 +256,8 @@ function Add({ done, contactId }: { done: P['done']; contactId?: string }) {
   const text = (label: string, value: string, set: (v: string) => void, error?: string, type = 'text') => <Field label={label} error={error}>{(x) => <input {...x} type={type} value={value} autoComplete="off" onChange={(v) => set(v.target.value)} />}</Field>;
   return <Shell name="add" busy={f.busy} errors={e} command={cmd} submit="Add enquiry" onSubmit={() => f.send(cmd)}>
     {!!f.matches?.length && <Who matches={f.matches} who={who} set={setWho} error={e?.match} />}
-    <div className="pair">{!contactId && text('Customer’s name', name, setName, e?.name)}{text('What they are celebrating', celebration, setCelebration, e?.celebration)}</div>
-    <Ways legend="They want a reply by" value={via as Way} set={setVia} />
+    <div className="pair">{!contactId && text('Customer’s name', name, setName, e?.name)}{text('Event', celebration, setCelebration, e?.celebration)}</div>
+    <Ways legend="Reply by" value={via as Way} set={setVia} />
     <div className="pair">{text(via === 'email' ? 'Email address' : 'Phone number', address, setAddress, e?.address, via === 'email' ? 'email' : 'tel')}{text('City', city, setCity, e?.city)}</div>
     <div className="pair"><Field label="Event date" error={e?.day} hint="Optional">{(x) => <input {...x} type="date" value={day} min={TODAY} onChange={(v) => setDay(v.target.value)} />}</Field>
       {state.partners.length > 0 && <Field label="Referred by">{(x) => <select {...x} value={referral} onChange={(v) => setReferral(v.target.value)}><option value="">Nobody</option>{state.partners.map((p) => <option key={p}>{p}</option>)}</select>}</Field>}</div>

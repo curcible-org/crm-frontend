@@ -60,7 +60,7 @@ export const whyOf = (l: FoundLead) => TELLS.flatMap((t) => reasonsOf(l).find((r
 export const againstOf = (l: FoundLead) => { const r = TELLS.flatMap((t) => reasonsOf(l).find((x) => t.test(x)) ?? [])[0] ?? ''; return /less than your lowest/i.test(r) ? 'Below your lowest price' : r; };
 export const wantedOn = (l: FoundLead) => (l.wanted_on ? (/^\d{4}-\d\d-\d\d$/.test(l.wanted_on) ? shortDate(l.wanted_on) : l.wanted_on) : '');
 /** A post is as fresh as the day it was written. A business did not ask for anything: it was only found. */
-export const seen = (l: FoundLead, now = Date.now()) => { const t = age(l, now); return l.intent === 'asked' || l.posted_at || t === 'Not known' ? t : `Found ${t.toLowerCase()}`; };
+export const seen = (l: FoundLead, now = Date.now()) => { const t = age(l, now); return l.intent === 'asked' || l.posted_at || t === 'Not known' ? t : /hour/.test(t) ? 'Found today' : `Found ${t.toLowerCase()}`; };
 export const age = (l: FoundLead, now = Date.now()) => {
   const h = Math.max(0, (now - Date.parse(since(l))) / 36e5); if (Number.isNaN(h)) return 'Not known';
   const say = (n: number, x: string) => `${n} ${x}${n === 1 ? '' : 's'} ago`; return h < 1 ? 'Within the hour' : h < 24 ? say(Math.floor(h), 'hour') : h < 24 * 60 ? say(Math.floor(h / 24), 'day') : say(Math.floor(h / 24 / 30), 'month');

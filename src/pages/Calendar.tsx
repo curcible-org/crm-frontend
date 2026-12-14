@@ -36,7 +36,7 @@ function Season() {
         return <li key={sat} className={`${here.length ? 'has' : ''} ${hot.length ? 'care' : ''} ${past ? 'past' : ''}`}><p className="wk">{dayNum(sat)}–{dayNum(sun)}</p>
           {here.slice(0, 3).map((l) => <Entry key={l.id} l={l} />)}
           {here.length > 3 && <span className="rest">and {here.length - 3} more</span>}
-          {hot.map((x) => <a key={x} className="link cmp" href={href('calendar', x)}>Compare {use.find((u) => u.day === x)!.leads.length} for {weekday(x)} {dayNum(x)}</a>)}
+          {hot.map((x) => <a key={x} className="link cmp" href={href('calendar', x)} aria-label={`Compare ${use.find((u) => u.day === x)!.leads.length} for ${weekday(x)} ${dayNum(x)}`}>Compare {use.find((u) => u.day === x)!.leads.length}</a>)}
           {!past && !here.length && <button className="addday" aria-label={`New enquiry for ${longDate(sat)}`} onClick={() => { kept.set('add:day', sat); open('add'); }}><Plus aria-hidden className="i" /></button>}</li>;
       })}</ol>{!any && <p className="none">Nothing recorded</p>}</section>;
     })}</div>

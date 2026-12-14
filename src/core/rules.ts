@@ -256,7 +256,7 @@ export function apply(prev: State, cmd: Command): Result {
       const errors: Record<string, string> = {}, a = cmd.address.trim();
       if (cmd.name.trim().length < 2) errors.name = 'Enter the customer’s name.';
       if (cmd.via === 'email') { if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(a)) errors.address = 'Enter an address like name@example.com.'; } else if (digits(a).length !== 10) errors.address = 'Enter a 10-digit number.';
-      if (!cmd.celebration.trim()) errors.celebration = 'Say what they are celebrating.';
+      if (!cmd.celebration.trim()) errors.celebration = 'Enter the event, such as a wedding.';
       if (!cmd.city.trim()) errors.city = 'Enter the city.';
       if (cmd.day && cmd.day < TODAY) errors.day = 'This date has passed.';
       if (Object.keys(errors).length) return no(prev, errors);

@@ -65,7 +65,7 @@ test('Today counts what the server calls new and good, and never a business that
 test('a title says the kind of shoot once, and a business is found, not fresh', () => {
   assert.equal(titleOf(lead('a', { name: 'Looking for a wedding photographer', matched_service: 'wedding' })), 'Looking for a wedding photographer');
   assert.equal(titleOf(lead('a', { name: 'Maple Hall', matched_service: 'wedding' })), 'Weddings: Maple Hall');
-  const now = Date.parse('2026-12-14T12:00:00Z'); assert.equal(seen(lead('a', { intent: 'cold' }), now), 'Found 2 hours ago'); assert.equal(seen(lead('a', { intent: 'asked' }), now), '2 hours ago');
+  const now = Date.parse('2026-12-14T12:00:00Z'); assert.equal(seen(lead('a', { intent: 'cold' }), now), 'Found today'); assert.equal(seen(lead('a', { intent: 'asked' }), now), '2 hours ago');
 });
 test('why finds were left out is added up, and said when nothing was found', () => {
   const run = (...summaries: string[]): Run => ({ run_id: 'r', status: 'completed', errors: [], steps: summaries.map((summary, i) => ({ id: String(i), node: 'collect', source: 'u', status: 'done', summary })), created_at: '', finished_at: '' });

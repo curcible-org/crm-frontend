@@ -53,12 +53,12 @@ input:not([type=checkbox], [type=radio]), select, textarea { border-color: var(-
   .ask, .lastrun.note { background: #fff; border: 1px solid var(--hair); box-shadow: var(--shade); } .ask { padding: 16px 18px; } .brief { font-size: 15.5px; } .lastrun.care { background: var(--petal); border-color: #ecd9ab; } .ask.plain { row-gap: 4px; } .lastrun { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 22px; } .lastrun > :not(details), .lastrun > details[open] { flex: 1 1 100%; } .lastrun .plainopen summary { font-size: 14.5px; padding: 4px 0 0; }
 
   /* Pipeline and Calendar */
-  .board .lanes > section { background: #e9eef0; border-width: 1px; padding: 10px 8px; gap: 8px; } .board .lanes li { border-color: var(--hair); box-shadow: var(--shade); } .board .lanes li:hover { border-color: #b4c3c8; } .lanes h2 { font-size: 15px; } .lanes header p, .lanes .reason { font-size: 13.5px; } .board .lanes header { min-height: 44px; }
+  .board .lanes > section { background: #e9eef0; border-width: 1px; padding: 10px 8px; gap: 8px; } .board .lanes li { border-color: var(--hair); box-shadow: var(--shade); } .board .lanes li:hover { border-color: #b4c3c8; } .lanes h2 { font-size: 15px; } .lanes header p, .lanes .reason { font-size: 13.5px; } .board .lanes header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 8px; min-height: 0; }
   .pipeline.list .lanes { gap: 16px; } .pipeline.list .lanes > section { background: #fff; border: 1px solid var(--hair); border-radius: 10px; box-shadow: var(--shade); gap: 0; } .pipeline.list .lanes header { border-bottom-color: var(--hair); padding: 12px 16px; } .pipeline.list li { padding: 10px 16px; } .pipeline.list li:last-child { border-bottom: 0; } .pipeline.list .lanes > section > .hint { padding: 12px 16px; }
   .season { background: #fff; border: 1px solid var(--hair); border-radius: 10px; box-shadow: var(--shade); padding: 0 16px; } .season > section { border-top-color: var(--hair); } .season > section:first-child { border-top: 0; } .season h2 { font-size: 15.5px; } .season .wk, .season h2 small { font-size: 13.5px; } .month li:not(.dow, .care, .out) { background: #fff; } .versus li { background: #fff; border-width: 1px; } .daybar { border: 1px solid var(--hair); } .daybar:not(.care, .full, .over, .closed) { background: #fff; }
 
   /* Inbox */
-  .inbox > * { background: #fff; } .talks h1 { font-size: 22px; } .talks .tabs { padding: 0 14px; justify-content: space-between; } .talks .tabs button { padding: 0 3px; font-size: 13.5px; } .talks .tabs .n { margin-left: 3px; } .talks li a { font-size: 14.5px; border-top-color: var(--hair); }
+  .inbox > * { background: #fff; } .talks h1 { font-size: 22px; } .talks .head { gap: 10px 12px; } .talks .head .acts { gap: 8px; } .talks .tabs { padding: 0 14px; justify-content: space-between; } .talks .tabs button { padding: 0 3px; font-size: 13.5px; } .talks .tabs .n { margin-left: 3px; } .talks li a { font-size: 14.5px; border-top-color: var(--hair); }
 
   .page > .nothing, .page > * > .nothing { background: #fff; border: 1px solid var(--hair); border-radius: 10px; box-shadow: var(--shade); padding: 28px; max-width: none; } .nothing h2 { font-size: 18px; } .plan > .nothing { margin: 0; }
 }
@@ -69,5 +69,33 @@ input:not([type=checkbox], [type=radio]), select, textarea { border-color: var(-
 @container stage (min-width: 720.02px) and (max-width: 1080px) { .side nav a[aria-current] b { color: var(--ink); box-shadow: 0 0 0 2px #2e5863; } .side nav b { color: var(--ink); } }
 @container stage (min-width: 720.02px) and (max-width: 900px) { .offers .fresh { white-space: normal; } .offers .pay { min-width: 118px; } }
 @container stage (max-width: 720px) { :is(.plan, .follow, .sheets, .about) section > h2, .pipeline.list .lanes header { border-bottom-color: #b4c3c8; } .who .tile.big:not(.none) { border-width: 1px; border-color: #bfcbcf; } }
-@container stage (min-width: 1081px) and (max-width: 1200px) { .offers :is(td.none, .fresh) { white-space: normal; } .offers tbody th { width: 34%; } .offers .decide { flex-direction: column; } }
+@container stage (min-width: 1081px) and (max-width: 1200px) { .offers td.none { white-space: normal; } .offers tbody th { width: 34%; } .offers .decide { flex-direction: column; } }
 @container stage (min-width: 720.02px) and (max-width: 1080px) { .sheets > section { padding-inline: 14px; } .paytable :is(th, td) { padding-right: 8px; font-size: 14px; } .paytable thead th.num { white-space: normal; vertical-align: bottom; } .paytable :is(th, td):last-child { padding-right: 0; } }
+
+/* One calm ring while typing. Buttons and links keep the strong one, because only the keyboard shows it. */
+:is(input:not([type=checkbox], [type=radio]), select, textarea):focus-visible { outline: 2px solid var(--peacock); outline-offset: -1px; box-shadow: 0 0 0 3px rgb(37 89 107 / .16); } .findbox input:focus-visible, .chatbox textarea:focus-visible { outline: none; box-shadow: none; }
+.sorter select { color: var(--ink); } .placelite { display: none; } .ask > details + .btn { margin-top: 0; } .chip.found { border: 1px dashed #a9b8bd; background: none; } .chip.found .fr { display: none; } .cmp { white-space: nowrap; }
+
+@container stage (min-width: 720.02px) {
+  /* The name stands before the list of names, so the whole row has one height. */
+  .whoacts { align-items: center; } .whoacts .owner { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+  .board .lanes { grid-template-columns: repeat(5, minmax(168px, 1fr)); }
+  .leads .grid:not(.offers) .realname { min-width: 190px; max-width: 320px; } .book .dep .link { white-space: nowrap; } .offers .pay { white-space: nowrap; }
+  .offers .fresh { white-space: nowrap; } .season .ent strong { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
+  .thread > header { gap: 12px; padding-inline: 18px; } .thread > header h2 { font-size: 17px; } .reply .next { min-width: 0; } .next .ways3, .next > * { min-width: 0; }
+  .cash > div { grid-template-columns: 48px minmax(0, 1fr); }
+  /* The menu scrolls by itself, so signing out is always in reach. */
+  .side { overflow: hidden; } .side nav { flex: 1 1 auto; min-height: 0; overflow-y: auto; align-content: start; scrollbar-width: none; padding-bottom: 14px; mask-image: linear-gradient(#000 calc(100% - 18px), transparent); } .side .account { margin-top: 0; padding-top: 8px; }
+}
+@container stage (min-width: 1240.02px) and (max-width: 1500px) { .inbox { grid-template-columns: 322px minmax(0, 1fr) 340px; } .talks .tabs { padding: 0 12px; } .plan .line { grid-template-columns: 76px 46px minmax(120px, .8fr) minmax(170px, 1fr) auto; } }
+@media (max-height: 860px) { @container stage (min-width: 720.02px) and (max-width: 1080px) { .side :is(nav a, .finder1, .btn.add) { min-height: 41px; padding-block: 3px; } .side nav { gap: 5px; } .side nav > div + div { padding-top: 5px; } } }
+/* A small window: one column, whole words, and no list squeezed beside another. */
+@container stage (min-width: 720.02px) and (max-width: 900px) {
+  .offers :is(td.ev, .dt), .offers thead th:nth-child(2) { display: none; } .offers .placelite { display: inline; } .offers .placelite { color: var(--slate); } .offers .decide { flex-direction: row; } .offers .fresh, .offers thead th:nth-child(5) { display: none; } .offers .pay { width: 1%; } .offers .act { width: 150px; } .grid.book :is(thead th, tbody td, tbody th) { padding-inline: 8px; } .tools:not(.row) .sorter { flex-basis: auto; }
+  .tabs button { padding-inline: 9px; } .tools .find { flex: 1 1 150px; } .board .lanes { grid-template-columns: repeat(5, 176px); }
+  .bookings .seg button { padding-inline: 10px; } .record .beside > .latest { background: #fff; border: 1px solid var(--hair); border-radius: 10px; padding: 14px 18px; }
+  .follow .line { grid-template-columns: 70px minmax(0, 1.5fr) minmax(0, 1fr) auto; } .setgrid { grid-template-columns: minmax(0, 1fr); gap: 16px; } .setgrid > nav { display: none; } .goto { display: block; max-width: 340px; } .goto summary > span { font-weight: 400; } .goto summary > .i { margin-left: auto; } .goto .menulist { left: 0; right: 0; width: auto; max-width: none; max-height: 62dvh; overflow-y: auto; }
+  .inbox { display: block; height: 100%; overflow: auto; } .inbox > .talks { border: 0; min-height: 100%; overflow: visible; } .inbox:not(.reading-one) li a[aria-current] { background: none; } .inbox:not(.reading-one) > :is(.thread, .reply), .reading-one > .talks > :not(.head), .reading-one > .talks > .head button { display: none; }
+  .reading-one > .talks { position: absolute; width: 1px; height: 1px; min-height: 0; overflow: hidden; clip-path: inset(50%); padding: 0; } .backbtn { display: inline-flex !important; } .thread > ol { max-height: 46vh; } .talks .tabs { justify-content: flex-start; gap: 8px; }
+}
+@container stage (max-width: 720px) { .head .acts > .inline { flex: 1 1 auto; min-width: 0; } .head .acts > .inline select { padding-inline: 12px 28px !important; } .board .lanes header { min-height: 0; } .head .acts > .inline select { width: 100%; max-width: none; font-size: 15px; } .head:has(.acts > :nth-child(3)) > div:first-child { min-height: 46px; } }
