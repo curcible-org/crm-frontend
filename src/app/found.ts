@@ -67,7 +67,7 @@ export function suggest(kept: Map<string, unknown>, values: Record<string, unkno
 /** What to read and do next while there are no leads: it depends on how the last search went. */
 export function emptyText(runs: Run[]): [title: string, text: string] {
   const r = runs[0];
-  if (!r) return ['No leads found yet', 'Say what you photograph and where, then press Find leads. The best paying ones come first.'];
+  if (!r) return ['No leads found yet', 'Say what you photograph and where, then press Find leads. The best opportunities come first.'];
   if (!over(r)) return ['Looking for leads', 'They appear here as each source answers. You can leave this page.'];
   if (r.status === 'failed') return ['The last search did not work', 'Wait a few minutes, then search again. Your choices are kept.'];
   if (r.steps?.some((s) => s.status === 'failed' && s.source)) return ['Nothing found this time', `A source did not answer. Search again later, or ${WIDER}.`];
