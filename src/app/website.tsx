@@ -12,7 +12,9 @@ import { BY, focusOn, useKept, useStore } from './store.tsx';
 export interface WebForm { on: boolean; link: string | null; frame_code: string | null; welcome: string; thanks: string; ask: string[]; privacy_url: string | null; elsewhere: string; sites: string[]; last_enquiry_at: string | null; limited_at: string | null; held: number }
 export interface Held { id: string; at: string; name: string; words: string; why: string[]; kind: string; day: string; place: string; reply_by: Channel; address: string }
 const ASKS = [['day', 'Date'], ['place', 'City or venue'], ['words', 'What matters to you']] as const;
-const WHY: Record<string, string> = { hidden: 'A field that people cannot see was filled in', fast: 'It was sent within 3 seconds', stamp: 'The page was too old, or was not opened first', links: 'It has many links' };
+const WHY: Record<string, string> = { hidden: 'A field that people cannot see was filled in', fast: 'It was sent within 3 seconds', stamp: 'The page was too old, or was not opened first', links: 'It has many links', changed: 'The visitor changed their answers after sending them' };
+export interface Alert { id: string; code: string; at: string; state: 'delayed' | 'failed' | 'unknown'; tries: number }
+const ALERT = { delayed: 'Not sent yet', failed: 'Could not be sent', unknown: 'May or may not have been sent' };
 export const reasons = (why: string[]) => why.map((w) => WHY[w] ?? 'It looked unusual');
 export function useCopy() { const { say } = useStore(); return async (text: string, what: string) => { try { await navigator.clipboard.writeText(text); say(`${what} copied.`); } catch { say('Copying is blocked here. Select the text and copy it.', true); } }; }
 
@@ -21,6 +23,15 @@ export function Website() {
   useEffect(load, []);
   if (!data) return failed ? <p>Could not read this. <button className="link" onClick={load}>Try again</button></p> : <p role="status">Reading the form</p>;
   return <WebsiteForm data={data} set={setData} />;
+}
+/** Staff alerts about enquiries that are late, failed or uncertain. The enquiries themselves are saved. */
+function Alerts() {
+  const { say } = useStore(), [list, setList] = useState<Alert[]>([]), [busy, setBusy] = useState(false);
+  useEffect(() => { get<Alert[]>('/form/alerts').then(setList, () => undefined); }, []);
+  const again = async (id: string) => { setBusy(true); try { setList(await post<Alert[]>(`/form/alerts/${id}`, {})); say('Asked again.'); } catch (e) { say(said(e), true); } finally { setBusy(false); } };
+  if (!list.length) return null;
+  return <section className="note care" aria-label="Staff alerts with a problem"><div><p><strong>{list.length === 1 ? 'A staff alert about an enquiry has a problem.' : `${list.length} staff alerts about enquiries have a problem.`}</strong> The enquiries are saved. Look in the Inbox.</p>
+    <ul>{list.map((a) => <li key={a.id}>{ALERT[a.state]}: reference {a.code}, {whenAt(studioTime(a.at))} {a.state !== 'delayed' && <button type="button" className="btn" disabled={busy} onClick={() => void again(a.id)}>{a.state === 'failed' ? 'Send again' : 'Check again'}</button>}</li>)}</ul></div></section>;
 }
 function WebsiteForm({ data, set }: { data: WebForm; set: (f: WebForm) => void }) {
   const p = 's:web:', { say, href, kept } = useStore(), f = useSave(p), x = f.errors, copy = useCopy(), [sure, setSure] = useState<'' | 'off' | 'renew'>(''), going = useRef(false);
@@ -32,6 +43,7 @@ function WebsiteForm({ data, set }: { data: WebForm; set: (f: WebForm) => void }
   return <>
     <p className={data.on ? 'note' : data.link ? 'note care' : undefined} role="status">{data.on ? `The form is open. ${data.last_enquiry_at ? `The last enquiry came ${whenAt(data.last_enquiry_at)}.` : 'No enquiries yet.'}` : data.link ? 'The form is closed. Its link says so.' : 'There is no form yet.'}</p>
     {data.limited_at && <p className="note care">Too many enquiries came at once on {whenAt(data.limited_at)}. Some visitors were asked to try later.</p>}
+    <Alerts />
     {data.held > 0 && <p><a className="link" href={href('inbox')} onClick={() => kept.set('i:show', 'held')}>{data.held} held {data.held === 1 ? 'enquiry' : 'enquiries'} to look at</a></p>}
     {data.on && data.link && <><Field label="Link to the form">{(a) => <span className="copyrow"><input {...a} readOnly value={data.link!} onFocus={(e) => e.target.select()} /><button type="button" className="btn" onClick={() => void copy(data.link!, 'Link')}><Copy aria-hidden className="i" />Copy link</button></span>}</Field>
       {data.sites.length > 0 && data.frame_code && <Field label="Code to show it inside your website">{(a) => <span className="copyrow"><textarea {...a} readOnly rows={3} value={data.frame_code!} onFocus={(e) => e.target.select()} /><button type="button" className="btn" onClick={() => void copy(data.frame_code!, 'Code')}><Copy aria-hidden className="i" />Copy code</button></span>}</Field>}
@@ -58,8 +70,8 @@ export function HeldOne({ h, read }: { h: Held; read: () => void }) {
   return <>
     <section className="thread" aria-label={`Held enquiry from ${h.name}`}><header><a className="btn icon backbtn" href={href('inbox')} aria-label="Back to Inbox"><ArrowLeft aria-hidden className="i" /></a><div><h2 tabIndex={-1}>{h.name}</h2><p>{h.kind}{h.day && `, ${shortDate(h.day)}`}{h.place && `, ${h.place}`}</p></div></header>
       <ol aria-label="What was sent"><li className="customer"><p className="by">{h.name}, {stamp(h.at)}, website form</p><p>{h.words || 'No words were sent.'}</p></li></ol></section>
-    <aside className="reply" aria-label="What to do"><section className="next"><h2 tabIndex={-1}>Is this a real enquiry?</h2><p className="why">Deleted after 30 days.</p>
+    <aside className="reply" aria-label="What to do"><section className="next"><h2 tabIndex={-1}>{h.why.includes('changed') ? 'Add these changes to their enquiry?' : 'Is this a real enquiry?'}</h2><p className="why">Deleted after 30 days.</p>
       <dl><div><dt>Held because</dt><dd>{reasons(h.why).join('. ')}</dd></div><div><dt>Answer by</dt><dd>{BY[h.reply_by]}, {h.address}</dd></div></dl>
-      <p className="acts"><button className="btn main" disabled={busy} onClick={() => void decide(true)}>It is real</button>{!sure && <button className="btn" disabled={busy} onClick={() => { setSure(true); focusOn('.heldsure button'); }}>Remove</button>}</p>
+      <p className="acts"><button className="btn main" disabled={busy} onClick={() => void decide(true)}>{h.why.includes('changed') ? 'Add the changes' : 'It is real'}</button>{!sure && <button className="btn" disabled={busy} onClick={() => { setSure(true); focusOn('.heldsure button'); }}>Remove</button>}</p>
       {sure && <div className="note care heldsure"><div><p><strong>Remove this enquiry?</strong> What was sent is deleted and can’t be brought back.</p><p className="acts"><button className="btn" disabled={busy} onClick={() => void decide(false)}>Remove it</button><button className="btn quiet" onClick={() => { setSure(false); focusOn('.next h2'); }}>Keep it</button></p></div></div>}</section></aside></>;
 }

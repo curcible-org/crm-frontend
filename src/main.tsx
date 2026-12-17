@@ -81,8 +81,8 @@ const read = (): Route => { take(); const [page, id] = location.hash.replace(/^#
 function Root() {
   const { status, me } = useSession();
   const [route, set] = useState(read), trail = useRef<{ hash: string; top: number; link: string }[]>([]), first = useRef(true);
-  // The chat is open beside the pages unless it was closed. On a phone it covers the page, so there it starts closed.
-  const [chat, setChat] = useState(() => matchMedia('(min-width: 761px)').matches && localStorage.getItem('leadchat.open') !== 'no');
+  // The chat is there when it is asked for. It opens by itself only on a wide screen, for somebody who left it open.
+  const [chat, setChat] = useState(() => matchMedia('(min-width: 1101px)').matches && localStorage.getItem('leadchat.open') === 'yes');
   const show = (on: boolean) => { setChat(on); localStorage.setItem('leadchat.open', on ? 'yes' : 'no'); if (on) setTimeout(() => document.querySelector<HTMLElement>('.chat header h2')?.focus(), 40); else focusOn('.agentopen'); };
   useEffect(() => {
     const at = () => location.hash || '#/today', main = () => document.querySelector<HTMLElement>('.stage main');
@@ -101,6 +101,8 @@ function Root() {
   }, []);
   // A new page puts the cursor on its heading, except while someone is typing in a search box.
   useEffect(() => { if (!me || me.workspace.deleted_on || route.page === 'invite' || route.page === 'new-password') return; document.title = `${TITLES[route.page] ?? 'Not found'}${me ? `, ${me.workspace.name}` : ''}`; if (first.current) first.current = false; else if ((document.activeElement as HTMLInputElement)?.type !== 'search') focusOn(route.page === 'inbox' && route.id ? '.thread h2' : 'h1'); }, [route.page, route.id, me?.workspace.name, me?.workspace.deleted_on]);
+  // A window that is made narrow must not end up with the chat covering the page.
+  useEffect(() => { const m = matchMedia('(max-width: 760px)'), f = () => { if (m.matches) setChat(false); }; m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []);
   useEffect(() => { const f = () => show(true); addEventListener('agent-open', f); return () => removeEventListener('agent-open', f); }, []);
   useEffect(() => { void loadMe(); }, []);
   useEffect(() => { if (status === 'in') { const t = setTimeout(() => Object.values(FILES).forEach((load) => void load().catch(() => undefined)), 1500); return () => clearTimeout(t); } }, [status]);

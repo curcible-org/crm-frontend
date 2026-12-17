@@ -19,8 +19,23 @@ export function missing(t: Typed, ask: string[]): Record<string, string> {
   if (ask.includes('words') && !t.words.trim()) e.words = 'Write a few words.';
   return e;
 }
-/** One reference for one set of answers. The same page sent twice is one enquiry. Changed answers are a new one, so no words get lost. */
-export function references(make: () => string) {
-  let last = '', ref = '';
-  return (t: Typed) => { const now = JSON.stringify(t); if (now !== last) { last = now; ref = make(); } return ref; };
+export type Kept = { ref: string; unsure: boolean } | null;
+/** The reference of one submission. It stays until an answer says the enquiry arrived, also when the words are changed or the page is
+ * loaded again, so that the server can tell a retry from a second enquiry. After an answer, changed words are a new enquiry.
+ * `unsure` says that something was sent and may have arrived without us hearing. Only an arrival ends that: a refusal of a later try says
+ * nothing about an earlier one. `keep` holds only the random reference and that one bit, never what was typed. */
+export function references(make: () => string, keep: { get: () => Kept; set: (x: Kept) => void } = { get: () => null, set: () => undefined }) {
+  let ref = '', last = '', arrived = false, unsure = keep.get()?.unsure ?? false, was = false;
+  const next = (t: Typed) => {
+    const now = JSON.stringify(t);
+    if (!ref) ref = keep.get()?.ref ?? make(); else if (arrived && now !== last) ref = make();
+    // Unsure from the moment it leaves, so that a page loaded again in the middle knows.
+    last = now; arrived = false; was = unsure; unsure = true; keep.set({ ref, unsure }); return ref;
+  };
+  return Object.assign(next, {
+    done: () => { arrived = true; unsure = false; keep.set(null); },
+    /** The server said no to this try and saved nothing of it. */
+    refused: () => { unsure = was; keep.set({ ref, unsure }); },
+    unsure: () => unsure,
+  });
 }

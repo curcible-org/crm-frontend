@@ -6,6 +6,7 @@ import { GAP, openingFor, type Studio } from '../core/studio.ts';
 import { EVERY, SHOWS_FOUND, loadFound, loadLeads, refreshFound } from './found.ts';
 import { keptFor, spaceOf, useMe } from './session.ts';
 import { Sync, type Same, type Saved } from './sync.ts';
+import { contactBasis } from './basis.ts';
 
 export interface Route { page: string; id?: string }
 export type Load = 'ready' | 'loading' | 'failed';
@@ -13,10 +14,12 @@ export type FormId = 'reply' | 'close' | 'add' | 'book' | 'quote' | 'remind' | '
 /** An event by its id, also when it is closed and has no row any more. */
 export interface About { id: string; paymentId?: string }
 let n = 0;
+/** A message about copied words is shown only while the record still stands as it did. */
+interface Copy { id: string; basis: string | null }
 interface Store {
   state: Studio; run: (c: AnyCommand, inForm?: boolean, sent?: string) => Promise<Saved>; newKey: () => string; kept: Map<string, unknown>;
-  message: { text: string; bad: boolean; n: number; undo?: () => void } | null; say: (text: string, bad?: boolean, undo?: () => void) => void; hush: () => void;
-  load: Load; offline: boolean; again: () => void; /** which state of the records this page shows */ version: number;
+  message: { text: string; bad: boolean; n: number; undo?: () => void; about?: Copy } | null; say: (text: string, bad?: boolean, undo?: () => void, about?: Copy) => void; hush: () => void;
+  load: Load; offline: boolean; again: () => void; /** the records as the server has them now, or null when that cannot be known */ fresh: () => Promise<Studio | null>; /** which state of the records this page shows */ version: number;
   form: { id: FormId; row?: Row; leadId?: string; contactId?: string; about?: About } | null; open: (id: FormId, row?: Row, leadId?: string, contactId?: string, about?: About) => void; shut: () => void;
   route: Route; go: (page: string, id?: string) => void; href: (page: string, id?: string) => string;
 }
@@ -42,7 +45,7 @@ export function StoreProvider({ route, children }: { route: Route; children: Rea
   }, [route.page]);
   // Going to another page closes an open form. What was typed is kept for when it is opened again.
   useEffect(() => setForm(null), [route.page, route.id]);
-  const say = (text: string, bad = false, undo?: () => void) => setMessage({ text, bad, undo, n: ++n });
+  const say = (text: string, bad = false, undo?: () => void, about?: Copy) => setMessage({ text, bad, undo, about, n: ++n });
   const href = (page: string, id?: string) => `#/${page}${id ? `/${encodeURIComponent(id)}` : ''}`;
   const run: Store['run'] = async (c, inForm, sent) => {
     const r = await sync.run(c, sent);
@@ -52,7 +55,7 @@ export function StoreProvider({ route, children }: { route: Route; children: Rea
     return r;
   };
   return <Ctx value={{
-    state: sync.state ?? EMPTY, kept, message, say, run, hush: () => setMessage(null), newKey: () => crypto.randomUUID(), load: sync.load, offline: sync.offline, version: sync.version, again: () => { void sync.again(); loadFound(); },
+    state: sync.state ?? EMPTY, kept, message: message?.about && sync.state && contactBasis(sync.state, message.about.id) !== message.about.basis ? null : message, say, run, hush: () => setMessage(null), newKey: () => crypto.randomUUID(), load: sync.load, offline: sync.offline, version: sync.version, again: () => { void sync.again(); loadFound(); }, fresh: async () => ((await sync.refresh()) ? sync.state : null),
     form, open: (id, row, leadId, contactId, about) => setForm({ id, row, leadId, contactId, about }), shut: () => setForm(null), route, href, go: (page, id) => { location.hash = href(page, id); },
   }}>{children}</Ctx>;
 }
@@ -93,36 +96,50 @@ const wordsFor = (kept: Map<string, unknown>, s: Studio, row: Row): Words => { c
 export const hasDraft = (kept: Map<string, unknown>, s: Studio, row: Row) => { const w = wordsFor(kept, s, row); return w.text !== w.from; };
 
 export function useWrite(row: Row) {
-  const { state, say, kept } = useStore(), e = row.event!, box = useRef<HTMLTextAreaElement>(null), [, again] = useState(0), subjectBox = useRef<HTMLInputElement>(null), at = (k: string) => `${row.id}:${k}`, put = (k: string, v: unknown) => { if (v === undefined) kept.delete(at(k)); else kept.set(at(k), v); };
-  const words = wordsFor(kept, state, row), text = words.text, setText = (t: string) => { kept.set(`${row.id}:words`, { ...words, text: t }); again((i) => i + 1); };
-  const subject = e.channel === 'email' ? (kept.get(at('subject')) as string | undefined) ?? null : null, setSubject = (t: string) => { put('subject', t); again((i) => i + 1); };
+  const { state, say, kept, fresh, offline } = useStore(), e = row.event!, box = useRef<HTMLTextAreaElement>(null), [, again] = useState(0), subjectBox = useRef<HTMLInputElement>(null), at = (k: string) => `${row.id}:${k}`, put = (k: string, v: unknown) => { if (v === undefined) kept.delete(at(k)); else kept.set(at(k), v); };
+  const words = wordsFor(kept, state, row), text = words.text, setText = (t: string) => { bind(); kept.set(`${row.id}:words`, { ...words, text: t }); again((i) => i + 1); };
+  const subject = e.channel === 'email' ? (kept.get(at('subject')) as string | undefined) ?? null : null, setSubject = (t: string) => { bind(); put('subject', t); again((i) => i + 1); };
+  // Words somebody typed, or took from a template, are for the person and address shown then. A change never carries them to another one by itself.
+  const recipient = JSON.stringify([e.channel, e.address, row.who]), edited = words.text !== words.from || subject !== null, held = edited && kept.has(at('to')) && kept.get(at('to')) !== recipient;
+  const bind = () => { if (!edited || !kept.has(at('to'))) kept.set(at('to'), recipient); };
+  const keepWords = () => { kept.set(at('to'), recipient); again((i) => i + 1); }, newWords = () => { for (const k of ['words', 'subject', 'tpl', 'to']) kept.delete(at(k)); again((i) => i + 1); };
   /** Typed by a person: neither the prepared words nor a template that nobody changed. */
   const typed = !!text.trim() && text !== words.from && text !== kept.get(at('tpl'));
   /** Takes the words of a template. What was there can be brought back. */
   const use = (t: string, title: string) => {
-    const was = ['words', 'subject', 'tpl'].map((k) => [k, kept.get(at(k))] as const), set = (all: readonly (readonly [string, unknown])[]) => { for (const [k, v] of all) put(k, v); again((i) => i + 1); };
-    set([['words', { ...words, text: t }], ['subject', title || undefined], ['tpl', t]]); say('Filled in from the template. Nothing is sent.', false, () => { set(was); box.current?.focus(); }); setTimeout(() => box.current?.focus(), 40);
+    const was = ['words', 'subject', 'tpl', 'to'].map((k) => [k, kept.get(at(k))] as const), set = (all: readonly (readonly [string, unknown])[]) => { for (const [k, v] of all) put(k, v); again((i) => i + 1); };
+    set([['words', { ...words, text: t }], ['subject', title || undefined], ['tpl', t], ['to', held ? kept.get(at('to')) : recipient]]); say('Filled in from the template. Nothing is sent.', false, () => { set(was); box.current?.focus(); }); setTimeout(() => box.current?.focus(), 40);
   };
   const copySubject = async () => { const gap = GAP.exec(subject ?? ''); if (gap) { subjectBox.current?.focus(); subjectBox.current?.setSelectionRange(gap.index, gap.index + gap[0].length); say('First write over the part in brackets.', true); } else await copy(subject ?? ''); };
   const problems = e.channel === 'public' ? publicTextProblems(state, text) : [];
   /** Returns false when the marked gap is still there, and puts the cursor in it. */
   const copy = async (what?: string) => {
+    if (held) { say('Nothing was copied. These words were written for somebody else or another address. Read them first.', true); return false; }
     const gap = what === undefined ? GAP.exec(text) : null;
     if (gap) { box.current?.focus(); box.current?.setSelectionRange(gap.index, gap.index + gap[0].length); say('First write over the part in brackets.', true); return false; }
     if (what === undefined && subject && GAP.test(subject)) { void copySubject(); return false; }
     if (what === undefined && !text.trim()) { box.current?.focus(); say('Write something first.', true); return false; }
-    if (what === undefined) kept.set(`${row.id}:copied`, text);
-    try { await navigator.clipboard.writeText(what ?? text); kept.delete(`${row.id}:byhand`); say('Copied. Nothing is sent yet.'); } catch { if (what === undefined) kept.set(`${row.id}:byhand`, true); say('Copying is blocked here. Select the words and press Ctrl+C or ⌘C. Nothing is sent yet.', true); }
+    // The record is read again before the words leave, and once more after the clipboard answers, which can take a while.
+    const asked = contactBasis(state, row.id), given = what ?? text, part = () => (what === undefined ? (kept.get(`${row.id}:words`) as Words | undefined)?.text : kept.get(at('subject')));
+    const stands = async () => { const now = await fresh(); return !!now && !!asked && contactBasis(now, row.id) === asked && (part() ?? given) === given; };
+    if (what === undefined) { kept.delete(at('byhand')); kept.delete(at('for')); }
+    if (!(await stands())) { say('Nothing was copied. The record or the words changed, or could not be checked. Look again, then press Copy.', true); return false; }
+    let hand = false; try { await navigator.clipboard.writeText(given); } catch { hand = true; }
+    if (!(await stands())) { say(hand ? 'Nothing was copied. Look again, then press Copy.' : 'This changed while copying, so do not send what was copied. Look again, then copy again.', true); return false; }
+    if (what === undefined) { kept.set(at('copied'), given); kept.set(at('for'), asked); if (hand) kept.set(at('byhand'), true); }
+    say(hand ? 'Copying is blocked here. Select the words and press Ctrl+C or ⌘C. Nothing is sent yet.' : 'Copied. Nothing is sent yet.', hand, undefined, { id: row.id, basis: asked });
     return true;
   };
+  /** Whether what was copied still belongs to the record as it is shown now. */
+  const sendable = !offline && kept.has(at('for')) && kept.get(at('for')) === contactBasis(state, row.id);
   const toggle = (ask: string) => setText(text.includes(ask) ? text.replace(` ${ask}`, '').replace(ask, '').trim() : `${text.trimEnd()} ${ask}`);
   const hint = GAP.test(text) ? 'Fill in the part in brackets.' : undefined;
-  return { byHand: !!kept.get(`${row.id}:byhand`), subject, setSubject, subjectBox, copySubject, typed, use, e, hint, box, text, setText, problems, problem: problems.length ? `Take out ${problems.join(' and ')} before you copy. Anyone can read this reply.` : undefined, copy, toggle };
+  return { held, keepWords, newWords, sendable, byHand: !!kept.get(`${row.id}:byhand`), subject, setSubject, subjectBox, copySubject, typed, use, e, hint, box, text, setText, problems, problem: problems.length ? `Take out ${problems.join(' and ')} before you copy. Anyone can read this reply.` : undefined, copy, toggle };
 }
 /** Answers typed while talking. They wait here until the call or the reply is saved, and are saved with it. */
 export const useAnswers = (row: Row) => useKept<Record<string, string>>(`${row.id}:learn`, {});
 export function useLog(row: Row, onDone: (id?: string) => void) {
-  const { state, kept } = useStore(), e = row.event!, p = `${row.id}:log:`, f = useForm(p, (id) => { for (const k of ['learn', 'words', 'copied', 'subject', 'tpl']) kept.delete(`${row.id}:${k}`); onDone(id); }), answers = useAnswers(row), [learned] = answers;
+  const { state, kept } = useStore(), e = row.event!, p = `${row.id}:log:`, f = useForm(p, (id) => { for (const k of ['learn', 'words', 'copied', 'subject', 'tpl', 'to']) kept.delete(`${row.id}:${k}`); onDone(id); }), answers = useAnswers(row), [learned] = answers;
   // The time is "just now" until somebody changes it, or until it is first sent.
   const [set, setAt] = useKept(`${p}at`, ''), at = set || NOW, [plan, setPlan] = useKept<'on' | 'none'>(`${p}plan`, 'on'), [on, setOn] = useKept(`${p}on`, TOMORROW), [none, setNone] = useKept(`${p}none`, '');
   const command: CrmCommand = { type: 'logContact', learned, key: f.key, eventId: e.id, channel: e.channel, at, confirmed: true, next: plan === 'on' ? { on } : { none } };

@@ -1,8 +1,8 @@
 // What to do now for one customer: one question at a time. The record and the inbox use this same piece.
 import { useState, type ReactNode } from 'react';
-import { ArrowLeft, Check, Copy } from 'lucide-react';
+import { ArrowLeft, Bell, Check, Copy } from 'lucide-react';
 import { NOW, TODAY, addDays, longDate, shortDate, weekday } from '../core/model.ts';
-import { TOMORROW, actionsFor, askOf, type Row } from '../core/rules.ts';
+import { TOMORROW, actionsFor, askOf, inWords, openTasks, owesAnswer, ownOf, type Row } from '../core/rules.ts';
 import { daysOf, roomOn } from '../core/capacity.ts';
 import { TEAM, clock, daysLeft, memberName, stamp, willSay } from '../core/studio.ts';
 import { Answers, Field, FormError, Restriction, useErrorFocus } from './forms.tsx';
@@ -16,8 +16,21 @@ const Card = ({ title, why, children, form }: { title: string; why?: ReactNode; 
 const after = () => focusOn('.next h2');
 
 const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
-export function NextStep({ row }: { row: Row }) {
-  const { state, run, newKey, open } = useStore(), [anyway, setAnyway] = useState(false), e = row.event!, first = firstOf(row), mark = useDone();
+/** The studio's own reminder, beside what the customer is owed and never mixed with it. */
+function Own({ row }: { row: Row }) {
+  const { state, run, newKey, open, kept } = useStore(), own = ownOf(state, row.id)!, day = own.due.slice(0, 10), [busy, setBusy] = useState(false);
+  const finish = async () => { setBusy(true); const r = await run({ type: 'closeFollowUp', key: newKey(), eventId: row.id, reason: '', taskId: own.id }); setBusy(false); if (r.ok) after(); };
+  return <section className="own" aria-label="Your reminder"><h2><Bell aria-hidden className="i" />Your reminder, {day === TODAY ? 'today' : day === TOMORROW ? 'tomorrow' : shortDate(day)}{day < TODAY && <span className="latetag on">Late</span>}</h2><p>{own.why}</p><p className="hint">Only the studio sees this.</p>
+    <p className="acts"><button className="btn" disabled={busy} onClick={() => void finish()}><Check aria-hidden className="i" />Mark as done</button>{!row.blocked && <button className="btn" onClick={() => { kept.set('remind:kind', 'own'); open('remind', row); }}>Change</button>}</p></section>;
+}
+export function NextStep({ row: given }: { row: Row }) {
+  const { state } = useStore(), own = ownOf(state, given.id), task = openTasks(state, given.id).find((t) => t.purpose !== 'internal');
+  // The step is about the customer, so the studio's own reminder never takes its place.
+  const row = given.task?.purpose === 'internal' ? { ...given, task, due: task?.due ?? '', why: task?.why ?? given.event!.waitingOn ?? 'No reminder set' } : given, due = !!own && own.due.slice(0, 10) <= TODAY && !owesAnswer(row.task);
+  return <>{due && <Own row={given} />}<Step row={row} />{own && !due && <Own row={given} />}</>;
+}
+function Step({ row }: { row: Row }) {
+  const { state, run, newKey, open, kept } = useStore(), [anyway, setAnyway] = useState(false), e = row.event!, first = firstOf(row), mark = useDone();
   const give = async (to: string) => { if ((await run({ type: 'assign', key: newKey(), eventIds: [e.id], to })).ok) after(); };
   if (e.stage === 'booked') {
     const b = state.bookings[e.id], by = b ? memberName(b.by) : 'Not recorded', owed = row.task && row.task.due.slice(0, 10) <= TODAY, days = daysOf(state, e);
@@ -35,7 +48,7 @@ export function NextStep({ row }: { row: Row }) {
   if (!e.owner) return <Card title={`Who will answer ${first}?`} why={`Nobody has taken this yet. Choosing somebody does not contact ${first}.`}>
     <p className="acts"><button className="btn main" onClick={() => give('you')}>Assign to me</button>{TEAM.filter((m) => m.id !== 'you').map((m) => <button key={m.id} className="btn" onClick={() => give(m.id)}>{m.name}</button>)}</p></Card>;
   if (acts.length === 1 && !anyway) return <Card title={row.due ? `Nothing to do until ${row.due.slice(0, 10) <= addDays(TODAY, 6) ? weekday(row.due, true) : shortDate(row.due)}` : 'No reminder is set'} why={row.task ? `${row.task.why}.${e.waitingOn ? ` ${e.waitingOn}.` : ''}` : e.waitingOn ? `${e.waitingOn}.` : 'Set one so this is not forgotten.'}>
-    <p className="acts"><button className="btn main" onClick={() => open('reply', row)}>{cap(first)} replied</button><button className="btn" onClick={() => open('remind', row)}>{row.task ? 'Change reminder' : 'Set a reminder'}</button><button className="btn" onClick={() => { setAnyway(true); after(); }}>{e.channel === 'phone' ? 'Call now' : 'Write now'}</button></p></Card>;
+    <p className="acts"><button className="btn main" onClick={() => open('reply', row)}>{cap(first)} replied</button><button className="btn" onClick={() => { kept.set('remind:kind', 'follow'); open('remind', row); }}>{row.task ? 'Change the follow-up' : 'Set a reminder'}</button><button className="btn" onClick={() => { setAnyway(true); after(); }}>{e.channel === 'phone' ? 'Call now' : 'Write now'}</button></p></Card>;
   return <Steps key={row.task?.id ?? 'x'} row={row} done={() => { setAnyway(false); after(); }} />;
 }
 
@@ -45,26 +58,36 @@ export function Latest({ row }: { row: Row }) {
   return m ? <section className="latest"><h2>{cap(firstOf(row))} said</h2><blockquote className="said">{m.text}</blockquote><p className="hint">{stamp(m.at)}{m.via && `, from ${m.via}`}</p></section> : null;
 }
 function Steps({ row, done }: { row: Row; done: () => void }) {
-  const e = row.event!, call = e.channel === 'phone', first = firstOf(row), { open } = useStore(), [step, setStep] = useKept(`${row.id}:${row.task?.id}:step`, 1), w = useWrite(row), log = useLog(row, done), ref = useErrorFocus(log.errors);
+  const e = row.event!, call = e.channel === 'phone', first = firstOf(row), { open, kept, state } = useStore(), [step, setStep] = useKept(`${row.id}:${row.task?.id}:step`, 1), w = useWrite(row), log = useLog(row, done), ref = useErrorFocus(log.errors);
   const names = call ? ['Call', 'Remind me'] : ['Write', 'Send', 'Remind me'], last = step === names.length, to = (n: number) => { setStep(n); after(); };
   const days = ([['Tomorrow', TOMORROW], ['In 3 days', addDays(TODAY, 3)], ['In a week', addDays(TODAY, 7)]] as const).filter(([, d]) => !e.day || d < e.day || e.stage === 'booked'), other = log.plan === 'on' && !days.some(([, d]) => d === log.on);
-  const title = last ? 'When should we remind you?' : call ? `Call ${first}` : step === 1 ? (e.channel === 'public' ? 'Write your public reply' : `Write to ${first}`) : 'Now send it yourself';
+  // Not ready to answer yet: a note to oneself, and the customer stays on the list.
+  const later = e.owner && !ownOf(state, e.id) && <button className="btn quiet" onClick={() => { kept.set('remind:kind', 'own'); open('remind', row); }}><Bell aria-hidden className="i" />Set a reminder for me</button>;
+  const room = e.day && e.stage !== 'booked' && e.channel !== 'public' ? roomOn(state, e.day, e.id) : null;
+  const stale = !call && step === 2 && !w.sendable, title = last ? 'When should we remind you?' : call ? `Call ${first}` : step === 1 ? (e.channel === 'public' ? 'Write your public reply' : `Write to ${first}`) : stale ? 'Check before you send' : 'Now send it yourself';
   return <section className="next" data-form={last ? 'log' : call || step === 1 ? 'write' : 'send'}>
     <ol className="count" aria-label="Steps">{names.map((x, i) => <li key={x} aria-current={step === i + 1 ? 'step' : undefined} className={step > i + 1 ? 'did' : ''}><span>{step > i + 1 ? <Check aria-hidden className="i" /> : i + 1}</span>{x}</li>)}</ol>
     <h2 tabIndex={-1}>{title}</h2>
-    {step === 1 && <p className="why">{row.task?.why ?? row.why}.</p>}
+    {step === 1 && <p className="why">{inWords(row.task?.why ?? row.why)}.</p>}
+    {step === 1 && room && <p className="dayroom"><strong>{shortDate(e.day!)}:</strong> {room.state === 'open' && !room.booked.length ? 'no booking in this app' : <Places room={room} />}. Check your own calendar before you promise it.</p>}
     {step === 1 && !call && <>
+      {w.held && <div role="status"><p>The name or address changed after these words were written. Read them before you use them for {first} at <strong className="to">{e.address}</strong>.</p>
+        <p className="acts"><button className="btn" onClick={w.keepWords}>Use these words</button><button className="btn" onClick={w.newWords}>Write new words</button></p></div>}
       <UseTemplate row={row} w={w} /><Subject w={w} />
-      <Field label={e.channel === 'public' ? 'Reply that anyone can read' : `${e.channel === 'email' ? 'Email' : 'Text'} to ${e.address}`} error={w.problem} hint={e.channel === 'public' ? 'Leave out names, prices, emails and phone numbers.' : w.hint}>{(x) => <textarea {...x} ref={w.box} rows={6} value={w.text} onChange={(v) => w.setText(v.target.value)} />}</Field>
+      <Field label={e.channel === 'public' ? 'Reply that anyone can read' : `${e.channel === 'email' ? 'Email' : 'Text'} to ${e.address}`} error={w.problem} hint={e.channel === 'public' ? 'Read their post first. They may have said the date, the place or the budget already. Leave out names, prices, emails and phone numbers.' : w.hint}>{(x) => <textarea {...x} ref={w.box} rows={6} value={w.text} onChange={(v) => w.setText(v.target.value)} />}</Field>
       {e.missing.length > 0 && e.channel !== 'public' && <fieldset className="asks"><legend>Ask about</legend>{e.missing.map((m) => <label key={m.label}><input type="checkbox" checked={w.text.includes(askOf(e, m))} onChange={() => w.toggle(askOf(e, m))} /><span>{m.label}</span></label>)}</fieldset>}
-      <p className="acts"><button className="btn main" disabled={w.problems.length > 0} onClick={async () => { if (await w.copy()) to(2); }}><Copy aria-hidden className="i" />{copyLabel[e.channel]}</button><button className="btn" onClick={() => open('reply', row)}>{cap(first)} replied</button>{e.channel === 'public' && <button className="btn" onClick={() => open('contact', row)}>Add their contact details</button>}</p>
+      <p className="acts"><button className="btn main" disabled={w.problems.length > 0 || w.held} onClick={async () => { if (await w.copy()) to(2); }}><Copy aria-hidden className="i" />{copyLabel[e.channel]}</button><button className="btn" onClick={() => open('reply', row)}>{cap(first)} replied</button>{e.channel === 'public' && <button className="btn" onClick={() => open('contact', row)}>Add their contact details</button>}{later}</p>
     </>}
     {step === 1 && call && <>
       <Dial address={e.address!} />
       <Answers row={row} answers={log.answers} legend="Ask while you are talking" />
-      <p className="acts"><button className="btn main" onClick={() => to(2)}>I called {first}</button><button className="btn" onClick={() => open('reply', row)}>{cap(first)} called me</button></p>
+      <p className="acts"><button className="btn main" onClick={() => to(2)}>I called {first}</button><button className="btn" onClick={() => open('reply', row)}>{cap(first)} called me</button>{later}</p>
     </>}
-    {step === 2 && !call && <>
+    {stale && <>
+      <p role="status">This record changed after the words were copied, or cannot be checked now. Do not send what you copied. Look at the record and the words, then copy again.</p>
+      <p className="acts"><button className="btn main" onClick={() => to(1)}><ArrowLeft aria-hidden className="i" />Change the words</button></p>
+    </>}
+    {step === 2 && !call && !stale && <>
       {w.byHand && <Field label="Copy these words" hint="Copying is blocked here. Press in the box, then Ctrl+C or ⌘C.">{(x) => <textarea {...x} rows={6} readOnly value={w.text} onFocus={(v) => v.target.select()} />}</Field>}
       <p>{e.channel === 'public' ? 'Paste it under the original post, from the studio’s own account.' : <>Paste it in your own {e.channel === 'email' ? 'mailbox' : 'phone'} and send it to <strong className="to">{e.address}</strong></>}</p>
       <p className="acts"><button className="btn main" onClick={() => to(3)}>I sent it</button><button className="btn" onClick={() => to(1)}><ArrowLeft aria-hidden className="i" />Change the words</button></p>

@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
 // One customer’s event: its dates and messages in one column, the next step beside it.
-import { ArrowLeft, ArrowRight, Ban, Bell, CalendarCog, CalendarX2, ChevronDown, Contact, MessageSquarePlus, MessageSquareReply, NotebookPen, PencilLine, ReceiptText, Trash2, Undo2, XCircle } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Ban, Bell, CalendarCheck2, CalendarCog, CalendarX2, ChevronDown, Contact, MessageSquarePlus, MessageSquareReply, NotebookPen, PencilLine, ReceiptText, Trash2, Undo2, XCircle } from 'lucide-react';
 import { TODAY, dayNum, month, shortDate } from '../core/model.ts';
-import { placed, startWith, type Row } from '../core/rules.ts';
+import { owesAnswer, placed, startWith, type Row } from '../core/rules.ts';
 import { daysOf } from '../core/capacity.ts';
 import { buildToday, clock, daysLeft, historyFor, milestones, rowFor, speaker, stamp, topRow, type Archived } from '../core/studio.ts';
 import { AgentOpen, Also, Empty, Flag, Menu, Owner, Ready, SameDay, Tile } from '../app/parts.tsx';
@@ -23,7 +23,7 @@ export function Record() {
   const owner = useMe().workspace.role === 'owner', { state, route, href, open, kept, load } = useStore(), row = rowFor(state, route.id ?? ''), queue = buildToday(state).queue, { leads, offline: unread } = useFound(), mark = useDone(), lost = leads?.find((l) => l.id === route.id), moved = lost?.status === 'taken' ? lost.event_id : undefined;
   useEffect(() => { if (!row && moved) location.replace(href('record', moved)); }, [moved, !!row]);
   if (!row) { const gone = state.archive.find((a) => a.id === route.id); return gone ? <Closed a={gone} /> : lost ? <FoundRecord key={lost.id} lead={lost} /> : load !== 'ready' || (!leads && !unread) ? <div className="page record"><h1 className="sr" tabIndex={-1}>Customer record</h1><Ready what="this record"><div className="reading" role="status"><span className="sr">Reading this record</span><i /><i /><i /></div></Ready></div> : <div className="page"><h1 tabIndex={-1}>This record is no longer here</h1><Empty title="It may have been removed, or it belongs to another studio." action={<a className="btn" href={href('leads')}>Go to Leads</a>} /></div>; }
-  const e = row.event!, i = queue.findIndex((r) => r.id === row.id), name = (r: Row) => r.who, lead = e.stage !== 'booked', mine = lead && e.owner, days = daysOf(state, e), from = kept.get('from') as string, person = from === 'customers' ? state.contacts.find((c) => c.id === kept.get('fromId')) : undefined;
+  const e = row.event!, i = queue.findIndex((r) => r.id === row.id), name = (r: Row) => r.who, lead = e.stage !== 'booked', quoted = e.stage === 'quoted', unanswered = owesAnswer(row.task), mine = lead && e.owner, days = daysOf(state, e), from = kept.get('from') as string, person = from === 'customers' ? state.contacts.find((c) => c.id === kept.get('fromId')) : undefined;
   // Whoever was opened from today’s list keeps their place in it, so the next person is one press away after saving.
   if (i >= 0) kept.set('run', { id: row.id, at: i });
   const run = kept.get('run') as { id: string; at: number } | undefined, finished = i < 0 && run?.id === row.id, next = finished ? startWith(queue, run.at) ?? startWith(queue) : i >= 0 ? startWith(queue, i + 1) : undefined, back = PLACES[from] ? from : i >= 0 ? 'today' : 'leads', top = back === 'today' ? topRow(i, queue.length, finished) : 'back'; // the way back leads to where they came from
@@ -35,18 +35,18 @@ export function Record() {
       <Tile day={row.day} note={row.date} size="big" />
       <div><h1 tabIndex={-1}>{e.contactId ? <a href={href('customers', e.contactId)}>{name(row)}</a> : name(row)}</h1><p>{placed(row.title, row.place, ' in ')}{row.day && `, ${daysLeft(row.day)}`}</p>{e.headline && <p className="headline">{e.contactId ? `Their post: ${e.headline}` : 'Name not known yet'}</p>}{days.length > 1 && <p>{days.length} days: {days.map(shortDate).join(' and ')}</p>}<Flag row={row} /></div>
       {<div className="whoacts"><Owner row={row} />
-        {mine && <button className="btn" onClick={() => open('book', row)}>Confirm a booking</button>}
+        {mine && (quoted || row.blocked ? <button className="btn" onClick={() => open('book', row)}>Confirm a booking</button> : !unanswered && e.channel !== 'public' && <button className="btn" onClick={() => open('quote', row)}>Prepare a quote</button>)}
         {!lead && <Menu label={<>More<ChevronDown aria-hidden className="i" /></>}>
           <button onClick={() => open('reply', row)}><MessageSquareReply aria-hidden className="i" />Record their reply</button>
           <button onClick={() => open('message', row)}><MessageSquarePlus aria-hidden className="i" />Add a message they sent</button><button onClick={() => open('note', row)}><NotebookPen aria-hidden className="i" />Write a note</button><button onClick={() => open('contact', row)}><Contact aria-hidden className="i" />Change contact details</button>
-          {!row.blocked && <button onClick={() => open('remind', row)}><Bell aria-hidden className="i" />Set a reminder</button>}
+          {!row.blocked && <button onClick={() => { kept.delete('remind:kind'); open('remind', row); }}><Bell aria-hidden className="i" />Set a reminder</button>}
           <button onClick={() => open('change', row)}><CalendarCog aria-hidden className="i" />Change booking</button><button onClick={() => open('details', row)}><PencilLine aria-hidden className="i" />Change the details</button>
           {e.address && !row.blocked && <button onClick={() => open('restrict', row)}><Ban aria-hidden className="i" />Mark do not contact</button>}
-          {isDone(state, e.id) ? <button onClick={() => void mark(e.id, false)}><Undo2 aria-hidden className="i" />Mark as not done</button> : <button onClick={() => open('cancel', row)}><CalendarX2 aria-hidden className="i" />Cancel this booking</button>}{owner && !e.contactId && <button onClick={() => open('eraseRecord', undefined, undefined, undefined, { id: e.id })}><Trash2 aria-hidden className="i" />Delete this record</button>}</Menu>}
+          {isDone(state, e.id) ? <button onClick={() => void mark(e.id, false)}><Undo2 aria-hidden className="i" />Mark as not done</button> : owner && <button onClick={() => open('cancel', row)}><CalendarX2 aria-hidden className="i" />Cancel this booking</button>}{owner && !e.contactId && <button onClick={() => open('eraseRecord', undefined, undefined, undefined, { id: e.id })}><Trash2 aria-hidden className="i" />Delete this record</button>}</Menu>}
         {lead && <Menu label={<>More<ChevronDown aria-hidden className="i" /></>}>
           <button onClick={() => open('reply', row)}><MessageSquareReply aria-hidden className="i" />Record their reply</button>
           <button onClick={() => open('message', row)}><MessageSquarePlus aria-hidden className="i" />Add a message they sent</button><button onClick={() => open('note', row)}><NotebookPen aria-hidden className="i" />Write a note</button><button onClick={() => open('contact', row)}><Contact aria-hidden className="i" />Change contact details</button>
-          {mine && !row.blocked && <><button onClick={() => open('quote', row)}><ReceiptText aria-hidden className="i" />Record a quote you sent</button><button onClick={() => open('remind', row)}><Bell aria-hidden className="i" />Set a reminder</button></>}
+          {mine && !row.blocked && <><button onClick={() => open('quote', row)}><ReceiptText aria-hidden className="i" />Prepare a quote</button><button onClick={() => open('book', row)}><CalendarCheck2 aria-hidden className="i" />Confirm a booking</button><button onClick={() => { kept.delete('remind:kind'); open('remind', row); }}><Bell aria-hidden className="i" />Set a reminder</button></>}
           <button onClick={() => open('details', row)}><PencilLine aria-hidden className="i" />Change the details</button>
           {e.address && !row.blocked && <button onClick={() => open('restrict', row)}><Ban aria-hidden className="i" />Mark do not contact</button>}
           <button onClick={() => open('lose', row)}><XCircle aria-hidden className="i" />Close this enquiry</button>{owner && !e.contactId && <button onClick={() => open('eraseRecord', undefined, undefined, undefined, { id: e.id })}><Trash2 aria-hidden className="i" />Delete this record</button>}</Menu>}</div>}
@@ -76,7 +76,7 @@ function Diary({ row }: { row: Row }) {
   const spine = [...talk.map((m) => ({ at: m.at, m, k: null })), ...marks.filter((k) => k.kind !== 'today' && !(k.kind === 'past' && talk.some((m) => m.at.slice(0, 10) === k.day))).map((k) => ({ at: `${k.day}T${k.day > TODAY ? '23:59' : '00:00'}`, m: null, k })), { at: `${TODAY}T23:58`, m: null, k: null }].sort((x, y) => x.at.localeCompare(y.at));
   return <section><h2>Timeline</h2><ol className="spine">{spine.map(({ m, k }, n) => m
     ? <li key={n} className={m.from}><time>{month(m.at)} {dayNum(m.at)}<small>{clock(m.at)}</small></time><div><p className="by">{m.from === 'customer' ? (e.contactId ? row.who : 'They') : speaker(m)}, by {BY[m.channel].toLowerCase()}{m.via && `, from ${m.via}`}</p><p>{m.text}</p></div></li>
-    : k ? <li key={n} className={`mark ${k.kind}`}><time>{month(k.day)} {dayNum(k.day)}</time><p><strong>{k.label === 'Was due' ? 'Your reminder was due' : k.label}</strong>{k.day > TODAY && ` ${daysLeft(k.day)}`}</p></li>
+    : k ? <li key={n} className={`mark ${k.kind}`}><time>{month(k.day)} {dayNum(k.day)}</time><p><strong>{k.label}</strong>{k.day > TODAY && ` ${daysLeft(k.day)}`}</p></li>
     : <li key={n} className="now"><span>Today, {month(TODAY)} {dayNum(TODAY)}</span></li>)}</ol>
     {!talk.length && <p className="hint">No messages are kept for this event.</p>}</section>;
 }

@@ -7,7 +7,7 @@ import { addDays, month, weekday } from '../src/core/model.ts';
 
 test('the fuller day keeps the same order and adds no new rule', () => {
   const t = buildToday(makeStudio());
-  assert.deepEqual(t.groups.map((g) => [g.id, g.rows.map((r) => r.id)]), [['answer', ['e11', 'e8', 'e1']], ['overdue', ['e10', 'e2']], ['today', ['e4', 'e17', 'e5']], ['verify', ['s1', 's2']]]);
+  assert.deepEqual(t.groups.map((g) => [g.id, g.rows.map((r) => r.id)]), [['answer', ['e11', 'e8', 'e1']], ['overdue', ['e10', 'e2']], ['today', ['e4', 'e17']], ['verify', ['s1', 's2']]]); assert.deepEqual(t.held.map((r) => r.id), ['e5']);
 });
 
 test('a booking needs date, amount, currency and evidence; the deposit stays a separate fact', () => {
@@ -43,7 +43,7 @@ test('dates: shared days, promises and milestones', () => {
   assert.deepEqual(u.filter((d) => d.shared).map((d) => d.day), ['2027-01-09', '2027-06-12']);
   assert.ok(leadsFor(s).every((l) => !l.day || ['Sat', 'Sun'].includes(weekday(l.day))), 'the main day of every fixture is on a weekend');
   assert.equal(promises(s)[0].day, '2026-12-12'); assert.ok(promises(s).every((p) => p.row.event));
-  assert.deepEqual(milestones(s, s.events.find((e) => e.id === 'e2')!).map((m) => m.label), ['Enquiry', 'Quote sent', 'Was due', 'Today', 'Quote ends', 'Engagement shoot']);
+  assert.deepEqual(milestones(s, s.events.find((e) => e.id === 'e2')!).map((m) => m.label), ['Enquiry', 'Quote sent', 'Follow-up was due', 'Today', 'Quote ends', 'Engagement shoot']);
 });
 
 test('every date lands on the Saturday of its own weekend, across month ends', () => {

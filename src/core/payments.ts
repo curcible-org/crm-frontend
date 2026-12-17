@@ -30,7 +30,7 @@ export function filled(parts: Part[], paid: number): (Part & { missing: number }
   let left = paid; return parts.map((p) => { const use = Math.min(Math.max(left, 0), p.cents); left -= use; return { ...p, missing: p.cents - use }; });
 }
 /** Late money for Today, the longest wait first. A reminder for a later day means that somebody has already asked. */
-export const lateMoney = (s: Studio) => s.events.flatMap((e) => { const m = s.money?.[e.id]; return m && m.late > 0 && !openTasks(s, e.id).some((t) => t.due.slice(0, 10) > TODAY) ? [{ event: e, money: m }] : []; }).sort((a, b) => (a.money.late_since ?? '').localeCompare(b.money.late_since ?? ''));
+export const lateMoney = (s: Studio) => s.events.flatMap((e) => { const m = s.money?.[e.id]; return m && m.late > 0 && !openTasks(s, e.id).some((t) => t.purpose !== 'internal' && t.due.slice(0, 10) > TODAY) ? [{ event: e, money: m }] : []; }).sort((a, b) => (a.money.late_since ?? '').localeCompare(b.money.late_since ?? ''));
 /** Paid and owed of some events, for each currency. */
 export function sums(s: Studio, ids: string[]): { currency: string; paid: number; owed: number; late: number; unsure: boolean }[] {
   const out = new Map<string, { currency: string; paid: number; owed: number; late: number; unsure: boolean }>();

@@ -132,9 +132,9 @@ test('100 and 500 leads: the same every time, safe addresses, no day over its li
     assert.ok(go(s, { type: 'assign', eventIds: l.filter((x) => x.stage === 'Contacted').map((x) => x.id), to: 'mel' }).ok);
   }
 });
-test('the day starts with somebody who may be contacted, and the others stay in the list', () => {
+test('the day starts with somebody who may be contacted, and the others are kept apart', () => {
   const s = makeStudio(), first = buildToday(s).queue[0], t = buildToday(yes(s, { type: 'restrict', eventId: first.id, reason: 'Asked by phone' }));
-  assert.equal(startWith(buildToday(s).queue)!.id, first.id); assert.ok(t.queue.find((r) => r.id === first.id)!.blocked);
-  assert.equal(startWith(t.queue)!.id, t.queue.find((r) => !r.blocked)!.id); assert.equal(startWith(t.queue.filter((r) => r.blocked)), undefined);
-  const at = t.queue.findIndex((r) => r.blocked); assert.equal(startWith(t.queue, at)!.id, t.queue[at + 1].id); assert.equal(startWith(t.queue, t.queue.length), undefined);
+  assert.equal(startWith(buildToday(s).queue)!.id, first.id); assert.ok(t.held.find((r) => r.id === first.id)!.blocked); assert.ok(t.queue.every((r) => !r.blocked));
+  assert.equal(startWith(t.queue)!.id, t.queue[0].id); assert.equal(startWith(t.held), undefined);
+  assert.equal(startWith(t.queue, 1)!.id, t.queue[1].id); assert.equal(startWith(t.queue, t.queue.length), undefined);
 });

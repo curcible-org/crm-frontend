@@ -2,7 +2,7 @@
 // rules.ts stays untouched. Every action here follows the same contract: one key per action, refused with words, nothing is ever sent.
 import { ASK } from './asks.ts';
 import { NOW, TODAY, daysBetween, shortDate, type Channel, type EventRec } from './model.ts';
-import { nameOf, openTasks, restrictionFor } from './rules.ts';
+import { nameOf, openTasks, owesAnswer, restrictionFor } from './rules.ts';
 import { formatCents, isCurrency, readAmount, stored } from './money.ts';
 import type { TypedPart } from './payments.ts';
 import { capacityProblem, closeExtra, daysOf, roomOn } from './capacity.ts';
@@ -11,7 +11,7 @@ import { TEAM, act as studioAct, learn, leadsFor, memo, ownerOf, type Lead, type
 type K = { key: string };
 type Ours =
   | (K & { type: 'assign'; eventIds: string[]; to: string })
-  | (K & { type: 'remind'; eventId: string; on: string; why: string })
+  | (K & { type: 'remind'; eventId: string; on: string; why: string; internal?: boolean })
   | (K & { type: 'quote'; eventId: string; amount: string; currency: 'CAD' | 'USD' | ''; expires: string; next: string; confirmed: boolean; packageId?: string; lines?: { text: string; amount: string; less?: boolean }[] })
   | (K & { type: 'lose'; eventId: string; reason: string })
   | (K & { type: 'restrict'; eventId: string; reason: string })
@@ -75,7 +75,8 @@ export function act(prev: Studio, c: CrmCommand, sent = ''): StudioResult {
   const id = (p: string) => `${p}${++s.seq}`, errors: Record<string, string> = {}, bad = () => Object.keys(errors).length > 0;
   const note = (subjectId: string, text: string) => { s.history.push({ id: id('h'), subjectId, at: NOW, by: 'You', text }); };
   const done = (message: string, subjectId?: string): StudioResult => { s.receipts[c.key] = digest; return { state: s, ok: true, message, subjectId }; };
-  const endTasks = (eventId: string, state: 'done' | 'cancelled') => { for (const t of s.tasks) if (t.eventId === eventId && t.state === 'open') t.state = state; };
+  /** Ends what is owed to the customer. The studio's own reminder stays, unless `own`. */
+  const endTasks = (eventId: string, state: 'done' | 'cancelled', own = false) => { for (const t of s.tasks) if (t.eventId === eventId && t.state === 'open' && (own || t.purpose !== 'internal')) t.state = state; };
   const dayError = (d: string) => (!d ? 'Choose a day.' : d <= TODAY ? 'Choose a day after today.' : e?.day && e.stage !== 'booked' && d >= e.day ? 'Choose a day before the event.' : '');
 
   switch (c.type) {
@@ -88,18 +89,23 @@ export function act(prev: Studio, c: CrmCommand, sent = ''): StudioResult {
       return done(list.length === 1 ? `${them} after ${nameOf(s, list[0])} now. ${firstName(s, list[0])} was not told.` : `${them} after ${list.length} enquiries now. Nobody was told.`, list[0].id);
     }
     case 'remind': {
-      const block = restrictionFor(s, e!.channel, e!.address), mine = openTasks(s, e!.id);
+      const block = restrictionFor(s, e!.channel, e!.address), tasks = openTasks(s, e!.id), mine = tasks.filter((t) => (t.purpose === 'internal') === !!c.internal), waits = tasks.some(owesAnswer);
       if (block) return stop({ form: `Do not contact: ${block.reason}. No reminder to write to them is set.` });
       if (!e!.owner) return stop({ form: 'Choose who looks after this first.' });
-      if (mine.some((t) => t.purpose === 'respond' || t.purpose === 'review-reply')) return stop({ form: `${firstName(s, e!)} is waiting for an answer. Answer first, then set a reminder.` });
+      if (waits && !c.internal) return stop({ form: `${firstName(s, e!)} is waiting for an answer. Answer first, then set a reminder.` });
       const d = dayError(c.on);
       if (d) errors.on = d;
       if (!c.why.trim()) errors.why = 'Say what to do on that day.';
       if (bad()) return stop(errors);
-      endTasks(e!.id, 'cancelled');
-      s.tasks.push({ id: id('t'), eventId: e!.id, purpose: 'check-back', state: 'open', due: `${c.on}T23:59`, timed: false, why: c.why.trim() });
+      for (const t of mine) t.state = 'cancelled';
+      const old = mine.length ? ' The old reminder is replaced.' : '';
+      s.tasks.push({ id: id('t'), eventId: e!.id, purpose: c.internal ? 'internal' : 'check-back', state: 'open', due: `${c.on}T23:59`, timed: false, why: c.why.trim() });
+      if (c.internal) {
+        note(e!.id, `Own reminder set for ${shortDate(c.on)}: ${c.why.trim()}. No contact recorded`);
+        return done(`We will remind you ${shortDate(c.on)}.${old}${waits ? ` ${firstName(s, e!)} still needs an answer.` : ''} Nothing was sent.`, e!.id);
+      }
       note(e!.id, `Reminder set for ${shortDate(c.on)}: ${c.why.trim()}`);
-      return done(`We will remind you ${shortDate(c.on)}.${mine.length ? ' The old reminder is replaced.' : ''}`, e!.id);
+      return done(`We will remind you ${shortDate(c.on)}.${old}`, e!.id);
     }
     case 'quote': {
       const block = restrictionFor(s, e!.channel, e!.address), price = readAmount(c.amount);
@@ -124,7 +130,7 @@ export function act(prev: Studio, c: CrmCommand, sent = ''): StudioResult {
     case 'lose': {
       if (!c.reason.trim()) return stop({ reason: 'Choose why it ended.' });
       if (e!.stage === 'booked') return stop({ form: 'This is booked. A booking is not closed as a lost enquiry.' });
-      endTasks(e!.id, 'cancelled'); note(e!.id, `Enquiry closed: ${c.reason.trim()}`);
+      endTasks(e!.id, 'cancelled', true); note(e!.id, `Enquiry closed: ${c.reason.trim()}`);
       s.archive.unshift({ id: e!.id, name: nameOf(s, e!), title: e!.title, place: e!.place, date: e!.day ? shortDate(e!.day) : e!.dayNote ?? '', reason: c.reason.trim(), on: TODAY, origin: e!.origin, event: e! });
       s.events = s.events.filter((x) => x.id !== e!.id);
       return done(`Closed. You can still find ${nameOf(prev, e!)} in Leads, under Archived.`);
@@ -201,7 +207,7 @@ export function act(prev: Studio, c: CrmCommand, sent = ''): StudioResult {
       if (!c.reason.trim()) return stop({ reason: 'Choose why.' });
       const held = daysOf(s, e!), b = s.bookings[e!.id], first = firstName(s, e!), paid = b?.deposit === 'received' ? ' A deposit is on record. Any refund is yours to arrange.' : '';
       const asked = s.tasks.find((t) => t.eventId === e!.id && t.state === 'open' && t.purpose === 'review-reply');
-      endTasks(e!.id, 'cancelled'); delete s.bookings[e!.id]; e!.stage = c.keep && asked ? 'replied' : e!.quote ? 'quoted' : 'contacted'; e!.waitingOn = undefined;
+      endTasks(e!.id, 'cancelled', !c.keep); delete s.bookings[e!.id]; e!.stage = c.keep && asked ? 'replied' : e!.quote ? 'quoted' : 'contacted'; e!.waitingOn = undefined;
       // Whoever stays open stays on the list, with their question if they asked one.
       if (c.keep && asked) asked.state = 'open'; else if (c.keep) s.tasks.push({ id: id('t'), eventId: e!.id, purpose: 'follow-up', state: 'open', due: `${TODAY}T23:59`, timed: false, why: 'Booking cancelled. Decide what happens next' });
       note(e!.id, `Booking cancelled: ${c.reason.trim()}. It was ${b ? `${b.amount}, deposit ${b.deposit}` : 'without an amount'}`);
@@ -239,7 +245,7 @@ export interface Talk { id: string; lead: Lead; last: Msg; needs: boolean }
 export const inbox = memo((s): Talk[] => leadsFor(s).flatMap((l) => {
   const last = l.row?.event && s.threads[l.id]?.at(-1);
   if (!last) return [];
-  return [{ id: l.id, lead: l, last, needs: last.from === 'customer' && openTasks(s, l.id).some((t) => t.purpose === 'respond' || t.purpose === 'review-reply') }];
+  return [{ id: l.id, lead: l, last, needs: last.from === 'customer' && !l.row!.blocked && openTasks(s, l.id).some(owesAnswer) }];
 }).sort((a, b) => b.last.at.localeCompare(a.last.at)));
 
 // ---- reports: counts of records, never an estimate. Money is kept apart by currency. ----

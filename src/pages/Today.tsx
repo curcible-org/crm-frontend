@@ -1,7 +1,7 @@
 // Today: the week across the top, the plan for this day in working order, and the dates that need care beside it.
 import { ArrowRight, ReceiptText } from 'lucide-react';
 import { NOW, TODAY, addDays, dayNum, daysBetween, longDate, weekday } from '../core/model.ts';
-import { startWith, type Row } from '../core/rules.ts';
+import { inWords, ownOf, startWith, type Row } from '../core/rules.ts';
 import { roomOn } from '../core/capacity.ts';
 import { cash, lateMoney, owedText } from '../core/payments.ts';
 import { nameOf, placed } from '../core/rules.ts';
@@ -26,7 +26,8 @@ export function Today() {
       <header className="dayhead">
         {known ? <Tile day={TODAY} size="big" /> : <span className="tile big" aria-hidden />}
         <div><h1 tabIndex={-1}>{known ? `${weekday(TODAY, true)}, ${longDate(TODAY).split(', ')[1]}` : 'Today'}</h1>
-          {known && <p role="status">{t.queue.length === 0 && !unpaid.length && !shot.length ? 'Nothing is due.' : <>{[waiting > 0 && `${waiting} to answer`, late > 0 && `${late} late`, unpaid.length > 0 && `${unpaid.length} late ${unpaid.length === 1 ? 'payment' : 'payments'}`, shot.length > 0 && `${shot.length} after a shoot`].filter(Boolean).join(', ')}</>}</p>}</div>
+          {known && <p role="status">{t.queue.length === 0 && !unpaid.length && !shot.length ? 'Nothing is due.' : <>{[waiting > 0 && `${waiting} to answer`, late > 0 && `${late} late`, unpaid.length > 0 && `${unpaid.length} late ${unpaid.length === 1 ? 'payment' : 'payments'}`, shot.length > 0 && `${shot.length} after a shoot`].filter(Boolean).join(', ')}</>}</p>}
+          {known && start && <p className="first">First: {start.who}, {start.title.toLowerCase()}. {start.owed.small === 'waiting' ? `Waiting ${start.owed.big} for an answer` : inWords(start.why)}.</p>}</div>
         {known && start && <a className="btn main" href={href('record', start.id)}>Start with {start.event && !start.event.contactId ? 'the first one' : start.who.split(' ')[0]}<ArrowRight aria-hidden className="i" /></a>}
         <AgentOpen />
       </header>
@@ -44,6 +45,7 @@ export function Today() {
           <AfterToday />
           <Group id="timed" title="At a set time today" rows={[...passed, ...ahead]} when={(r) => [r.owed.big, r.due <= NOW ? 'passed' : '']} nowAfter={passed.length} />
           <Group id="loose" title="Any time today" rows={loose} when={() => ['Today', '']} />
+          <Group id="held" title="Do not contact" hint="These are not in your count. You can read them and record what they say." rows={t.held} when={(r) => [r.owed.big, r.owed.small]} />
         </div>
         <aside className="near" aria-label="Dates to know about">
           {clash.length > 0 && <section><h2>Date conflicts</h2><ul>{clash.slice(0, 4).map((c) => <li key={c.day}><a href={href('calendar', c.day)} className="care"><Tile day={c.day} /><span><strong>{c.use.leads.slice(0, 3).map(shortOf).join(', ')}{c.use.leads.length > 3 && ` and ${c.use.leads.length - 3} more`}</strong><Places room={c.room} /></span></a></li>)}</ul>{clash.length > 4 && <a className="link" href={href('calendar')}>All {clash.length} in Calendar</a>}</section>}
@@ -55,16 +57,17 @@ export function Today() {
 }
 
 /** One block of the plan. Long blocks show the first few, because the order already says which come first. */
-function Group({ id, title, rows, when, bad, nowAfter }: { id: string; title: string; rows: Row[]; when: (r: Row) => [string, string]; bad?: boolean; nowAfter?: number }) {
-  const { href } = useStore(), [all, setAll] = useKept(`t:${id}`, false);
+function Group({ id, title, rows, when, bad, nowAfter, hint }: { id: string; title: string; hint?: string; rows: Row[]; when: (r: Row) => [string, string]; bad?: boolean; nowAfter?: number }) {
+  const { href, state } = useStore(), [all, setAll] = useKept(`t:${id}`, false);
+  const also = (r: Row) => { const own = r.task?.purpose === 'internal' ? undefined : r.event && ownOf(state, r.id); return own && own.due.slice(0, 10) <= TODAY ? <span className="also">Your reminder: {own.why}</span> : null; };
   if (!rows.length) return null;
   const now = <li key="now" className="now"><span>Now, {clock(NOW)}</span></li>, shown = all ? rows : rows.slice(0, SHOWN);
-  return <section><h2>{title} <span className="n">{rows.length}</span></h2><ol>
+  return <section><h2>{title} <span className="n">{rows.length}</span></h2>{hint && <p className="hint">{hint}</p>}<ol>
     {nowAfter === 0 && now}
     {shown.flatMap((r, i) => { const [big, small] = when(r); return [<li key={r.id}><a className="line" href={href('record', r.id)}>
       <span className={`when ${bad || small === 'passed' ? 'late' : ''}`}>{big}{small && <> <small>{small}</small></>}</span>
       <Tile day={r.day} note="No date" />
       <span className="what"><strong>{r.who}</strong><span>{r.title}, {r.place}</span></span>
-      <span className="reason">{r.why}<Flag row={r} /></span><Verb row={r} /></a></li>, ...(nowAfter === i + 1 ? [now] : [])]; })}
+      <span className="reason">{r.task?.purpose === 'internal' && <span className="also">Reminder for you</span>}{inWords(r.why)}{also(r)}<Flag row={r} /></span><Verb row={r} /></a></li>, ...(nowAfter === i + 1 ? [now] : [])]; })}
   </ol>{rows.length > SHOWN && <button className="btn quiet" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${rows.length}`}</button>}</section>;
 }

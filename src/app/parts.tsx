@@ -1,6 +1,6 @@
 // The component library. Every page is built from these. Looks live in app.css, meaning lives here.
 import { Component, useEffect, useRef, type KeyboardEvent as Pressed, type ReactNode } from 'react';
-import { Ban, Bot, Check, ChevronLeft, ChevronRight, Mail, Megaphone, MessageSquare, Phone, TriangleAlert, UserPlus, X, type LucideIcon } from 'lucide-react';
+import { Ban, Bell, Bot, Check, ChevronLeft, ChevronRight, Mail, Megaphone, MessageSquare, Phone, TriangleAlert, UserPlus, X, type LucideIcon } from 'lucide-react';
 import { counted, TODAY, dayNum, daysBetween, eventDate, month, shortDate, weekday, type Channel } from '../core/model.ts';
 import { alsoFor, digits, type Row } from '../core/rules.ts';
 import { daysOf, roomOn, type Room } from '../core/capacity.ts';
@@ -56,8 +56,8 @@ export function Flag({ row }: { row: Row }) {
   return null;
 }
 /** What opening this row lets you do, as a verb. The whole row is the link, so this is a label, not a second button. */
-export function Verb({ row }: { row: Row }) {
-  const e = row.event!, [I, word] = row.blocked ? [Ban, 'See why'] as const : !e.owner ? [UserPlus, 'Assign to me'] as const : [ICONS[e.channel], { text: 'Text', email: 'Email', phone: 'Call', public: 'Reply' }[e.channel]] as const;
+export function Verb({ row, own }: { row: Row; /** a reminder for the studio itself */ own?: boolean }) {
+  const e = row.event!, [I, word] = row.blocked ? [Ban, 'See why'] as const : own || row.task?.purpose === 'internal' ? [Bell, 'Open'] as const : !e.owner ? [UserPlus, 'Assign to me'] as const : [ICONS[e.channel], { text: 'Text', email: 'Email', phone: 'Call', public: 'Reply' }[e.channel]] as const;
   return <span className="verb"><I aria-hidden className="i" />{word}</span>;
 }
 /** Warnings come before work. */
@@ -92,6 +92,7 @@ export function Dial({ address }: { address: string }) {
 /** Who looks after an enquiry, changed in place. It never contacts the customer. */
 export function Owner({ row }: { row: Row }) {
   const { state, run, newKey } = useStore(), e = row.event!;
+  if (e.owner && TEAM.length < 2) return null; // one person works here, so there is nothing to choose
   return <label className="owner">Assigned to<select onKeyDown={openFirst} value={e.owner ? state.looksAfter[e.id] ?? 'you' : ''} onChange={(x) => void run({ type: 'assign', key: newKey(), eventIds: [e.id], to: x.target.value })}>{!e.owner && <option value="">Nobody yet</option>}{TEAM.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>;
 }
 export function Pager({ page, pages, set, label }: { page: number; pages: number; set: (n: number) => void; label: string }) {

@@ -36,6 +36,8 @@ export async function loadLeads() {
     shown = turn; if (found.offline || !same(leads, found.leads)) set({ leads, offline: false });
   } catch { if (here === where && turn > shown) set({ offline: true }); }
 }
+/** The leads as the server has them now, or null when that cannot be known. */
+export const freshLeads = async () => { await loadLeads(); return found.offline ? null : found.leads; };
 let askedRuns = 0, shownRuns = 0;
 export async function loadSearches() {
   const here = where, turn = ++askedRuns, was = found.searches?.runs.filter((r) => !over(r)).map((r) => r.run_id) ?? [];
@@ -109,7 +111,7 @@ const WIDER = 'try a longer distance, a bigger city nearby or more kinds of work
 export function missing(r: Run, name: (source: string) => string): string[] {
   if (r.status !== 'completed') return [];
   const out = [...new Set((r.steps ?? []).flatMap((s) => (s.status === 'failed' && s.source ? [name(s.source)] : [])))];
-  const rest = r.errors.filter((e) => !out.some((n) => e.includes(n))).map((e) => `${e.replace(/\.$/, '')}.`);
+  const rest = r.errors.filter((e) => !out.some((n) => e.includes(n))).map((e) => (e.startsWith('Radius not checked') ? 'We could not check distances, so some leads may be far away.' : `${e.replace(/\.$/, '')}.`));
   const all = out.length > 1 ? `${out.slice(0, -1).join(', ')} and ${out.at(-1)}` : out[0];
   return [...(all ? [`${all} didn’t answer, so leads from there are missing.`] : []), ...rest];
 }

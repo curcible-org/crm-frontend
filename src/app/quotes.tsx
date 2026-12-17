@@ -3,11 +3,21 @@ import { openFirst } from './parts.tsx';
 import { useId } from 'react';
 import { Copy, Plus, TriangleAlert, X } from 'lucide-react';
 import { shortDate, type EventRec } from '../core/model.ts';
+import { contactBasis, quoteBarred } from './basis.ts';
 import { blankLine, lineOf, quoteText, quotesOf, signed, type Package, type SentQuote, type Typed } from '../core/stage2.ts';
 import { useMe } from './session.ts';
 import { useStore } from './store.tsx';
 
-export const useCopy = () => { const { say } = useStore(); return async (text: string) => { try { await navigator.clipboard.writeText(text); say('Copied. Nothing is sent yet.'); } catch { say('Copying is blocked here.', true); } }; };
+export const useCopy = (eventId: string) => {
+  const { say, fresh } = useStore(), may = async () => { const now = await fresh(); return now && !quoteBarred(now, eventId) ? { id: eventId, basis: contactBasis(now, eventId) } : null; };
+  return async (text: string) => {
+    if (!(await may())) return say('Nothing was copied. This customer may not be written to, or that could not be checked.', true);
+    let hand = false; try { await navigator.clipboard.writeText(text); } catch { hand = true; }
+    const about = await may();
+    if (!about) return say(hand ? 'Nothing was copied.' : 'This changed while copying. Do not send what was copied.', true);
+    say(hand ? 'Copying is blocked here.' : 'Copied. Nothing is sent yet.', hand, undefined, about);
+  };
+};
 
 export function Lines({ lines, set, currency, setCurrency, bad, error }: { lines: Typed[]; set: (l: Typed[]) => void; currency: string; setCurrency: (c: 'CAD' | 'USD') => void; bad: number; error?: string }) {
   const { state } = useStore(), id = useId(), offered = (state.packages ?? []).filter((p) => p.active), priced = lines.some((l) => l.amount.trim());
@@ -25,11 +35,11 @@ export function Lines({ lines, set, currency, setCurrency, bad, error }: { lines
 /** Every quote that was sent, newest first. None of them can be changed. */
 export function Quotes({ event }: { event: EventRec }) {
   const { state } = useStore(), all = quotesOf(state, event), [newest, ...older] = all; if (!newest) return null;
-  return <section className="quotes"><h2>{older.length ? 'Quotes' : 'Quote'}</h2><One q={newest} title={event.title} now={older.length > 0} />{older.length > 0 && <details className="plainopen"><summary>{older.length} older {older.length === 1 ? 'quote' : 'quotes'}</summary>{older.map((q) => <One key={q.version} q={q} title={event.title} />)}</details>}</section>;
+  return <section className="quotes"><h2>{older.length ? 'Quotes' : 'Quote'}</h2><One q={newest} event={event} now={older.length > 0} />{older.length > 0 && <details className="plainopen"><summary>{older.length} older {older.length === 1 ? 'quote' : 'quotes'}</summary>{older.map((q) => <One key={q.version} q={q} event={event} />)}</details>}</section>;
 }
-function One({ q, title, now }: { q: SentQuote; title: string; now?: boolean }) {
-  const { workspace: w } = useMe(), copy = useCopy(), from = q.package;
+function One({ q, event, now }: { q: SentQuote; event: EventRec; now?: boolean }) {
+  const { workspace: w } = useMe(), { state } = useStore(), copy = useCopy(event.id), title = event.title, from = q.package;
   return <article className="sent"><h3>{now === true ? `Quote ${q.version}, the newest` : `Quote ${q.version}`}</h3><p className="hint">Sent {shortDate(q.issued)}, ends {shortDate(q.expires)}{q.by && `, recorded by ${q.by}`}{from && `. From the package ${from}`}</p>
     {q.lines.length > 0 && <table className="sum"><caption className="sr">Lines of quote {q.version}</caption><tbody>{q.lines.map((l, i) => <tr key={i}><th scope="row">{l.text}</th><td>{signed(l.cents)}</td></tr>)}</tbody></table>}
-    <p className="total"><span>Total</span><strong>{q.currency} {signed(q.cents)}</strong></p><button className="btn small" onClick={() => void copy(quoteText({ title, studio: w.name, ...q }))} aria-label={`Copy quote ${q.version}`}><Copy aria-hidden className="i" />Copy the quote</button></article>;
+    <p className="total"><span>Total</span><strong>{q.currency} {signed(q.cents)}</strong></p>{quoteBarred(state, event.id) ? <p className="hint">Do not contact. This quote can be read, not copied.</p> : <button className="btn small" onClick={() => void copy(quoteText({ title, studio: w.name, ...q }))} aria-label={`Copy quote ${q.version}`}><Copy aria-hidden className="i" />Copy the quote</button>}</article>;
 }

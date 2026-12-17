@@ -47,7 +47,7 @@ export function Settings() {
       <section id="set-team" hidden={at !== 'team'}><h2 tabIndex={-1}>Team</h2><Team owner={owner} /></section>
       <section id="set-studio" hidden={at !== 'studio'}><h2 tabIndex={-1}>Studio</h2><StudioForm owner={owner} /></section>
       <section id="set-booking" hidden={at !== 'booking'}><h2 tabIndex={-1}>Shoots per day</h2>{owner ? <Numbers /> : <p>A usual day takes {state.capacity.usual}, and never more than {state.capacity.most}.</p>}</section>
-      <section id="set-days" hidden={at !== 'days'}><h2 tabIndex={-1}>Special days</h2><p>Close a day, or change how many shoots it takes.</p><Days /></section>
+      <section id="set-days" hidden={at !== 'days'}><h2 tabIndex={-1}>Special days</h2><p>{owner ? 'Close a day, or change how many shoots it takes.' : 'Only an owner can close a day or change how many shoots it takes.'}</p><Days owner={owner} /></section>
       <section id="set-calendar" hidden={at !== 'calendar'}><h2 tabIndex={-1}>Calendar link</h2><CalendarLink /></section>
       <section id="set-prices" hidden={at !== 'prices'}><h2 tabIndex={-1}>Price list</h2><Prices owner={owner} /></section>
       <section id="set-messages" hidden={at !== 'messages'}><h2 tabIndex={-1}>Messages</h2><Templates /><h3 className="endhead">Sign-off</h3><Ending /></section>
@@ -140,14 +140,14 @@ function Numbers() {
     <div className="pair"><Field label="Usual day" error={f.errors?.usual}>{(a) => <input {...a} type="number" min={1} max={9} inputMode="numeric" value={usual} onChange={(e) => setUsual(e.target.value)} />}</Field><Field label="Maximum" error={f.errors?.most}>{(a) => <input {...a} type="number" min={1} max={9} inputMode="numeric" value={most} onChange={(e) => setMost(e.target.value)} />}</Field></div>
     <p className="acts"><button className="btn main" type="submit" disabled={f.busy}>Save numbers</button></p></form>;
 }
-function Days() {
+function Days({ owner }: { owner: boolean }) {
   const { state, run, newKey, href } = useStore(), f = useForm('s:day', () => undefined), ref = useErrorFocus(f.errors), [day, setDay] = useKept('s:day', ''), [limit, setLimit] = useKept('s:day:n', ''), [why, setWhy] = useKept('s:day:w', ''), list = Object.entries(state.capacity.days).sort();
   const choices = [...Array(state.capacity.most + 1).keys()];
-  return <>{list.length > 0 && <ul className="people">{list.map(([d, x]) => <li key={d}><strong><a className="link" href={href('calendar', d)}>{shortDate(d)}</a></strong><span>{x.why}<Places room={roomOn(state, d)} /></span><button className="btn small" aria-label={`Make ${shortDate(d)} a usual day again`} onClick={() => void run({ type: 'day', key: newKey(), day: d, limit: null, why: '' })}>Back to usual</button></li>)}</ul>}
-    <form ref={ref} data-form="day" noValidate onSubmit={(e) => { e.preventDefault(); if (limit === '') f.setErrors({ limit: 'Choose how many shoots.' }); else void f.send({ type: 'day', key: f.key, day, limit: Number(limit), why }); }}><FormError text={f.errors?.form} />
+  return <>{list.length > 0 && <ul className="people">{list.map(([d, x]) => <li key={d}><strong><a className="link" href={href('calendar', d)}>{shortDate(d)}</a></strong><span>{x.why}<Places room={roomOn(state, d)} /></span>{owner && <button className="btn small" aria-label={`Make ${shortDate(d)} a usual day again`} onClick={() => void run({ type: 'day', key: newKey(), day: d, limit: null, why: '' })}>Back to usual</button>}</li>)}</ul>}
+    {owner && <form ref={ref} data-form="day" noValidate onSubmit={(e) => { e.preventDefault(); if (limit === '') f.setErrors({ limit: 'Choose how many shoots.' }); else void f.send({ type: 'day', key: f.key, day, limit: Number(limit), why }); }}><FormError text={f.errors?.form} />
       <div className="pair"><Field label="Day" error={f.errors?.day}>{(a) => <input {...a} type="date" min={TODAY} value={day} onChange={(e) => { const d = e.target.value; setDay(d); if (d) { setLimit(String(roomOn(state, d).limit)); setWhy(state.capacity.days[d]?.why ?? ''); } }} />}</Field><Field label="This day takes" error={f.errors?.limit}>{(a) => <select {...a} value={limit} onChange={(e) => setLimit(e.target.value)}><option value="">Choose</option>{choices.map((n) => <option key={n} value={n}>{n === 0 ? 'Nothing, we are closed' : `${n} ${n === 1 ? 'shoot' : 'shoots'}`}</option>)}</select>}</Field></div>
       <Field label="Why" error={f.errors?.why}>{(a) => <input {...a} type="text" value={why} onChange={(e) => setWhy(e.target.value)} />}</Field>
-      <p className="acts"><button className="btn" type="submit" disabled={f.busy}>Save this day</button></p></form></>;
+      <p className="acts"><button className="btn" type="submit" disabled={f.busy}>Save this day</button></p></form>}</>;
 }
 function Ending() {
   const { state } = useStore(), f = useForm('s:end:', () => undefined), [text, setText] = useKept('s:end:t', () => state.signOff);

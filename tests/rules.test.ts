@@ -13,7 +13,8 @@ const log = (eventId: string, channel: any, over = {}): Command => ({ type: 'log
 
 test('order follows UX-01, one row per subject, waiting and bookings apart', () => {
   const t = buildToday(makeState());
-  assert.deepEqual(t.groups.map((g) => [g.id, g.rows.map((r) => r.id)]), [['answer', ['e1']], ['overdue', ['e2']], ['today', ['e4', 'e5']], ['verify', ['s1', 's2']]]);
+  assert.deepEqual(t.groups.map((g) => [g.id, g.rows.map((r) => r.id)]), [['answer', ['e1']], ['overdue', ['e2']], ['today', ['e4']], ['verify', ['s1', 's2']]]);
+  assert.deepEqual(t.held.map((r) => r.id), ['e5'], 'do not contact: kept apart, outside the count');
   assert.deepEqual(t.waiting.map((r) => r.id), ['e7', 'e3']);
   assert.deepEqual(t.upcoming.map((r) => r.id), ['e6']);
   assert.equal(new Set(t.queue.map((r) => r.id)).size, t.queue.length);
@@ -75,15 +76,15 @@ test('a reply cancels only its own follow-up and surfaces review work', () => {
 });
 
 test('Do not contact blocks outbound work and offers no other channel', () => {
-  const s = makeState(), row = buildToday(s).queue.find((r) => r.id === 'e5')!;
+  const s = makeState(), row = buildToday(s).held.find((r) => r.id === 'e5')!;
   assert.deepEqual(actionsFor(s, row).map((a) => a.id), ['restriction', 'reply', 'close']);
   for (const ch of ['email', 'phone', 'text']) assert.match(apply(s, log('e5', ch)).message, /Do not contact/);
   const after = go(s, { type: 'recordReply', key: 'r', eventId: 'e5', at: '2026-12-14T09:40', note: 'Call me' });
   assert.equal(apply(after, log('e5', 'email')).ok, false, 'an inbound reply is kept but does not lift the restriction');
   const closed = go(s, { type: 'closeFollowUp', key: 'x', eventId: 'e5', reason: 'Asked not to be emailed' });
-  assert.ok(!ids(closed).includes('e5')); assert.equal(outbound(closed), outbound(s));
+  assert.ok(![...ids(closed), ...buildToday(closed).held.map((r) => r.id)].includes('e5')); assert.equal(outbound(closed), outbound(s));
   const typed = go(s, { type: 'addEnquiry', key: 'a', name: 'H Osei', via: 'email', address: ' Harold@Example.com ', celebration: 'Portrait', city: 'Brampton', day: '', referral: '', words: '' });
-  assert.ok(buildToday(typed).queue.find((r) => r.who === 'H Osei')!.blocked, 'the restriction follows the address');
+  assert.ok(buildToday(typed).held.find((r) => r.who === 'H Osei')!.blocked, 'the restriction follows the address');
 });
 
 test('an unverified post has no task and no contact; checking it creates one event with one task', () => {

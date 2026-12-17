@@ -12,9 +12,9 @@ export interface Row {
   due: string; receivedAt: string; owner: 'you' | null; date: string; day: string | null;
   owed: { big: string; small: string };
 }
-/** Where a day begins: the first one that somebody may contact. The others stay in the list, marked. */
+/** Where a day begins: the first one that somebody may contact. */
 export const startWith = (queue: Row[], from = 0) => queue.find((r, i) => i >= from && !r.blocked);
-export interface Today { groups: { id: GroupId; label: string; rows: Row[] }[]; queue: Row[]; waiting: Row[]; upcoming: Row[]; partials: Source[] }
+export interface Today { groups: { id: GroupId; label: string; rows: Row[] }[]; queue: Row[]; /** due, but these customers may not be written to. Read, never worked through */ held: Row[]; waiting: Row[]; upcoming: Row[]; partials: Source[] }
 
 export const GROUP_LABEL: Record<GroupId, string> = { answer: 'Answer first', overdue: 'Overdue', today: 'Due today', verify: 'Check the post' };
 
@@ -24,8 +24,14 @@ export const restrictionFor = (s: State, channel: Channel, address: string | nul
   (address && s.restrictions.find((r) => r.channel === channel && sameAddress(channel, r.address, address))) || null;
 
 export const openTasks = (s: State, eventId: string) => s.tasks.filter((t) => t.eventId === eventId && t.state === 'open').sort((a, b) => a.due.localeCompare(b.due) || a.id.localeCompare(b.id));
+/** "No reply yet" can be read as the customer's silence. On screen it says whose turn it is. */
+export const inWords = (why: string) => why.replace(/no reply yet$/, 'you have not answered yet');
+/** Somebody wrote and has no answer yet. */
+export const owesAnswer = (t?: Task) => t?.purpose === 'respond' || t?.purpose === 'review-reply';
+/** The studio's own reminder. There is at most one on an enquiry, and it stands apart from what the customer is owed. */
+export const ownOf = (s: State, eventId: string) => openTasks(s, eventId).find((t) => t.purpose === 'internal');
 /** The kind of shoot and where. A visitor’s form may leave the place open. */
-export const placed = (title: string, place: string, between = ', ') => (place ? `${title}${between}${place}` : `${title}, place not known`);
+export const placed = (title: string, place: string, between = ', ') => (place && place !== 'Place not known' ? `${title}${between}${place}` : `${title}, place not known`); // the server writes those words for a found post without a place
 export const nameOf = (s: State, e: EventRec) => s.contacts.find((c) => c.id === e.contactId)?.name ?? 'Name not known';
 /** What to call an enquiry on screen. A post's title is not a name, so it is never written to a customer. */
 export const labelOf = (s: State, e: EventRec) => (e.contactId ? nameOf(s, e) : e.headline || 'Name not known');
@@ -45,9 +51,9 @@ const byUrgency = (a: Row, b: Row) => a.due.localeCompare(b.due) || a.receivedAt
 /** UX-01 order: replies and unanswered complete enquiries, overdue promises, today's tasks, unverified sources. One row per subject. */
 export function buildToday(s: State, filter: Filter = 'all'): Today {
   const bucket: Record<GroupId, Row[]> = { answer: [], overdue: [], today: [], verify: [] };
-  const waiting: Row[] = [], upcoming: Row[] = [];
+  const waiting: Row[] = [], upcoming: Row[] = [], held: Row[] = [];
   for (const e of s.events) {
-    const tasks = openTasks(s, e.id), answer = tasks.find((t) => t.purpose === 'respond' || t.purpose === 'review-reply');
+    const tasks = openTasks(s, e.id), answer = tasks.find(owesAnswer);
     const task = answer ?? tasks[0];             // a reply or an unanswered enquiry outranks the event's other tasks
     const group = answer ? 'answer' : task && task.due.slice(0, 10) < TODAY ? 'overdue' : task && task.due.slice(0, 10) === TODAY ? 'today' : e.stage === 'booked' ? 'upcoming' : 'waiting';
     const due = group === 'upcoming' ? `${e.day}T00:00` : task?.due ?? '';
@@ -57,7 +63,7 @@ export function buildToday(s: State, filter: Filter = 'all'): Today {
       blocked: restrictionFor(s, e.channel, e.address), due, receivedAt: e.receivedAt, owner: e.owner, date: eventDate(e), day: e.day,
       owed: owedText(group, due, task?.timed ?? false, answer?.due ?? e.receivedAt),
     };
-    (group === 'waiting' ? waiting : group === 'upcoming' ? upcoming : bucket[group]).push(row);
+    (group === 'waiting' ? waiting : group === 'upcoming' ? upcoming : row.blocked ? held : bucket[group]).push(row);
   }
   for (const src of s.sources) {
     if (!src.post || (src.status !== 'unverified' && src.status !== 'deferred')) continue;
@@ -72,7 +78,7 @@ export function buildToday(s: State, filter: Filter = 'all'): Today {
   const keep = (r: Row) => filter === 'all' || (filter === 'mine' ? r.owner === 'you' : r.owner === null);
   const groups = (['answer', 'overdue', 'today', 'verify'] as GroupId[]).map((id) => ({ id, label: GROUP_LABEL[id], rows: bucket[id].filter(keep).sort(byUrgency) })).filter((g) => g.rows.length);
   return {
-    groups, queue: groups.flatMap((g) => g.rows),
+    groups, queue: groups.flatMap((g) => g.rows), held: held.filter(keep).sort(byUrgency),
     waiting: waiting.filter(keep).sort((a, b) => Number(!a.due) - Number(!b.due) || byUrgency(a, b)),
     upcoming: upcoming.filter(keep).sort(byUrgency), partials: s.sources.filter((x) => x.status === 'partial'),
   };
@@ -90,7 +96,7 @@ export function actionsFor(s: State, r: Row): Action[] {
   if (r.source) return r.source.post!.access === 'restricted' ? [defer, dismiss] : [check, defer, dismiss];
   const e = r.event!, reply: Action = { id: 'reply', label: 'Record reply' };
   if (e.stage === 'booked') return [];
-  const due = openTasks(s, e.id).some((t) => t.due.slice(0, 10) <= TODAY);
+  const due = openTasks(s, e.id).some((t) => t.purpose !== 'internal' && t.due.slice(0, 10) <= TODAY);
   if (r.blocked) return due ? [{ id: 'restriction', label: 'See restriction' }, reply, { id: 'close', label: 'Close follow-up' }] : [reply];
   if (!due) return [reply];
   if (!e.owner) return [{ id: 'claim', label: 'Claim' }, reply];
@@ -102,6 +108,14 @@ export function actionsFor(s: State, r: Row): Action[] {
 export const askOf = (e: Pick<EventRec, 'place'>, m: { label: string; ask: string }) => { const at = e.place.split(',')[0].trim(); return m.label === ASK.place.label && at ? `Is it still ${at}?` : m.ask; };
 /** What a public reply still asks for. Nobody is asked again for what they already said. */
 const openOnes = (e: EventRec) => { const x = [!e.day && 'the date', e.missing.some((m) => m.label === ASK.place.label) && 'the place'].filter(Boolean); return x.length ? ` with ${x.join(' and ')}` : ''; };
+const ASKS_DAY = /\bavailab(?:le|ility)\b|\b(?:are|is|be|still)\b[^.?!]{0,30}\b(?:free|open|booked)\b/i, ASKS_PRICE = /\b(?:pric\w+|costs?|charges?|rates?|quotes?|packages?|how much)\b/i;
+const BACK: Record<Channel, string> = { text: 'text you back here', email: 'email you back here', phone: 'call you back', public: '' };
+/** What they asked comes first. It says what somebody will do, never that a day is free or what it costs. An answer the app cannot know is a marked gap. */
+function firstReply(e: EventRec): string {
+  const said = e.words ?? '', day = !!e.day && ASKS_DAY.test(said), price = ASKS_PRICE.test(said), will = [day && 'check whether we are free that day', price && 'work out a price'].filter(Boolean);
+  if (will.length) return `We will ${will.join(' and ')}, and ${BACK[e.channel]}.`;
+  return said.includes('?') ? '[Answer their question here]' : 'We will check the calendar and reply with a price.';
+}
 export function draftFor(s: State, e: EventRec): string {
   if (e.channel === 'public') return `Hello, ${STUDIO} here. We photograph celebrations like this one. Could you send us a private message${openOnes(e)}? We will reply there with a price.`;
   const hi = hello(s, e), asks = e.missing.map((m) => askOf(e, m)).join(' '), what = e.title.toLowerCase();
@@ -109,7 +123,11 @@ export function draftFor(s: State, e: EventRec): string {
   // They never wrote, so nothing may sound like an answer. The name can be a business, so it is used whole.
   if (openTasks(s, e.id).some((t) => t.purpose === 'introduce')) return `${hello(s, e, 'Hello')}, this is ${STUDIO}. I am writing to introduce us: we are photographers. If you need photographs, may I send you a few examples of our work?`;
   if (e.quote) return `${hi}, this is ${STUDIO}. I am checking in on the quote we sent on ${longDate(e.quote.issued)} for your ${what}. Would you like anything changed? It is valid until ${longDate(e.quote.expires)}. ${asks}`.trim();
-  return `${hi}, this is ${STUDIO}. ${e.headline ? 'I saw your post about' : 'Thank you for writing about'} your ${what}${e.day ? ` on ${longDate(e.day)}` : ''}. ${asks && `${asks} `}We will check the calendar and reply with a price.`;
+  const about = `your ${what}${e.day ? ` on ${longDate(e.day)}` : ''}`;
+  if (e.headline) return `${hi}, this is ${STUDIO}. I saw your post about ${about}. ${asks && `${asks} `}We will check the calendar and reply with a price.`;
+  // Only what is really unknown, and a budget only when they talk about money. The rest can be ticked.
+  const open = e.missing.filter((m) => (m.label !== ASK.place.label || !e.place.trim()) && (m.label !== ASK.budget.label || ASKS_PRICE.test(e.words ?? ''))).map((m) => askOf(e, m)).join(' ');
+  return `${hi}, this is ${STUDIO}. Thank you for writing about ${about}. ${firstReply(e)} ${open}`.trim();
 }
 /** A price as people write it: "$900", "2500 CAD", "2000 dollars", "1.8k", "From 1,800 for a full day". A year, a count of guests or a number of hours is not one. */
 const COUNT = String.raw`(?![\d,]|\s*(?:guests?|people|persons|photos?|pictures|images|hours?|minutes?|weddings?|events?|shoots?|miles|km|square|sq|st\b|rd\b|th\b))`;
@@ -138,7 +156,7 @@ export type Command =
   | { type: 'claim'; key: string; eventId: string }
   | { type: 'logContact'; key: string; eventId: string; channel: Channel; at: string; confirmed: boolean; next: Next; sent?: string }
   | { type: 'recordReply'; key: string; eventId: string; at: string; note: string }
-  | { type: 'closeFollowUp'; key: string; eventId: string; reason: string }
+  | { type: 'closeFollowUp'; key: string; eventId: string; reason: string; /** the studio's own reminder that is done */ taskId?: string }
   | { type: 'verify'; key: string; sourceId: string; confirmed: boolean }
   | { type: 'defer'; key: string; sourceId: string; on: string; reason: string }
   | { type: 'dismiss'; key: string; sourceId: string; reason: string }
@@ -187,7 +205,7 @@ export function apply(prev: State, cmd: Command): Result {
       else if (!cmd.next.none.trim()) errors.next = 'Say why no reminder is needed.';
       if (!cmd.confirmed) errors.confirmed = 'Confirm that you made this contact yourself.';
       if (Object.keys(errors).length) return no(prev, errors);
-      for (const t of s.tasks) if (t.eventId === e.id && t.state === 'open') t.state = 'done';
+      for (const t of s.tasks) if (t.eventId === e.id && t.state === 'open' && t.purpose !== 'internal') t.state = 'done';
       if (e.stage !== 'quoted') e.stage = 'contacted';
       note(e.id, `${{ text: 'Text sent', email: 'Email sent', phone: 'Call made', public: 'Public reply posted' }[e.channel]}. Reported by staff`, cmd.at);
       if ('on' in cmd.next) {
@@ -203,9 +221,9 @@ export function apply(prev: State, cmd: Command): Result {
       if (!cmd.at) return no(prev, { at: 'Enter when the reply arrived.' });
       if (cmd.at > NOW) return no(prev, { at: 'This time has not happened yet.' });
       if (cmd.at < e.receivedAt) return no(prev, { at: 'This is before the enquiry arrived.' });
-      const mine = s.tasks.filter((t) => t.eventId === e.id && t.state === 'open'), old = mine.filter((t) => t.purpose !== 'review-reply');
+      const mine = s.tasks.filter((t) => t.eventId === e.id && t.state === 'open'), old = mine.filter((t) => t.purpose !== 'review-reply' && t.purpose !== 'internal');
       for (const t of old) t.state = 'cancelled';
-      if (old.length === mine.length) s.tasks.push({ id: id('t'), eventId: e.id, purpose: 'review-reply', state: 'open', due: cmd.at, timed: true, why: e.contactId ? `${who.split(' ')[0]} replied. Read it and answer` : 'The author replied. Read it and answer' });
+      if (!mine.some((t) => t.purpose === 'review-reply')) s.tasks.push({ id: id('t'), eventId: e.id, purpose: 'review-reply', state: 'open', due: cmd.at, timed: true, why: e.contactId ? `${who.split(' ')[0]} replied. Read it and answer` : 'The author replied. Read it and answer' });
       if (e.stage !== 'quoted') e.stage = 'replied';
       if (said) e.words = said;
       e.waitingOn = undefined;
@@ -214,9 +232,14 @@ export function apply(prev: State, cmd: Command): Result {
       return done(`Reply recorded.${old.length ? ' Its old follow-up is cancelled.' : ''}${others ? ` ${others} is unchanged.` : ''}`, e.id);
     }
     case 'closeFollowUp': {
-      const why = cmd.reason.trim();
+      const why = cmd.reason.trim(), own = cmd.taskId && ownOf(s, ev!.id);
+      if (cmd.taskId) {
+        if (!own || own.id !== cmd.taskId) return no(prev, { form: 'This reminder was already changed or done.' });
+        own.state = 'done'; note(ev!.id, `Own reminder done: ${own.why}. No contact recorded`);
+        return done('Reminder done. Nothing was sent.', ev!.id);
+      }
       if (!why) return no(prev, { reason: 'Say why this follow-up is closed.' });
-      for (const t of s.tasks) if (t.eventId === ev!.id && t.state === 'open') t.state = 'cancelled';
+      for (const t of s.tasks) if (t.eventId === ev!.id && t.state === 'open' && t.purpose !== 'internal') t.state = 'cancelled';
       ev!.waitingOn = `Follow-up closed: ${why}`; note(ev!.id, `Follow-up closed: ${why}. No contact recorded`);
       return done('Follow-up closed. No contact recorded.', ev!.id);
     }
@@ -277,7 +300,7 @@ export function apply(prev: State, cmd: Command): Result {
 export function consequences(s: State, cmd: Command): string[] {
   const r = apply({ ...s, failNextSave: false }, cmd);
   if (!r.ok || r.replayed) return [];
-  const word: Record<Task['purpose'], string> = { respond: 'first reply', 'review-reply': 'reply review', 'public-reply': 'post reply', introduce: 'first introduction', 'quote-review': 'quote review', call: 'call', 'follow-up': 'follow-up', 'check-back': 'check-back' };
+  const word: Record<Task['purpose'], string> = { respond: 'first reply', 'review-reply': 'reply review', 'public-reply': 'post reply', introduce: 'first introduction', 'quote-review': 'quote review', call: 'call', 'follow-up': 'follow-up', 'check-back': 'check-back', internal: 'own reminder' };
   const out: string[] = [];
   for (const t of r.state.tasks) {
     const before = s.tasks.find((x) => x.id === t.id);

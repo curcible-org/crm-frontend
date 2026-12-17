@@ -9,7 +9,7 @@ import { Sync } from '../src/app/sync.ts';
 import { askOf, placed } from '../src/core/rules.ts';
 import { fill } from '../src/core/templates.ts';
 import { index, search } from '../src/core/customers.ts';
-import { missing, references, type Typed } from '../src/public/check.ts';
+import { missing, references, type Kept, type Typed } from '../src/public/check.ts';
 
 let jar = '', base = ''; const real = fetch;
 globalThis.fetch = (async (url: any, init: any = {}) => { const r = await real(url, { ...init, headers: { ...init.headers, cookie: jar } }), c = r.headers.get('set-cookie'); if (c) jar = c.split(';')[0]; return r; }) as typeof fetch;
@@ -27,7 +27,12 @@ test('21.1: an enquiry arrives with its words, its code and how to answer', asyn
 });
 test('21.2: the same page twice is one enquiry, and changed words are a new one', async (t) => {
   const { sync, path } = await start(t), before = sync.state!.events.length, more = { ref: 'one' }, a = await visit(path, typed(), { more }), b = await visit(path, typed(), { more }); assert.equal(a.body.code, b.body.code); await sync.refresh(); assert.equal(sync.state!.events.length, before + 1);
-  let n = 0; const ref = references(() => `r${++n}`); assert.deepEqual([ref(typed()), ref(typed()), ref(typed({ words: 'Other' }))], ['r1', 'r1', 'r2']);
+  let n = 0, stored: Kept = null; const keep = { get: () => stored, set: (x: Kept) => { stored = x; } }, make = () => `r${++n}`, ref = references(make, keep);
+  // No answer yet: changed words and a reloaded page keep the reference. After an answer, only changed words make a new one.
+  assert.deepEqual([ref(typed()), ref(typed({ words: 'Other' })), references(make, keep)(typed())], ['r1', 'r1', 'r1']);
+  ref.done(); assert.equal(stored, null); assert.equal(ref(typed({ words: 'Other' })), 'r1'); ref.done(); assert.deepEqual([ref(typed({ words: 'A second enquiry' })), stored], ['r2', { ref: 'r2', unsure: true }]);
+  // A first try that the server refuses leaves no doubt. After a lost answer, a later refusal leaves it, also on a page loaded again.
+  ref.refused(); assert.equal(ref.unsure(), false); ref(typed()); ref(typed()); ref.refused(); assert.deepEqual([ref.unsure(), references(make, keep).unsure()], [true, true]); ref.done(); assert.equal(ref.unsure(), false);
 });
 test('21.3 and 21.6: a held one gets the same kind of answer, and a person decides', async (t) => {
   const { sync, path } = await start(t), good = await visit(path, typed()), before = sync.state!.events.length;

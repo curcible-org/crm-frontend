@@ -5,7 +5,7 @@ import { NOW, STUDIO, TODAY, addDays, clock as clock24, daysBetween, longDate, s
 import type { Channel, EventRec, State } from './model.ts';
 import { formatCents, isCurrency, readAmount } from './money.ts';
 import { closeExtra, daysOf, refuse, roomOn, type Capacity, type Extra } from './capacity.ts';
-import { apply, buildToday as build, digits, draftFor, factsFor as facts, historyFor as history, nameOf, openTasks, type Command, type Filter, type Result, type Row } from './rules.ts';
+import { apply, buildToday as build, digits, draftFor, factsFor as facts, historyFor as history, inWords, nameOf, openTasks, owesAnswer, type Command, type Filter, type Result, type Row } from './rules.ts';
 
 /** Every save makes a new state object, so what is worked out from one can be kept with it. Needed at 500 leads. */
 export function memo<T>(f: (s: Studio) => T): (s: Studio) => T { const at = new WeakMap<Studio, T>(); return (s) => { if (!at.has(s)) at.set(s, f(s)); return at.get(s)!; }; }
@@ -20,7 +20,7 @@ const days = new WeakMap<State, ReturnType<typeof build>>();
 export function buildToday(s: State, filter?: Filter) {
   if (!filter && days.has(s)) return days.get(s)!;
   const t = build(s, filter);
-  for (const r of t.queue) r.owed = { ...r.owed, big: t12(r.owed.big) };
+  for (const r of [...t.queue, ...t.held]) r.owed = { ...r.owed, big: t12(r.owed.big) };
   if (!filter) days.set(s, t);
   return t;
 }
@@ -140,8 +140,8 @@ function book(prev: Studio, c: BookCommand): StudioResult {
   const before = daysOf(prev, e), was = prev.bookings[e.id];
   e.stage = 'booked'; e.day = c.day; e.dayNote = undefined; e.waitingOn = undefined; s.moreDays[e.id] = more; e.missing = e.missing.filter((m) => m.label !== ASK.date.label);
   // A question nobody has answered yet stays on the list. Booking does not answer it.
-  if (!c.change) for (const t of s.tasks) if (t.eventId === e.id && t.state === 'open' && t.purpose !== 'review-reply') t.state = 'done';
-  const waiting = !c.change && s.tasks.some((t) => t.eventId === e.id && t.state === 'open');
+  if (!c.change) for (const t of s.tasks) if (t.eventId === e.id && t.state === 'open' && t.purpose !== 'review-reply' && t.purpose !== 'internal') t.state = 'done';
+  const waiting = !c.change && s.tasks.some((t) => t.eventId === e.id && t.state === 'open' && t.purpose === 'review-reply');
   s.bookings[e.id] = { amount: `${c.currency} ${formatCents(price.cents!)}`, evidence: c.evidence.trim(), deposit: c.deposit ? 'received' : 'not recorded', by };
   if (!keeps && room.left === 0 && c.extra) { const own = prev.capacity.days[c.day], was = own?.from === 'booking' ? own.was : own; s.capacity.days[c.day] = { limit: c.extra.limit, why: c.extra.why.trim(), from: 'booking', ...(was && { was }) }; s.history.push({ id: `h${++s.seq}`, subjectId: e.id, at: NOW, by: 'You', text: `${shortDate(c.day)} now takes ${c.extra.limit} shoots. ${c.extra.why.trim()}` }); }
   const after = daysOf(s, e), now = s.bookings[e.id], say = (d: string[]) => d.map(shortDate).join(' and ');
@@ -170,14 +170,14 @@ const who = (s: Studio, e: EventRec) => (!e.owner ? 'Nobody' : memberName(s.look
 export const ownerOf = who;
 export const leadsFor = memo(list);
 function list(s: Studio): Lead[] {
-  const t = buildToday(s), mine = new Set(t.queue.map((r) => r.id)), blank = { place: '', date: '', day: null, days: [] as string[], owner: '', due: '', when: 'none', turn: 'none', value: '', contact: '', open: null } as const;
-  const out: Lead[] = [...t.queue, ...t.waiting, ...t.upcoming].map((r) => {
+  const t = buildToday(s), mine = new Set([...t.queue, ...t.held].map((r) => r.id)), blank = { place: '', date: '', day: null, days: [] as string[], owner: '', due: '', when: 'none', turn: 'none', value: '', contact: '', open: null } as const;
+  const out: Lead[] = [...t.queue, ...t.held, ...t.waiting, ...t.upcoming].map((r) => {
     const e = r.event, booked = e?.stage === 'booked', due = r.task?.due.slice(0, 10) ?? r.source?.revisitOn ?? '', views: View[] = e ? ['all', 'enquiries'] : ['requests', 'review'];
     if (e?.origin === 'Website form') views.push('website');
     if (e?.origin === 'Public post') views.push('requests');
     if (e && !e.owner) views.push('unassigned');
     return {
-      id: r.id, open: r.id, name: r.who, title: r.title, place: r.place, date: r.date, day: r.day, days: e ? daysOf(s, e) : [], stage: e ? STAGE[e.stage] : 'Not checked', owner: e ? who(s, e) : '', next: r.why, due,
+      id: r.id, open: r.id, name: r.who, title: r.title, place: r.place, date: r.date, day: r.day, days: e ? daysOf(s, e) : [], stage: e ? STAGE[e.stage] : 'Not checked', owner: e ? who(s, e) : '', next: inWords(r.why), due,
       when: !due ? 'none' : due < TODAY ? 'late' : mine.has(r.id) ? 'now' : 'later', turn: booked ? 'booked' : mine.has(r.id) ? 'you' : 'them',
       value: e ? s.bookings[e.id]?.amount ?? e.quote?.amount ?? '' : '', received: r.receivedAt, contact: e ? { text: 'Text', email: 'Email', phone: 'Phone', public: 'Public reply' }[e.channel] : '', views, row: r,
     };
@@ -216,27 +216,26 @@ function opening(s: Studio, r: Row): string {
   if (why === 'follow-up') return `${hi}, getting back to you about your ${e.title.toLowerCase()}. [Write what you promised here]`;
   return draftFor(s, e);
 }
-export interface Due { id: string; day: string; time: string; sort: string; row: Row; why: string; late: boolean }
+export interface Due { /** what kind of work this is, so that a note to oneself never looks like a message that is owed */ kind: 'answer' | 'first' | 'follow' | 'own' | 'shoot'; id: string; day: string; time: string; sort: string; row: Row; why: string; late: boolean }
 /** Every open promise to a customer, oldest first. Posts have none. */
 export const promises = memo(due);
 function due(s: Studio): Due[] {
-  const t = buildToday(s), rows = new Map([...t.queue, ...t.waiting, ...t.upcoming].map((r) => [r.id, r]));
-  return s.tasks.filter((x) => x.state === 'open' && rows.get(x.eventId)?.event).map((x) => ({ id: x.id, day: x.due.slice(0, 10), time: x.timed ? clock(x.due) : '', sort: x.due.slice(0, 10) + (x.timed ? x.due.slice(11, 16) : '99'), row: rows.get(x.eventId)!, why: x.why, late: x.due.slice(0, 10) < TODAY }))
+  const t = buildToday(s), rows = new Map([...t.queue, ...t.held, ...t.waiting, ...t.upcoming].map((r) => [r.id, r]));
+  return s.tasks.filter((x) => x.state === 'open' && rows.get(x.eventId)?.event).map((x): Due => ({ kind: owesAnswer(x) ? 'answer' : x.purpose === 'internal' ? 'own' : x.purpose === 'public-reply' || x.purpose === 'introduce' ? 'first' : 'follow', id: x.id, day: x.due.slice(0, 10), time: x.timed ? clock(x.due) : '', sort: x.due.slice(0, 10) + (x.timed ? x.due.slice(11, 16) : '99'), row: rows.get(x.eventId)!, why: x.why, late: x.due.slice(0, 10) < TODAY }))
     .sort((a, b) => a.sort.localeCompare(b.sort));
 }
 export interface Mark { day: string; label: string; kind: 'past' | 'due' | 'quote' | 'event' | 'booked' | 'today' }
 /** The dates that matter on one record, kept apart: the follow-up, the end of the quote and the event itself. */
 export function milestones(s: Studio, e: EventRec): Mark[] {
-  const due = openTasks(s, e.id)[0]?.due.slice(0, 10), out: Mark[] = [{ day: e.receivedAt.slice(0, 10), label: 'Enquiry', kind: 'past' }];
+  const due = openTasks(s, e.id).filter((t) => !owesAnswer(t)), out: Mark[] = [{ day: e.receivedAt.slice(0, 10), label: 'Enquiry', kind: 'past' }];
   if (e.quote) out.push({ day: e.quote.issued, label: 'Quote sent', kind: 'past' }, ...(e.stage === 'booked' ? [] : [{ day: e.quote.expires, label: 'Quote ends', kind: 'quote' as const }]));
   const booked = e.stage === 'booked' && s.history.filter((h) => h.subjectId === e.id && h.text.startsWith('Booking confirmed')).map((h) => h.at.slice(0, 10)).sort().at(-1); if (booked) out.push({ day: booked, label: 'Booked', kind: 'booked' });
-  if (due && due < TODAY) out.push({ day: due, label: 'Was due', kind: 'due' });
+  for (const t of due) { const day = t.due.slice(0, 10), own = t.purpose === 'internal'; if (day !== TODAY) out.push({ day, label: own ? `Reminder for you: ${t.why}` : day < TODAY ? 'Follow-up was due' : 'Follow up', kind: 'due' }); }
   out.push({ day: TODAY, label: 'Today', kind: 'today' });
-  if (due && due > TODAY) out.push({ day: due, label: 'Check again', kind: 'due' });
   for (const d of daysOf(s, e)) out.push({ day: d, label: d === e.day ? e.title : `${e.title}, other day`, kind: 'event' });
   return out.sort((a, b) => a.day.localeCompare(b.day));
 }
-const rows = memo((s) => { const t = buildToday(s); return new Map([...t.queue, ...t.waiting, ...t.upcoming].map((r) => [r.id, r])); });
+const rows = memo((s) => { const t = buildToday(s); return new Map([...t.queue, ...t.held, ...t.waiting, ...t.upcoming].map((r) => [r.id, r])); });
 /** A first name, or the whole title of a post whose author is not known. */
 export const shortOf = (l: Lead) => (l.row?.event && !l.row.event.contactId ? l.name : l.name.split(' ')[0]);
 export const rowFor = (s: Studio, id: string): Row | undefined => rows(s).get(id);

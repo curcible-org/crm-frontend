@@ -24,4 +24,4 @@ export function partOf(s: Studio, e: EventRec): 'next' | 'after' | 'finished' {
 export const canBeDone = (s: Studio, e: EventRec) => { const d = lastDay(s, e); return e.stage === 'booked' && !isDone(s, e.id) && !!d && d <= TODAY; };
 export const dueNow = (s: Studio) => (s.due ?? []).filter((d) => d.on <= TODAY).sort((a, b) => a.on.localeCompare(b.on));
 /** Promises to customers and steps after a shoot, in one order. */
-export const allDue = (s: Studio): (Due & { step?: string })[] => [...promises(s), ...(s.due ?? []).flatMap((d) => { const row = rowFor(s, d.eventId); return row ? [{ id: `${d.eventId}:${d.stepId}`, day: d.on, time: '', sort: `${d.on}99`, row, why: d.text, late: d.late, step: d.stepId }] : []; })].sort((a, b) => a.sort.localeCompare(b.sort));
+export const allDue = (s: Studio): (Due & { step?: string })[] => [...promises(s), ...(s.due ?? []).flatMap((d) => { const row = rowFor(s, d.eventId); return row ? [{ kind: 'shoot' as const, id: `${d.eventId}:${d.stepId}`, day: d.on, time: '', sort: `${d.on}99`, row, why: d.text, late: d.late, step: d.stepId }] : []; })].sort((a, b) => a.sort.localeCompare(b.sort));

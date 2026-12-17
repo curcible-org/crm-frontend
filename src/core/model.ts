@@ -8,7 +8,7 @@ export const setNow = (now: string) => { NOW = now.slice(0, 16); TODAY = now.sli
 export const setStudio = (name: string) => { STUDIO = name; };
 
 export type Channel = 'text' | 'email' | 'phone' | 'public';
-export type Purpose = 'respond' | 'review-reply' | 'public-reply' | 'introduce' | 'quote-review' | 'call' | 'follow-up' | 'check-back';
+export type Purpose = 'respond' | 'review-reply' | 'public-reply' | 'introduce' | 'quote-review' | 'call' | 'follow-up' | 'check-back' | 'internal'; // internal: the studio's own work, never something owed to the customer
 
 export interface Contact { id: string; name: string; ways?: { id: string; kind: 'phone' | 'email'; address: string }[]; note?: string; created_at?: string; from?: string }
 export interface EventRec {

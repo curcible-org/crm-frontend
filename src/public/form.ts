@@ -1,5 +1,6 @@
-// The page that a studio's visitors see. It knows nothing about the CRM, keeps nothing, and every text is put in as plain text.
-import { BY, ORDER, OTHER, missing, references, type About, type By, type Typed } from './check.ts';
+// The page that a studio's visitors see. It knows nothing about the CRM, keeps nothing but a random reference while a send is unanswered
+// and that it may have arrived, and every text is put in as plain text.
+import { BY, ORDER, OTHER, missing, references, type About, type By, type Kept, type Typed } from './check.ts';
 import './form.css';
 
 const main = document.getElementById('form')!, id = /\/f\/([^/]+)\/?$/.exec(location.pathname)?.[1] ?? '', url = `/api/public/forms/${encodeURIComponent(id)}`;
@@ -9,11 +10,17 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, with_: Record<string,
   x.append(...kids.filter((k): k is Node | string => !!k)); return x;
 }
 const ask = (init: RequestInit = {}) => fetch(url, { ...init, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30_000) });
+// The reference stays with this entry of the tab's history, so a reload keeps it and closing the tab forgets it. Nothing is stored.
+const kept = {
+  get: () => { const s = history.state as Kept; return s?.ref ? s : null; },
+  set: (x: Kept) => history.replaceState(x, ''),
+};
+const DOUBT = 'Your earlier enquiry may have reached the studio. We couldn’t confirm these changes.', DIRECT = 'Please contact the studio directly to check.';
 const show = (title: string, ...kids: Kid[]) => { const h = el('h1', { tabindex: '-1' }, title); main.replaceChildren(h, ...kids.filter((k): k is Node | string => !!k)); return h; };
 
 function build(about: About, again: () => void) {
   let stamp = about.stamp, busy = false, sent: { h: string; parts: Node[] } | null = null;
-  const refer = references(() => crypto.randomUUID()), asks = (x: string) => about.ask.includes(x);
+  const refer = references(() => crypto.randomUUID(), kept), asks = (x: string) => about.ask.includes(x);
   // The stamp is good for a day. A page that stays open gets a new one long before that.
   setInterval(() => void ask().then(async (r) => { if (r.ok) stamp = ((await r.json()) as About).stamp; }).catch(() => undefined), 12 * 3600_000);
 
@@ -27,8 +34,10 @@ function build(about: About, again: () => void) {
   const where = field('address', '', address), radios = (Object.keys(BY) as By[]).map((b) => el('input', { type: 'radio', name: 'reply_by', value: b, ...(b === 'text' && { checked: true }) }));
   const by = () => radios.find((r) => r.checked)!.value as By, turn = () => { const b = BY[by()]; where.querySelector('label')!.textContent = b.address; address.type = b.type; address.setAttribute('autocomplete', b.auto); };
   for (const r of radios) r.addEventListener('change', () => { turn(); address.value = ''; mark({}); }); turn();
+  // Stays while an earlier try may have arrived, whatever is said below it.
+  const doubt = el('p', { class: 'doubt', role: 'status', hidden: true }, DOUBT), doubts = () => { doubt.hidden = !refer.unsure(); };
   const wrong = el('p', { class: 'formerr', role: 'alert', tabindex: '-1', hidden: true }), button = el('button', { type: 'submit' }, 'Send');
-  const form = el('form', { novalidate: true }, wrong, field('name', 'Your name', name),
+  const form = el('form', { novalidate: true }, doubt, wrong, field('name', 'Your name', name),
     el('fieldset', {}, el('legend', {}, 'How should we answer you?'), el('div', { class: 'opts' }, ...radios.map((r) => el('label', {}, r, BY[r.value as By].label)))), where,
     field('kind', 'What is it about?', kind), asks('day') && field('day', 'Date', day, 'Leave it empty if you do not know yet.'), asks('place') && field('place', 'City or venue', place, 'Optional'), asks('words') && field('words', 'What matters to you?', words),
     // People never see or reach this one. Programs that fill in everything do.
@@ -51,24 +60,30 @@ function build(about: About, again: () => void) {
     mark({}); busy = true; button.textContent = 'Sending'; button.setAttribute('aria-disabled', 'true');
     try {
       const r = await ask({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ref: refer(t), stamp, ...t }) }), x = await r.json().catch(() => ({})) as { code?: string; thanks?: string; errors?: Record<string, string>; elsewhere?: string; detail?: unknown };
+      if (r.status === 404 || r.status === 429 || (r.status === 422 && x.errors)) refer.refused();
       if (r.ok && x.code) {
-        sent = { h: 'Thank you', parts: [...(x.thanks ? [el('p', { class: 'welcome' }, x.thanks)] : []), el('p', {}, `${about.studio} answers you ${BY[t.reply_by].says}. Your reference is `, el('strong', { class: 'code' }, x.code), '.')] };
+        refer.done(); doubts(); sent = { h: 'Thank you', parts: [...(x.thanks ? [el('p', { class: 'welcome' }, x.thanks)] : []), el('p', {}, `${about.studio} answers you ${BY[t.reply_by].says}. Your reference is `, el('strong', { class: 'code' }, x.code), '.')] };
         history.pushState({ sent: true }, ''); thank();
-      } else if (r.status === 404) again();
+      } else if (r.status === 404 && !refer.unsure()) again();
+      // The form stays, with what was typed: an earlier try may be waiting in the studio.
+      else if (r.status === 404) mark({ form: `This form is now closed, so it can’t be sent from here. ${DIRECT}` }, true);
       else if (r.status === 422 && x.errors) mark(x.errors, true);
       else if (r.status === 429) mark({ form: `Please try again later.${x.elsewhere ? ` You can also reach us here: ${x.elsewhere}` : ''}` }, true);
-      else mark({ form: 'This was not sent. Your words are still here. Try again in a moment.' }, true);
+      // Anything else, such as a server error, can come after the enquiry was saved.
+      else mark({ form: 'We couldn’t confirm that this arrived. Your words are still here. Press Send again in a moment. It will not arrive twice.' }, true);
     } catch { mark({ form: 'No answer came. Check your connection, then press Send again. It will not arrive twice.' }, true); }
-    finally { busy = false; button.textContent = 'Send'; button.removeAttribute('aria-disabled'); }
+    finally { doubts(); busy = false; button.textContent = 'Send'; button.removeAttribute('aria-disabled'); }
   }
   // Going back from the thank-you shows the form as it was filled in.
   addEventListener('popstate', (e) => { if ((e.state as { sent?: boolean } | null)?.sent && sent) thank(); else if (form.isConnected === false) open().focus(); });
-  document.title = `Enquiry, ${about.studio}`; open();
+  document.title = `Enquiry, ${about.studio}`; doubts(); open();
 }
 async function start() {
-  const closed = () => { document.title = 'This form is closed'; show('This form is closed').focus(); }, retry = el('button', { type: 'button' }, 'Try again'); retry.addEventListener('click', () => void start());
+  // For the pages without the form, after a reload.
+  const doubt = () => kept.get()?.unsure && el('p', { class: 'doubt' }, `${DOUBT} ${DIRECT}`);
+  const closed = () => { document.title = 'This form is closed'; show('This form is closed', doubt()).focus(); }, retry = el('button', { type: 'button' }, 'Try again'); retry.addEventListener('click', () => void start());
   if (!id) return closed();
   try { const r = await ask(); if (r.status === 404) closed(); else if (!r.ok) throw r; else build(await r.json() as About, closed); }
-  catch { show('The form did not load', el('p', {}, 'Check your connection.'), retry); }
+  catch { show('The form did not load', doubt(), el('p', {}, 'Check your connection.'), retry); }
 }
 void start();

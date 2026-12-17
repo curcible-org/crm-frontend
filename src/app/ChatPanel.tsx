@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ArrowUp, Bot, Check, ChevronDown, CircleAlert, Copy, ExternalLink, Globe, LoaderCircle, Mail, Minus, PenLine, Phone, Search, SquarePen, Star, User, X, type LucideIcon } from 'lucide-react';
 import { labelOf } from '../core/rules.ts';
+import { contactBasis } from './basis.ts';
 import { Seg } from './parts.tsx';
-import { loadFound, useFound } from './found.ts';
+import { freshLeads, loadFound, useFound } from './found.ts';
 import { useKept, useStore } from './store.tsx';
 import { sourceName, ask, begin, clients, decline, edit, full, loadChat, over, restart, service, useLeadChat, words, type FoundLead, type Item, type Run, type Search as Wanted } from './leadchat.ts';
 import { saidIt, town, web } from './reallead.ts';
@@ -32,10 +33,29 @@ function Shown({ x, busy }: { x: Extract<Item, { kind: 'bot' }>; busy: boolean }
   const { leads } = useFound(), list = x.leads?.length ? x.leads.map((l) => leads?.find((y) => y.id === l.id) ?? l) : (x.show ?? []).flatMap((id) => leads?.find((l) => l.id === id) ?? []);
   return list.length ? <LeadCards leads={list} busy={busy} /> : null;
 }
-function Draft({ text }: { text: string }) {
-  const [state, set] = useState(''), box = useRef<HTMLParagraphElement>(null);
+function Draft({ text, to }: { text: string; to?: string | null }) {
+  const [state, set] = useState(''), box = useRef<HTMLParagraphElement>(null), { state: studio, offline: cut, fresh, say } = useStore(), { leads, offline: unread } = useFound();
+  // A draft for somebody is shown only while they are found and may be written to.
+  const stands = (s: typeof studio, list: typeof leads) => {
+    if (!to) return true;
+    const lead = list?.find((l) => l.id === to);
+    if (lead && lead.blocked !== false) return false;
+    const id = lead ? lead.event_id : to; // a lead that was taken goes by its record
+    return id ? s.events.some((e) => e.id === id) && contactBasis(s, id) !== null : !!lead;
+  };
+  const barred = !!to && (cut || unread || !stands(studio, leads));
+  // Asked of the server again, because the page may be behind.
+  const sure = async () => { if (!to) return true; const now = await fresh(); return !!now && stands(now, await freshLeads()); };
   useEffect(() => { if (!state) return; const t = setTimeout(() => set(''), 2500); return () => clearTimeout(t); }, [state]);
-  const copy = async () => { try { await navigator.clipboard.writeText(text); set('Copied'); } catch { getSelection()?.selectAllChildren(box.current!); set('Press Ctrl+C or ⌘C'); } };
+  const copy = async () => {
+    set('');
+    if (!(await sure())) return say('Nothing was copied. It could not be confirmed that they may be contacted.', true);
+    let hand = false; try { await navigator.clipboard.writeText(text); } catch { hand = true; }
+    if (!(await sure())) return say(hand ? 'Nothing was copied.' : 'This changed while copying. Do not send what was copied.', true);
+    if (hand && box.current) getSelection()?.selectAllChildren(box.current);
+    set(hand ? 'Press Ctrl+C or ⌘C' : 'Copied');
+  };
+  if (barred) return <p className="problem"><CircleAlert aria-hidden className="i" />This draft is withheld: it can't be confirmed that they may be contacted.</p>;
   return <section className="draft" aria-label="Drafted message"><header><span><PenLine aria-hidden className="i" />Draft, not sent</span><button className="btn small" onClick={copy}>{state === 'Copied' ? <Check aria-hidden className="i" /> : <Copy aria-hidden className="i" />}<span role="status">{state || 'Copy'}</span></button></header><p ref={box}>{text}</p></section>;
 }
 /** Links to the customers an answer is about. */
@@ -64,7 +84,7 @@ export function Progress({ search, run }: { search: Wanted; run: Run }) {
       return <li key={node} className={state}><I aria-hidden className={`i ${going ? 'spin' : ''}`} /><div>{title}<span className="sr">, {state}</span>{note && <small>{note}</small>}{node === 'collect' && some.some((x) => x.summary) && <ul>{some.filter((x) => x.summary).map((x) => <li key={x.id}><small>{x.source ? `${sourceName(x.source)}: ` : ''}{x.summary}</small></li>)}</ul>}</div></li>;
     })}</ul>{run.status === 'failed' ? <p className="err">{run.errors[0] ?? 'The search stopped.'}</p> : run.errors.map((x) => <p key={x} className="hint">{x}</p>)}</section>;
 }
-const Row = ({ x, busy, again }: { x: Item; busy: boolean; again?: () => void }) => x.kind === 'me' ? <p className="me">{x.text}</p> : x.kind === 'bot' ? <div className="bot">{x.bad ? <p className="problem"><CircleAlert aria-hidden className="i" />{x.text}</p> : x.text && <p>{x.text}</p>}{again && <p><button className="btn small" disabled={busy} onClick={again}>Try again</button></p>}{x.draft && <Draft text={x.draft} />}{!!x.open?.length && <Opens ids={x.open} />}<Shown x={x} busy={busy} /></div> : x.kind === 'offer' ? <Offer {...x} /> : x.kind === 'run' ? <Progress {...x} /> : null;
+const Row = ({ x, busy, again }: { x: Item; busy: boolean; again?: () => void }) => x.kind === 'me' ? <p className="me">{x.text}</p> : x.kind === 'bot' ? <div className="bot">{x.bad ? <p className="problem"><CircleAlert aria-hidden className="i" />{x.text}</p> : x.text && <p>{x.text}</p>}{again && <p><button className="btn small" disabled={busy} onClick={again}>Try again</button></p>}{x.draft && <Draft text={x.draft} to={x.draftFor} />}{!!x.open?.length && <Opens ids={x.open} />}<Shown x={x} busy={busy} /></div> : x.kind === 'offer' ? <Offer {...x} /> : x.kind === 'run' ? <Progress {...x} /> : null;
 
 // The panel is never too narrow to read, and always leaves room for the page beside it.
 const MIN = 320, PAGE = 480, WIDTH = 'leadchat.width';

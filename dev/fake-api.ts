@@ -50,7 +50,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
   function command(s: Space, me: Any, c: AnyCommand & Any, seen: number) {
     const answer = (r: Any) => { const { team: _, ...v } = view(s, me); return { ...r, ...v }; }, no = (errors: Record<string, string>, more: Any = {}) => answer({ ok: false, message: Object.values(errors)[0], errors, ...more });
     const was = s.receipts[c.key]; if (was) return was.what === JSON.stringify(c) ? answer({ ok: true, message: 'Already saved. Nothing was repeated.', replayed: true, subject_id: was.subject }) : no({ form: 'This action was already used with different details.' });
-    if (c.type === 'capacity' && me.role !== 'owner') return no({ form: 'Only an owner can change this.' });
+    if (['capacity', 'day', 'cancel'].includes(c.type) && me.role !== 'owner') /* shortcut: second shoots and moves are judged by the real backend only */ return no({ form: 'Only an owner can change this.' });
     const on: string[] = [...(c.eventIds ?? [c.eventId ?? c.leadId]), ...(/^(customer|merge)$/.test(c.type) ? [c.contactId, c.keepId, c.otherId] : [])].filter(Boolean);
     if (on.some((x) => (s.touched[x] ?? 0) > seen)) return no({ form: CLASH });
     setNow(api.now); setStudio(s.w.name); setTeam(s.team.map((m) => ({ ...m, id: m.id === me.id ? 'you' : m.id })) as Member[]);

@@ -37,15 +37,18 @@ export class Sync {
     this.state = { ...a.state, receipts: {}, failNextSave: false }; this.version = a.version; this.load = 'ready'; this.offline = false;
   }
   /** `on` is the day that these records were read, not the day on this page's clock, which can pass midnight first. */
-  async refresh(whole = false) {
+  /** True when the server answered and the records here are as it has them. */
+  async refresh(whole = false): Promise<boolean> {
     try {
       const a = await get<Answer | null>(`/state${this.version >= 0 && !whole ? `?since=${this.version}&on=${this.clock.now.slice(0, 10)}` : ''}`);
-      if (this.over) return;
+      if (this.over) return false;
       if (a) { this.take(a); this.tell(); } else if (this.offline) { this.offline = false; this.tell(); }
+      return true;
     } catch (e) {
-      if (this.over || (e instanceof ApiError && e.status === 401)) return;
+      if (this.over || (e instanceof ApiError && e.status === 401)) return false;
       if (this.load === 'ready') this.offline = true; else this.load = 'failed';
       this.tell();
+      return false;
     }
   }
   /** Reads everything again. A page that is already showing stays, so nothing on it is lost. */

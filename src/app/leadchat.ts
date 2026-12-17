@@ -8,7 +8,7 @@ export { over } from './found.ts';
 export type { FoundLead, Run, Search } from './found.ts';
 export type Item = { id: number } & (
   | { kind: 'me'; text: string }
-  | { kind: 'bot'; text: string; leads?: FoundLead[]; show?: string[]; open?: string[]; draft?: string | null; bad?: boolean; /** it stays refused until next month, so asking again does not help */ paused?: boolean }
+  | { kind: 'bot'; text: string; leads?: FoundLead[]; show?: string[]; open?: string[]; draft?: string | null; draftFor?: string | null; bad?: boolean; /** it stays refused until next month, so asking again does not help */ paused?: boolean }
   | { kind: 'offer'; search: Search; busy?: boolean }
   | { kind: 'run'; search: Search; run: Run });
 interface State { items: Item[]; thinking: boolean; offline: boolean }
@@ -48,7 +48,7 @@ const drop = (id: number) => set({ items: state.items.filter((x) => x.id !== id)
 const change = (id: number, c: object) => set({ items: state.items.map((x) => (x.id === id ? ({ ...x, ...c } as Item) : x)) });
 const searching = () => state.items.some((x) => x.kind === 'run' && !over(x.run));
 
-interface Said { id: string; role: 'user' | 'assistant' | 'page'; text: string; at: string; show?: string[] | null; open?: string[] | null; search?: Search | null; draft?: string | null }
+interface Said { id: string; role: 'user' | 'assistant' | 'page'; text: string; at: string; show?: string[] | null; open?: string[] | null; search?: Search | null; draft?: string | null; draft_for?: string | null }
 /** Shows the conversation of this person in this studio. Answers meant for another one are dropped. */
 export function openChat(space: string) {
   if (space === where) return;
@@ -61,7 +61,7 @@ export async function loadChat() {
   try {
     const [{ messages }, runs] = await Promise.all([get<{ messages: Said[] }>('/conversation'), recentRuns()]);
     if (here !== where || state.items.length) { if (here === where) set({ offline: false }); return; }
-    const items: New[] = messages.flatMap((m): New[] => m.role === 'user' ? [{ kind: 'me', text: m.text }] : m.role === 'assistant' ? [{ kind: 'bot', text: m.text, show: m.show ?? [], open: m.open ?? [], draft: m.draft }] : []);
+    const items: New[] = messages.flatMap((m): New[] => m.role === 'user' ? [{ kind: 'me', text: m.text }] : m.role === 'assistant' ? [{ kind: 'bot', text: m.text, show: m.show ?? [], open: m.open ?? [], draft: m.draft, draftFor: m.draft_for }] : []);
     const last = messages.at(-1), on = runs.find((r) => !over(r) && r.search);
     if (last?.role === 'assistant' && last.search && !runs.some((r) => Date.parse(r.created_at) > Date.parse(last.at))) items.push({ kind: 'offer', search: last.search });
     if (on) items.push({ kind: 'run', search: on.search!, run: on });
@@ -83,10 +83,10 @@ export async function ask(text: string, record = openRecord()) {
   const here = where;
   const messages = [...notes.map((t) => ({ role: 'page', text: t })), { role: 'user', text: text.trim().slice(0, 4000) }];
   try {
-    const a = await post<{ reply: string; leads: FoundLead[]; open?: string[]; search: Search | null; draft: string | null }>('/chat', { messages, search_running: searching(), ...(record && { record_id: record }) });
+    const a = await post<{ reply: string; leads: FoundLead[]; open?: string[]; search: Search | null; draft: string | null; draft_for?: string | null }>('/chat', { messages, search_running: searching(), ...(record && { record_id: record }) });
     if (here !== where) return;
     notes = [];
-    add({ kind: 'bot', text: a.reply, leads: a.leads, open: a.open ?? [], draft: a.draft });
+    add({ kind: 'bot', text: a.reply, leads: a.leads, open: a.open ?? [], draft: a.draft, draftFor: a.draft_for });
     if (a.search && !searching()) { set({ items: state.items.filter((x) => x.kind !== 'offer' || x.busy) }); add({ kind: 'offer', search: a.search }); }
   } catch (e) { if (here !== where) return; add({ kind: 'bot', text: said(e), bad: true, paused: e instanceof ApiError && e.status === 402 }); }
   set({ thinking: false });

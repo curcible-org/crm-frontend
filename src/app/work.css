@@ -109,3 +109,19 @@ input:not([type=checkbox], [type=radio]), select, textarea { border-color: var(-
 /* Buttons that choose one of a few share the width of their card, so they never stick out of it. */
 section > .seg { display: flex; max-width: 100%; margin-bottom: 12px; } section > .seg button { flex: 1 1 auto; min-width: 0; padding-inline: 8px; white-space: nowrap; }
 @container stage (max-width: 720px) { .page .setgrid > nav p { padding-inline: 2px; } }
+
+/* C3.3: the first action in words, the studio's own reminder, and a quote as the customer reads it. */
+.dayhead p.first { color: var(--ink); font-weight: 600; } .also, .kind { display: block; font-size: 13.5px; color: var(--slate); } .also { font-weight: 600; } .kind.answer { color: var(--sindoor); font-weight: 600; } .kind.own { font-weight: 600; color: var(--ink); }
+.plan > section > .hint { padding: 10px 16px 0; } @container stage (max-width: 720px) { .plan > section > .hint { padding-inline: 0; } }
+.own:is(section) { border-left: 4px solid var(--marigold) !important; display: grid; gap: 6px; } .own:is(section) h2 { display: flex; align-items: center; gap: 8px; } .own:is(section) .acts { margin-top: 4px; } .latetag.on { display: inline; font-size: 13.5px; }
+.dayroom { padding: 8px 12px; font-size: 14.5px; border-radius: var(--r); background: var(--mist); }
+.preview { display: grid; gap: 10px; } .preview h3, .aftersent h3 { font-size: 16px; } .preview h3 { scroll-margin-top: 12px; } fieldset.kinds + * fieldset.when, fieldset.kinds + form { margin-top: 18px; } .preview pre { margin: 0; padding: 14px 16px; border: 1px solid var(--edge); border-radius: var(--r); background: #fff; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.aftersent { display: grid; gap: 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+/* A post's title stands in for a name nobody knows yet, and it can be long: it wraps instead of pushing the table off the page. */
+.leads .grid:not(.offers) tbody th { white-space: normal; min-width: 130px; max-width: 260px; }
+@container stage (max-width: 860px) { .leads .grid:not(.offers) :is(td, th) { padding-inline: 8px; } }
+@container stage (max-width: 720px) { .leads .grid:not(.offers) tbody th { max-width: none; } .leads .grid:not(.offers) tbody :is(td, th) { padding-inline: 0; } }
+/* An address is read whole: it moves to a new line before it is cut in two. */
+.grid.folk .reach { overflow-wrap: break-word; max-width: 240px; } .dep small { display: block; color: var(--slate); }
+@container stage (max-width: 720px) { .whoacts:not(:has(> .btn, > label)) { width: auto; margin-left: auto; } .who:not(:has(.whoacts > .btn, .whoacts > label)) { flex-wrap: nowrap; } .talks .head { row-gap: 22px; } }
+@container stage (min-width: 720.02px) and (max-width: 860px) { .grid.folk :is(td, th) { padding-inline: 8px; } }
