@@ -7,10 +7,11 @@ import { loadLeads, readLead, type FoundLead } from '../app/found.ts';
 import { ask, useLeadChat } from '../app/leadchat.ts';
 import { AgentOpen, Tile } from '../app/parts.tsx';
 import { askedIn, eventOf, nameOf, needOf, on, paidBy, pays, postOf, reasonsOf, saidIt, sourceOf, stageOf, stepOf, town, wantedOn, web } from '../app/reallead.ts';
+import { useAgent } from '../app/session.ts';
 import { useStore } from '../app/store.tsx';
 
 export function FoundRecord({ lead: l }: { lead: FoundLead }) {
-  const { href, kept, open, run, newKey } = useStore(), { thinking } = useLeadChat(), [more, setMore] = useState<FoundLead | null>(null), [asked, setAsked] = useState(false);
+  const { href, kept, open, run, newKey } = useStore(), { thinking } = useLeadChat(), agent = useAgent(), [more, setMore] = useState<FoundLead | null>(null), [asked, setAsked] = useState(false);
   useEffect(() => { let on = true; readLead(l.id).then((x) => on && setMore(x), () => undefined).finally(() => on && setAsked(true)); return () => { on = false; }; }, [l.id]);
   useEffect(() => { if (l.good_new) send(`/leads/${encodeURIComponent(l.id)}/opened`, {}).then(loadLeads, () => undefined); }, [l.id, l.good_new]);
   const from = kept.get('from') === 'finder' ? ['finder', 'Lead Finder'] : kept.get('from') === 'today' ? ['today', 'Today'] : ['leads', 'Leads'];
@@ -28,7 +29,7 @@ export function FoundRecord({ lead: l }: { lead: FoundLead }) {
         {l.blocked ? <section className="blocked"><p><strong><Ban aria-hidden className="i" />Do not contact</strong></p><p>This number or address is on your do not contact list.</p></section>
           : !gone && <section className="facts"><h2>{step === 'Call' ? `Call ${name}` : step === 'Email' ? `Email ${name}` : step}</h2>
             {l.phone && <p className="number"><a href={`tel:${l.phone.replace(/[^\d+]/g, '')}`}>{l.phone}</a></p>}{l.email && <p><a className="link" href={`mailto:${encodeURIComponent(l.email)}`}>{l.email}</a></p>}
-            <p className="acts">{askedIn(l) && post ? out(post, `Open the ${askedIn(l)}`, 'btn') : site ? out(site, 'Open their website', 'btn') : profile && out(profile, 'Open their profile', 'btn')}<button className="btn" disabled={thinking} onClick={() => ask(`Draft a message to ${name}`)}><PenLine aria-hidden className="i" />Draft a message</button></p></section>}
+            <p className="acts">{askedIn(l) && post ? out(post, `Open the ${askedIn(l)}`, 'btn') : site ? out(site, 'Open their website', 'btn') : profile && out(profile, 'Open their profile', 'btn')}{agent && <button className="btn" disabled={thinking} onClick={() => ask(`Draft a message to ${name}`)}><PenLine aria-hidden className="i" />Draft a message</button>}</p></section>}
         <section className="facts"><h2>Details</h2><dl>
           <div><dt>Stage</dt><dd>{stageOf(l)}</dd></div><div><dt>When</dt><dd>{wantedOn(l) || 'Not known'}</dd></div><div><dt>Pays</dt><dd>{pays(l) ? `${pays(l)}. ${paidBy(l)}.` : 'Not known'}</dd></div><div><dt>Match</dt><dd>{l.opportunity ? `${l.opportunity.score} out of 100` : `${l.score} out of 10`}</dd></div>{company && <div><dt>Company</dt><dd>{company}</dd></div>}{l.location && <div><dt>Address</dt><dd>{l.location}</dd></div>}
           <div><dt>Came from</dt><dd>{sourceOf(l)}{l.posted_at ? `, posted ${on(l.posted_at)}` : l.created_at && `, found ${on(l.created_at)}`}</dd></div>{post && !askedIn(l) && <div><dt>Listing</dt><dd>{out(post, 'Open')}</dd></div>}{profile && <div><dt>Profile</dt><dd>{out(profile, 'Open')}</dd></div>}</dl></section></div>

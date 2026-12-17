@@ -111,7 +111,7 @@ function Root() {
   if (status !== 'in' || !me || (route.page === 'new-password' && letter.token)) return <Gate page={route.page} letter={letter} />;
   if (me.workspace.deleted_on) return <Closing />;
   return <StoreProvider key={spaceOf(me)} route={GATES.includes(route.page) ? { page: 'today' } : route}><div className="shell">
-    <div className="withchat"><App />{chat && <ChatPanel shut={() => show(false)} />}</div><Forms />
+    <div className="withchat"><App />{chat && me.workspace.assistant !== false && <ChatPanel shut={() => show(false)} />}</div><Forms />
   </div></StoreProvider>;
 }
 createRoot(document.getElementById('root')!).render(<Failsafe><Root /></Failsafe>);

@@ -6,7 +6,7 @@ import { alsoFor, digits, type Row } from '../core/rules.ts';
 import { daysOf, roomOn, type Room } from '../core/capacity.ts';
 import { crowded } from '../core/crm.ts';
 import { TEAM, buildToday, dayUse, leadsFor, memo, type DayUse, type Lead, type Studio } from '../core/studio.ts';
-import { sawLeft, useSession } from './session.ts';
+import { sawLeft, useAgent, useSession } from './session.ts';
 import { useStore } from './store.tsx';
 import { useFound } from './found.ts';
 
@@ -23,7 +23,7 @@ export const ChannelIcon = ({ channel }: { channel: Channel }) => { const I = IC
 
 /** Title, one line that says where things stand, and what can be done here. Every page starts with it. */
 /** Opens Agent from a page’s own header. It hides while Agent is open, which has its own close button. */
-export const AgentOpen = () => <button className="agentopen" aria-label="Open Agent" title="Open Agent" onClick={() => dispatchEvent(new Event('agent-open'))}><Bot aria-hidden className="i" /></button>;
+export const AgentOpen = () => useAgent() && <button className="agentopen" aria-label="Open Agent" title="Open Agent" onClick={() => dispatchEvent(new Event('agent-open'))}><Bot aria-hidden className="i" /></button>;
 export const Head = ({ title, sub, quiet, children }: { title: string; sub?: ReactNode; /** already on the page in another form, so only a screen reader gets it */ quiet?: boolean; children?: ReactNode }) => <header className="head"><div><h1 tabIndex={-1}>{title}</h1>{sub && <p role="status" className={quiet ? 'sr' : undefined}>{sub}</p>}</div><div className="acts">{children}<AgentOpen /></div></header>;
 
 /** The event date as it is written in a paper diary. */
