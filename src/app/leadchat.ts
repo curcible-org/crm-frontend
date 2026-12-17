@@ -48,7 +48,21 @@ const drop = (id: number) => set({ items: state.items.filter((x) => x.id !== id)
 const change = (id: number, c: object) => set({ items: state.items.map((x) => (x.id === id ? ({ ...x, ...c } as Item) : x)) });
 const searching = () => state.items.some((x) => x.kind === 'run' && !over(x.run));
 
-interface Said { id: string; role: 'user' | 'assistant' | 'page'; text: string; at: string; show?: string[] | null; open?: string[] | null; search?: Search | null; draft?: string | null; draft_for?: string | null }
+export interface Said { id: string; role: 'user' | 'assistant' | 'page'; text: string; at: string; show?: string[] | null; open?: string[] | null; search?: Search | null; draft?: string | null; draft_for?: string | null }
+const answer = (m: Said): New => ({ kind: 'bot', text: m.text, show: m.show ?? [], open: m.open ?? [], draft: m.draft, draftFor: m.draft_for });
+/** The saved answer to a question, when it wasn't there before. */
+export const savedAnswer = (messages: Said[], text: string, before: Set<string>) => {
+  const m = messages.at(-1), q = messages.at(-2);
+  return m?.role === 'assistant' && q?.role === 'user' && q.text === text && !before.has(m.id) ? m : undefined;
+};
+/** Netlify stops waiting after about half a minute. The server goes on, and saves its answer. */
+async function lateAnswer(text: string, before: Set<string> | null, here: string) {
+  for (let i = 0; before && i < 60 && here === where; i++) {
+    await new Promise((r) => setTimeout(r, 3000));
+    const m = savedAnswer(await get<{ messages: Said[] }>('/conversation').then((x) => x.messages, () => []), text, before);
+    if (m) return m;
+  }
+}
 /** Shows the conversation of this person in this studio. Answers meant for another one are dropped. */
 export function openChat(space: string) {
   if (space === where) return;
@@ -61,7 +75,7 @@ export async function loadChat() {
   try {
     const [{ messages }, runs] = await Promise.all([get<{ messages: Said[] }>('/conversation'), recentRuns()]);
     if (here !== where || state.items.length) { if (here === where) set({ offline: false }); return; }
-    const items: New[] = messages.flatMap((m): New[] => m.role === 'user' ? [{ kind: 'me', text: m.text }] : m.role === 'assistant' ? [{ kind: 'bot', text: m.text, show: m.show ?? [], open: m.open ?? [], draft: m.draft, draftFor: m.draft_for }] : []);
+    const items: New[] = messages.flatMap((m): New[] => m.role === 'user' ? [{ kind: 'me', text: m.text }] : m.role === 'assistant' ? [answer(m)] : []);
     const last = messages.at(-1), on = runs.find((r) => !over(r) && r.search);
     if (last?.role === 'assistant' && last.search && !runs.some((r) => Date.parse(r.created_at) > Date.parse(last.at))) items.push({ kind: 'offer', search: last.search });
     if (on) items.push({ kind: 'run', search: on.search!, run: on });
@@ -80,17 +94,23 @@ export async function ask(text: string, record = openRecord()) {
   if (state.thinking || !text.trim()) return;
   dispatchEvent(new Event('agent-open')); // a question can come from a page while the panel is closed
   add({ kind: 'me', text: text.trim().slice(0, 4000) }); set({ thinking: true });
-  const here = where;
+  const here = where, began = performance.now(), before = get<{ messages: Said[] }>('/conversation').then((x) => new Set(x.messages.map((m) => m.id)), () => null);
   const messages = [...notes.map((t) => ({ role: 'page', text: t })), { role: 'user', text: text.trim().slice(0, 4000) }];
   try {
     const a = await post<{ reply: string; leads: FoundLead[]; open?: string[]; search: Search | null; draft: string | null; draft_for?: string | null }>('/chat', { messages, search_running: searching(), ...(record && { record_id: record }) });
     if (here !== where) return;
     notes = [];
     add({ kind: 'bot', text: a.reply, leads: a.leads, open: a.open ?? [], draft: a.draft, draftFor: a.draft_for });
-    if (a.search && !searching()) { set({ items: state.items.filter((x) => x.kind !== 'offer' || x.busy) }); add({ kind: 'offer', search: a.search }); }
-  } catch (e) { if (here !== where) return; add({ kind: 'bot', text: said(e), bad: true, paused: e instanceof ApiError && e.status === 402 }); }
+    offer(a.search);
+  } catch (e) {
+    const late = e instanceof ApiError && e.status === 0 && performance.now() - began > 20_000 ? await lateAnswer(messages.at(-1)!.text, await before, here) : undefined;
+    if (here !== where) return;
+    if (late) { notes = []; add(answer(late)); offer(late.search); }
+    else add({ kind: 'bot', text: said(e), bad: true, paused: e instanceof ApiError && e.status === 402 });
+  }
   set({ thinking: false });
 }
+const offer = (search?: Search | null) => { if (search && !searching()) { set({ items: state.items.filter((x) => x.kind !== 'offer' || x.busy) }); add({ kind: 'offer', search }); } };
 /** The customer whose record is open, so “write to them” means that person. */
 export const openRecord = () => { const [page, id] = location.hash.replace(/^#\/?/, '').split('/'); return (page === 'record' || page === 'inbox') && id ? decodeURIComponent(id) : undefined; };
 export const edit = (id: number, search: Search) => change(id, { search });

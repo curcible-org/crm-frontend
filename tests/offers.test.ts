@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import './sample.ts';
 import type { FoundLead, Opportunity } from '../src/app/found.ts';
 import { emptyText, leftOut, missing, type Run } from '../src/app/found.ts';
-import { sourceName } from '../src/app/leadchat.ts';
+import { savedAnswer, sourceName, type Said } from '../src/app/leadchat.ts';
 import { age, askedIn, first, goodNew, paidBy, pays, seen, settle, stepOf, titleOf, town, whyOf } from '../src/app/reallead.ts';
 
 const worth = (x: Partial<Opportunity>): Opportunity => ({ score: 50, value_low: null, value_high: null, currency: null, basis: 'unknown', reasons: [], ...x });
@@ -84,4 +84,10 @@ test('a public tender leads to its notice, a post to the post, and a business to
   for (const s of ['reddit', 'facebook', 'upwork']) { assert.equal(stepOf(at(s)), 'Read the post'); assert.equal(askedIn(at(s)), 'post'); }
   assert.equal(askedIn(at('apify_maps')), null); assert.equal(stepOf(at('apify_maps', { website: 'https://example.com' })), 'Visit their website');
   assert.equal(stepOf(at('sam_gov', { email: 'a@example.com' })), 'Email'); assert.equal(stepOf(at('sam_gov', { link: null })), 'Find a contact');
+});
+test('an answer that came late is found, and an older one to the same question is not', () => {
+  const say = (id: string, role: Said['role'], text: string): Said => ({ id, role, text, at: '' }), old = [say('1', 'user', 'Who first?'), say('2', 'assistant', 'Ana')], before = new Set(['1', '2']);
+  assert.equal(savedAnswer(old, 'Who first?', before), undefined); assert.equal(savedAnswer([], 'Who first?', before), undefined);
+  assert.equal(savedAnswer([...old, say('3', 'user', 'Who first?'), say('4', 'assistant', 'Ben')], 'Who first?', before)?.text, 'Ben');
+  assert.equal(savedAnswer([...old, say('3', 'user', 'Another'), say('4', 'assistant', 'Ben')], 'Who first?', before), undefined);
 });
