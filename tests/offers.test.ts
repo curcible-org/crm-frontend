@@ -65,7 +65,7 @@ test('Today counts what the server calls new and good, and never a business that
 test('a title says the kind of shoot once, and a business is found, not fresh', () => {
   assert.equal(titleOf(lead('a', { name: 'Looking for a wedding photographer', matched_service: 'wedding' })), 'Looking for a wedding photographer');
   assert.equal(titleOf(lead('a', { name: 'Maple Hall', matched_service: 'wedding' })), 'Weddings: Maple Hall');
-  const now = Date.parse('2026-12-14T12:00:00Z'); assert.equal(seen(lead('a', { intent: 'cold' }), now), 'Found today'); assert.equal(seen(lead('a', { intent: 'asked' }), now), '2 hours ago');
+  const now = Date.parse('2026-12-14T12:00:00Z'); assert.equal(seen(lead('a', { intent: 'cold' }), now), 'Found today'); assert.equal(seen(lead('a', { intent: 'asked' }), now), 'Found today'); assert.equal(seen(lead('a', { intent: 'asked', posted_at: '2026-12-14T10:00:00Z' }), now), '2 hours ago');
 });
 test('why finds were left out is added up, and said when nothing was found', () => {
   const run = (...summaries: string[]): Run => ({ run_id: 'r', status: 'completed', errors: [], steps: summaries.map((summary, i) => ({ id: String(i), node: 'collect', source: 'u', status: 'done', summary })), created_at: '', finished_at: '' });
@@ -81,7 +81,7 @@ test('every source has the name people know, and a new one shows no code', () =>
 test('a public tender leads to its notice, a post to the post, and a business to its own page', () => {
   const at = (source: string, x: Partial<FoundLead> = {}) => lead('a', { source, link: 'https://example.com/1', ...x });
   for (const s of ['sam_gov', 'canada_buys']) { assert.equal(stepOf(at(s)), 'Read the notice'); assert.equal(askedIn(at(s)), 'notice'); }
-  for (const s of ['reddit', 'upwork']) { assert.equal(stepOf(at(s)), 'Read the post'); assert.equal(askedIn(at(s)), 'post'); }
+  for (const s of ['reddit', 'facebook', 'upwork']) { assert.equal(stepOf(at(s)), 'Read the post'); assert.equal(askedIn(at(s)), 'post'); }
   assert.equal(askedIn(at('apify_maps')), null); assert.equal(stepOf(at('apify_maps', { website: 'https://example.com' })), 'Visit their website');
   assert.equal(stepOf(at('sam_gov', { email: 'a@example.com' })), 'Email'); assert.equal(stepOf(at('sam_gov', { link: null })), 'Find a contact');
 });

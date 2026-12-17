@@ -83,7 +83,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
   }
 
   async function route(method: string, path: string, query: URLSearchParams, body: Any, user: Any | null, cookie: (v: string) => void, q?: IncomingMessage): Promise<any> {
-    const start = (u: Any) => { const t = `t${Math.random()}`; sessions[t] = u.id; cookie(t); }, strong = () => { if ((body.password ?? '').length < 8) refuse(400, 'Use at least 8 characters.'); };
+    const start = (u: Any) => { const t = `t${Math.random()}`; sessions[t] = u.id; cookie(t); }, strong = () => { if ((body.password ?? '').length < 10) refuse(400, 'Use at least 10 characters.'); };
     { const x = open(Object.values(spaces), method, path, body, api.now); if (x !== undefined) return x; }
     if (path === '/auth/sign-in') { const u = users.find((x) => x.email === body.email?.toLowerCase() && x.password === body.password); if (!u) return refuse(400, 'The email or the password is not right.'); start(u); { const x = spaces[u.at], m = x?.team.find((y) => y.user === u.id); if (m) write(x, m, 'sign_in', 'signed in'); } return { status: 'signed_in' }; }
     if (path === '/auth/sign-up' && method === 'GET') return { invited: api.invited };
@@ -105,7 +105,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     if (path === '/workspace/keep' && q?.headers['x-workspace'] !== user.at) return refuse(409, 'Another studio is open now.', 'other_studio');
     if (path === '/workspace/keep') { const s = mine().find((x) => x.w.id === user.at), m = s?.team.find((y) => y.user === user.id); if (m?.role !== 'owner') return refuse(403, 'Only an owner can do this.'); delete s!.w.deleted_on; const w = s as Any; if (w.form?.was) { w.form.on = true; delete w.form.was; } if (w.calWas) { w.cal = w.calWas; delete w.calWas; } return route('GET', '/me', query, {}, user, cookie); }
     if (path === '/auth/sign-out') { for (const t of Object.keys(sessions)) if (sessions[t] === user.id) delete sessions[t]; cookie(''); return {}; }
-    if (path === '/workspaces') { if (Object.values(spaces).filter((x) => x.team.some((m) => m.user === user.id && m.role === 'owner')).length >= 5) refuse(409, 'You already own 5 studios.'); user.at = id('s'); spaces[user.at] = space(user.at, { name: body.name, timezone: body.timezone }, blank(), [member(id('m'), user.id, user.name, 'owner', '')]); return route('GET', '/me', query, {}, user, cookie); }
+    if (path === '/workspaces') { if (api.invited && !Object.values(spaces).some((x) => x.team.some((m) => m.user === user.id && m.role === 'owner'))) refuse(403, 'You need an invitation to start a studio here.'); if (Object.values(spaces).filter((x) => x.team.some((m) => m.user === user.id && m.role === 'owner')).length >= 5) refuse(409, 'You already own 5 studios.'); user.at = id('s'); spaces[user.at] = space(user.at, { name: body.name, timezone: body.timezone }, blank(), [member(id('m'), user.id, user.name, 'owner', '')]); return route('GET', '/me', query, {}, user, cookie); }
     if (path === '/me/delete') {
       if (body.password !== user.password) refuse(400, 'The password is not right.');
       if (mine().some((x) => !x.w.deleted_on && x.team.filter((m) => m.role === 'owner' && m.user).every((m) => m.user === user.id))) refuse(409, 'Hand over or delete the studio first. You are its only owner.');

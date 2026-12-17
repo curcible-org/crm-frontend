@@ -5,7 +5,7 @@ import { TODAY, shortDate } from '../core/model.ts';
 import { type FoundLead } from './found.ts';
 import { sourceName, service } from './leadchat.ts';
 
-const POSTS = ['Reddit', 'Upwork'], TENDERS = ['SAM.gov', 'CanadaBuys'];
+const POSTS = ['Reddit', 'Facebook', 'Upwork'], TENDERS = ['SAM.gov', 'CanadaBuys'];
 export const nameOf = (l: FoundLead) => l.name.split(' | ')[0];
 export const eventOf = (l: FoundLead) => (l.matched_service ? service(l.matched_service) : 'Photography');
 /** The kind of shoot and the name, without saying the same thing twice. */
@@ -60,7 +60,7 @@ export const whyOf = (l: FoundLead) => TELLS.flatMap((t) => reasonsOf(l).find((r
 export const againstOf = (l: FoundLead) => { const r = TELLS.flatMap((t) => reasonsOf(l).find((x) => t.test(x)) ?? [])[0] ?? ''; return /less than your lowest/i.test(r) ? 'Below your lowest price' : r; };
 export const wantedOn = (l: FoundLead) => (l.wanted_on ? (/^\d{4}-\d\d-\d\d$/.test(l.wanted_on) ? shortDate(l.wanted_on) : l.wanted_on) : '');
 /** A post is as fresh as the day it was written. A business did not ask for anything: it was only found. */
-export const seen = (l: FoundLead, now = Date.now()) => { const t = age(l, now); return l.intent === 'asked' || l.posted_at || t === 'Not known' ? t : /hour/.test(t) ? 'Found today' : `Found ${t.toLowerCase()}`; };
+export const seen = (l: FoundLead, now = Date.now()) => { const t = age(l, now); return l.posted_at || t === 'Not known' ? t : /hour/.test(t) ? 'Found today' : `Found ${t.toLowerCase()}`; };
 export const age = (l: FoundLead, now = Date.now()) => {
   const h = Math.max(0, (now - Date.parse(since(l))) / 36e5); if (Number.isNaN(h)) return 'Not known';
   const say = (n: number, x: string) => `${n} ${x}${n === 1 ? '' : 's'} ago`; return h < 1 ? 'Within the hour' : h < 24 ? say(Math.floor(h), 'hour') : h < 24 * 60 ? say(Math.floor(h / 24), 'day') : say(Math.floor(h / 24 / 30), 'month');
