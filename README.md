@@ -1,6 +1,6 @@
 # CRM frontend
 
-The pages of the studio CRM. Everything about a studio comes from the backend, and changes are saved there.
+The pages of the studio CRM. What they must do and what is left is in [docs/PRD.md](docs/PRD.md). Everything about a studio comes from the backend, and changes are saved there.
 The look is the one from `CRM/crm-design-v3`.
 
 ```bash
