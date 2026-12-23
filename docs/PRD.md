@@ -40,7 +40,7 @@ save every change there. The server decides every rule; the copy of the rules in
 8. **Keyboard, screen reader and phone** work as well as mouse and desktop. Target: WCAG 2.2 AA.
 9. **No key and no address of another service** in the pages. They only call `/api`.
 
-The look is the one that is live now. It isn't part of this PRD's changes.
+The look is teal, chosen by the owner on 22 December 2026. The live CRM still has the dark-menu look of 17 December.
 
 ## 4. What is left
 
