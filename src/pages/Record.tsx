@@ -41,14 +41,14 @@ export function Record() {
           <button onClick={() => open('message', row)}><MessageSquarePlus aria-hidden className="i" />Add a message they sent</button><button onClick={() => open('note', row)}><NotebookPen aria-hidden className="i" />Write a note</button><button onClick={() => open('contact', row)}><Contact aria-hidden className="i" />Change contact details</button>
           {!row.blocked && <button onClick={() => { kept.delete('remind:kind'); open('remind', row); }}><Bell aria-hidden className="i" />Set a reminder</button>}
           <button onClick={() => open('change', row)}><CalendarCog aria-hidden className="i" />Change booking</button><button onClick={() => open('details', row)}><PencilLine aria-hidden className="i" />Change the details</button>
-          {e.address && !row.blocked && <button onClick={() => open('restrict', row)}><Ban aria-hidden className="i" />Mark do not contact</button>}
+          {(e.address || e.profile) && !row.blocked && <button onClick={() => open('restrict', row)}><Ban aria-hidden className="i" />Mark do not contact</button>}
           {isDone(state, e.id) ? <button onClick={() => void mark(e.id, false)}><Undo2 aria-hidden className="i" />Mark as not done</button> : owner && <button onClick={() => open('cancel', row)}><CalendarX2 aria-hidden className="i" />Cancel this booking</button>}{owner && !e.contactId && <button onClick={() => open('eraseRecord', undefined, undefined, undefined, { id: e.id })}><Trash2 aria-hidden className="i" />Delete this record</button>}</Menu>}
         {lead && <Menu label={<>More<ChevronDown aria-hidden className="i" /></>}>
           <button onClick={() => open('reply', row)}><MessageSquareReply aria-hidden className="i" />Record their reply</button>
           <button onClick={() => open('message', row)}><MessageSquarePlus aria-hidden className="i" />Add a message they sent</button><button onClick={() => open('note', row)}><NotebookPen aria-hidden className="i" />Write a note</button><button onClick={() => open('contact', row)}><Contact aria-hidden className="i" />Change contact details</button>
           {mine && !row.blocked && <><button onClick={() => open('quote', row)}><ReceiptText aria-hidden className="i" />Prepare a quote</button><button onClick={() => open('book', row)}><CalendarCheck2 aria-hidden className="i" />Confirm a booking</button><button onClick={() => { kept.delete('remind:kind'); open('remind', row); }}><Bell aria-hidden className="i" />Set a reminder</button></>}
           <button onClick={() => open('details', row)}><PencilLine aria-hidden className="i" />Change the details</button>
-          {e.address && !row.blocked && <button onClick={() => open('restrict', row)}><Ban aria-hidden className="i" />Mark do not contact</button>}
+          {(e.address || e.profile) && !row.blocked && <button onClick={() => open('restrict', row)}><Ban aria-hidden className="i" />Mark do not contact</button>}
           <button onClick={() => open('lose', row)}><XCircle aria-hidden className="i" />Close this enquiry</button>{owner && !e.contactId && <button onClick={() => open('eraseRecord', undefined, undefined, undefined, { id: e.id })}><Trash2 aria-hidden className="i" />Delete this record</button>}</Menu>}</div>}
     </header>
     <Ready what="this record"><SameDay row={row} /><div className="split wide">

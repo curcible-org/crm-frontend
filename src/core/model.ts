@@ -23,6 +23,7 @@ export interface EventRec {
   missing: { label: string; ask: string }[];
   quote?: { version: number; amount: string; issued: string; expires: string };
   referral?: string; waitingOn?: string;
+  profile?: string;                                 // as the server writes it, such as facebook.com/nia
   leadId?: string; link?: string | null;            // when it came from a search: the lead, and the post or listing
 }
 export interface Task { id: string; eventId: string; purpose: Purpose; state: 'open' | 'done' | 'cancelled'; due: string; timed: boolean; why: string }
@@ -33,7 +34,7 @@ export interface Source {
   post?: { title: string; excerpt: string; foundIn: string; searchedCity: string; eventCity: string; dateText: string; access: 'open' | 'restricted'; celebration: string };
   revisitOn?: string; reason?: string;
 }
-export interface Restriction { channel: Channel; address: string; by: string; on: string; reason: string }
+export interface Restriction { channel: Channel | 'profile'; address: string; by: string; on: string; reason: string }
 export interface Job { id: string; ref: string; kind: 'studio-alert' }
 export interface Entry { id: string; subjectId: string; at: string; by: string; text: string }
 

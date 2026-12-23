@@ -35,18 +35,18 @@ export function Activity() {
     <p className="hint">Kept for 24 months.</p></>;
 }
 
-/** A number or an email address is blocked once for the whole studio. */
+/** A number, an email address or a profile is blocked once for the whole studio. */
 export function Blocked({ owner }: { owner: boolean }) {
   const { state } = useStore(), all = state.restrictions.filter((r, i, list) => list.findIndex((x) => x.address === r.address) === i), [every, setEvery] = useState(false), [open, setOpen] = useState('');
   return <>{all.length ? <ul className="people">{(every ? all : all.slice(0, 20)).map((r) => <li key={r.address}><strong><Ban aria-hidden className="i" />{r.address}</strong><span>{r.reason}<small>{shortDate(r.on)}</small></span>{owner && <button className="btn small" aria-expanded={open === r.address} aria-label={`Allow contact again: ${r.address}`} onClick={() => setOpen(open === r.address ? '' : r.address)}>Allow contact again</button>}{open === r.address && <Lift r={r} done={() => { setOpen(''); focusOn('#set-blocked h2'); }} />}</li>)}</ul> : <p>Nobody is on this list.</p>}
     {all.length > 20 && !every && <button className="btn quiet" onClick={() => setEvery(true)}>Show all {all.length}</button>}
-    <p className="hint">Add someone from their record, under More.{!owner && ' Only an owner can lift a block.'}</p></>;
+    <p className="hint">Add someone from their record, under More, or from a lead.{!owner && ' Only an owner can lift a block.'}</p></>;
 }
 function Lift({ r, done }: { r: Restriction; done: () => void }) {
   const p = `s:lift:${r.address}:`, f = useForm(p, done), x = f.errors, ref = useErrorFocus(x), [reason, setReason] = useKept(`${p}why`, ''), [sure, setSure] = useKept(`${p}sure`, false), mail = r.channel === 'email';
   return <form ref={ref} className="wide" data-form="unrestrict" noValidate onSubmit={(e) => { e.preventDefault(); void f.send({ type: 'unrestrict', key: f.key, channel: r.channel, address: r.address, reason: reason.trim(), confirmed: sure }); }}><FormError text={x?.form} />
     <Field label="Who asked for this, and how?" error={x?.reason} hint="For example: they called on Monday and asked for a price.">{(a) => <input {...a} value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} />}</Field>
     <Tick label="This person agreed to be contacted again" checked={sure} set={setSure} error={x?.confirmed} />
-    <p className="will"><strong>When you save:</strong> {mail ? 'email to this address is possible again. A block on their phone number stays.' : 'calls and texts to this number are possible again. A block on their email address stays.'} Old reminders stay closed.</p>
+    <p className="will"><strong>When you save:</strong> {mail ? 'email to this address is possible again.' : r.channel === 'profile' ? 'messages to this profile are possible again.' : 'calls and texts to this number are possible again.'} Other blocks on this person stay. Old reminders stay closed.</p>
     <p className="acts"><button className="btn main" type="submit" disabled={f.busy}>{f.busy ? 'Saving' : 'Allow contact again'}</button><button className="btn quiet" type="button" onClick={done}>Cancel</button></p></form>;
 }

@@ -2,7 +2,7 @@
 // rules.ts stays untouched. Every action here follows the same contract: one key per action, refused with words, nothing is ever sent.
 import { ASK } from './asks.ts';
 import { NOW, TODAY, daysBetween, shortDate, type Channel, type EventRec } from './model.ts';
-import { nameOf, openTasks, owesAnswer, restrictionFor } from './rules.ts';
+import { blockOn, nameOf, openTasks, owesAnswer, restrictionFor } from './rules.ts';
 import { formatCents, isCurrency, readAmount, stored } from './money.ts';
 import type { TypedPart } from './payments.ts';
 import { capacityProblem, closeExtra, daysOf, roomOn } from './capacity.ts';
@@ -28,7 +28,7 @@ export type CrmCommand = StudioCommand | Ours;
 /** Only the server can decide these, because they need records that are not on this screen. */
 export type ServerCommand =
   | (K & { type: 'takeLead'; leadId: string; contactId?: string; sure?: boolean })
-  | (K & { type: 'dismissLead'; leadId: string; reason: string })
+  | (K & { type: 'dismissLead' | 'restrictLead'; leadId: string; reason: string })
   | (K & { type: 'deferLead'; leadId: string; on: string; reason: string })
   | (K & { type: 'restoreLead' | 'untakeLead'; leadId: string })
   | (K & { type: 'note'; eventId: string; text: string })
@@ -37,7 +37,7 @@ export type ServerCommand =
   | (K & { type: 'addPartner' | 'removePartner'; name: string })
   | (K & { type: 'package'; id?: string; name: string; service: string | null; includes: string[]; amount: string; currency: 'CAD' | 'USD' | '' })
   | (K & { type: 'packageOff'; id: string; off: boolean })
-  | (K & { type: 'unrestrict'; channel: Channel; address: string; reason: string; confirmed: boolean })
+  | (K & { type: 'unrestrict'; channel: Channel | 'profile'; address: string; reason: string; confirmed: boolean })
   | (K & { type: 'customer'; contactId?: string; name: string; ways: { id?: string; kind: 'phone' | 'email'; address: string }[]; note: string; sure?: boolean })
   | (K & { type: 'merge'; keepId: string; otherId: string; name: string; confirmed: boolean })
   | (K & { type: 'unmerge'; mergeId: string })
@@ -52,7 +52,7 @@ export type ServerCommand =
   | (K & { type: 'template'; id?: string; name: string; for: 'any' | 'email' | 'text'; use: string; subject: string; text: string })
   | (K & { type: 'templateOff'; id: string });
 export type AnyCommand = CrmCommand | ServerCommand;
-const REMOTE = new Set(['takeLead', 'dismissLead', 'deferLead', 'restoreLead', 'untakeLead', 'note', 'contact', 'addMessage', 'addPartner', 'removePartner', 'package', 'packageOff', 'unrestrict', 'customer', 'merge', 'unmerge', 'notSame', 'pay', 'crossOut', 'plan', 'done', 'step', 'steps', 'checklist', 'template', 'templateOff']);
+const REMOTE = new Set(['takeLead', 'dismissLead', 'deferLead', 'restoreLead', 'untakeLead', 'restrictLead', 'note', 'contact', 'addMessage', 'addPartner', 'removePartner', 'package', 'packageOff', 'unrestrict', 'customer', 'merge', 'unmerge', 'notSame', 'pay', 'crossOut', 'plan', 'done', 'step', 'steps', 'checklist', 'template', 'templateOff']);
 export const isRemote = (c: AnyCommand): c is ServerCommand => REMOTE.has(c.type);
 const OURS = new Set(['assign', 'remind', 'quote', 'lose', 'restrict', 'deposit', 'settle', 'discard', 'capacity', 'day', 'signOff', 'learn', 'cancel', 'reopen']);
 const isOurs = (c: CrmCommand): c is Ours => OURS.has(c.type);
@@ -89,7 +89,7 @@ export function act(prev: Studio, c: CrmCommand, sent = ''): StudioResult {
       return done(list.length === 1 ? `${them} after ${nameOf(s, list[0])} now. ${firstName(s, list[0])} was not told.` : `${them} after ${list.length} enquiries now. Nobody was told.`, list[0].id);
     }
     case 'remind': {
-      const block = restrictionFor(s, e!.channel, e!.address), tasks = openTasks(s, e!.id), mine = tasks.filter((t) => (t.purpose === 'internal') === !!c.internal), waits = tasks.some(owesAnswer);
+      const block = blockOn(s, e!), tasks = openTasks(s, e!.id), mine = tasks.filter((t) => (t.purpose === 'internal') === !!c.internal), waits = tasks.some(owesAnswer);
       if (block) return stop({ form: `Do not contact: ${block.reason}. No reminder to write to them is set.` });
       if (!e!.owner) return stop({ form: 'Choose who looks after this first.' });
       if (waits && !c.internal) return stop({ form: `${firstName(s, e!)} is waiting for an answer. Answer first, then set a reminder.` });
@@ -108,7 +108,7 @@ export function act(prev: Studio, c: CrmCommand, sent = ''): StudioResult {
       return done(`We will remind you ${shortDate(c.on)}.${old}`, e!.id);
     }
     case 'quote': {
-      const block = restrictionFor(s, e!.channel, e!.address), price = readAmount(c.amount);
+      const block = blockOn(s, e!), price = readAmount(c.amount);
       if (block) return stop({ form: `Do not contact: ${block.reason}. No other way is offered instead.` });
       if (!e!.owner) return stop({ form: 'Choose who looks after this first.' });
       if (e!.stage === 'booked') return stop({ form: 'This event is already booked.' });
@@ -136,12 +136,14 @@ export function act(prev: Studio, c: CrmCommand, sent = ''): StudioResult {
       return done(`Closed. You can still find ${nameOf(prev, e!)} in Leads, under Archived.`);
     }
     case 'restrict': {
-      if (!e!.address) return stop({ form: 'There is no address on file to block.' });
-      if (restrictionFor(s, e!.channel, e!.address)) return stop({ form: 'This address is already marked do not contact.' });
+      const { address, channel, profile } = e!, way = !!address && !restrictionFor(s, channel, address), page = !!profile && !s.restrictions.some((r) => r.address === profile);
+      if (!address && !profile) return stop({ form: 'There is no address on file to block.' });
+      if (!way && !page) return stop({ form: 'This address is already marked do not contact.' });
       if (!c.reason.trim()) return stop({ reason: 'Say who asked, and how.' });
-      s.restrictions.push(...block(e!.channel, e!.address, TODAY, c.reason.trim()));
-      note(e!.id, `Do not contact set for this ${e!.channel === 'email' ? 'email address' : 'number'}`);
-      return done(`Marked do not contact. ${e!.channel === 'email' ? 'Emails to' : 'Calls and texts to'} ${e!.address} are now blocked on every event.`, e!.id);
+      if (way) s.restrictions.push(...block(channel, address, TODAY, c.reason.trim()));
+      if (page) s.restrictions.push(...block('profile', profile, TODAY, c.reason.trim()));
+      note(e!.id, `Do not contact set for this ${[way && (channel === 'email' ? 'email address' : 'number'), page && 'profile'].filter(Boolean).join(' and ')}`);
+      return done(`Marked do not contact. ${reachText(e!)} are now blocked on every event.`, e!.id);
     }
     case 'deposit': {
       const b = s.bookings[e!.id];
@@ -230,7 +232,9 @@ export function act(prev: Studio, c: CrmCommand, sent = ''): StudioResult {
 }
 
 /** One number is one person, so a block on it covers calls and texts. An email address is separate. */
-const block = (channel: Channel, address: string, on: string, reason: string) => (channel === 'text' || channel === 'phone' ? (['text', 'phone'] as const) : [channel]).map((c) => ({ channel: c, address, by: 'You', on, reason }));
+/** What a block on this event stops. */
+export const reachText = (e: EventRec) => [e.address && `${e.channel === 'email' ? 'Emails to' : 'Calls and texts to'} ${e.address}`, e.profile && `${e.address ? 'messages' : 'Messages'} to ${e.profile}`].filter(Boolean).join(' and ');
+const block = (channel: Channel | 'profile', address: string, on: string, reason: string) => (channel === 'text' || channel === 'phone' ? (['text', 'phone'] as const) : [channel]).map((c) => ({ channel: c, address, by: 'You', on, reason }));
 
 /** Days holding more bookings than they take. A setting never removes a booking, so a person has to look at these. */
 export const crowded = memo((s) => [...new Set(s.events.filter((e) => e.stage === 'booked').flatMap((e) => daysOf(s, e)))].map((d) => roomOn(s, d)).filter((r) => r.booked.length > r.limit));

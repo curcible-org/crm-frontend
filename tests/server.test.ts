@@ -183,3 +183,12 @@ test('24.7: a deleted studio closes for everybody, an owner can keep it, and its
   await post('/workspace/delete', gone); const owner = jar; jar = ''; await post('/auth/sign-in', { email: 'member@example.com', password: PASSWORD }); await assert.rejects(get('/me'), (e: ApiError) => e.status === 403 && e.code === 'studio_deleted' && e.more.name === 'Studio North' && String(e.more.deleted_on) > api.now && (e.more.owners as string[]).length > 0); await assert.rejects(post('/workspace/keep'), (e: ApiError) => e.status === 403); jar = owner;
   await post('/workspace/switch', { id: 's3' }); setWorkspace('s3'); await post('/workspace/delete', { name: 'Studio West', password: PASSWORD }); await post('/me/delete', { password: PASSWORD });
 });
+test('somebody known only by a profile can be marked do not contact, as a lead and as an enquiry', async (t) => {
+  const { sync } = await start(t), { post } = await import('../src/app/api.ts'), { rowFor } = await import('../src/core/studio.ts');
+  await post('/leads/f2/contact', { name: '', email: '', phone: '', profile: 'https://www.facebook.com/Nia.Fictional/', words: '' });
+  const id = (await sync.run({ type: 'takeLead', key: 'k1', leadId: 'f2' })).subjectId!; assert.equal(rowFor(sync.state!, id)!.blocked, null);
+  const r = await sync.run({ type: 'restrict', key: 'k2', eventId: id, reason: 'Asked in Messenger' }); assert.match(r.message, /Messages to facebook\.com\/nia\.fictional are now blocked/);
+  assert.equal(rowFor(sync.state!, id)!.blocked!.channel, 'profile'); assert.equal((await sync.run({ type: 'restrict', key: 'k3', eventId: id, reason: 'Again' })).ok, false);
+  assert.ok((await sync.run({ type: 'restrictLead', key: 'k4', leadId: 'f3', reason: '' })).errors!.reason);
+  assert.equal((await sync.run({ type: 'restrictLead', key: 'k5', leadId: 'f3', reason: 'Asked by phone' })).ok, true);
+});

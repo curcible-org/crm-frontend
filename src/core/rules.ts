@@ -22,6 +22,8 @@ export const digits = (s: string) => s.replace(/\D/g, '').replace(/^1(?=\d{10}$)
 const sameAddress = (channel: Channel, a: string, b: string) => (channel === 'email' ? a.trim().toLowerCase() === b.trim().toLowerCase() : digits(a) === digits(b));
 export const restrictionFor = (s: State, channel: Channel, address: string | null) =>
   (address && s.restrictions.find((r) => r.channel === channel && sameAddress(channel, r.address, address))) || null;
+/** The same for whoever an event is about. The server writes a profile in one way, so it is compared as it is. */
+export const blockOn = (s: State, e: EventRec) => restrictionFor(s, e.channel, e.address) ?? s.restrictions.find((r) => r.channel === 'profile' && r.address === e.profile) ?? null;
 
 export const openTasks = (s: State, eventId: string) => s.tasks.filter((t) => t.eventId === eventId && t.state === 'open').sort((a, b) => a.due.localeCompare(b.due) || a.id.localeCompare(b.id));
 /** "No reply yet" can be read as the customer's silence. On screen it says whose turn it is. */
@@ -60,7 +62,7 @@ export function buildToday(s: State, filter: Filter = 'all'): Today {
     const row: Row = {
       id: e.id, kind: 'event', title: e.title, place: e.place, who: labelOf(s, e), event: e, task, otherTasks: Math.max(0, tasks.length - 1),
       why: group === 'upcoming' ? 'Booking confirmed' : group === 'waiting' ? e.waitingOn ?? task?.why ?? 'No reminder set' : task!.why,
-      blocked: restrictionFor(s, e.channel, e.address), due, receivedAt: e.receivedAt, owner: e.owner, date: eventDate(e), day: e.day,
+      blocked: blockOn(s, e), due, receivedAt: e.receivedAt, owner: e.owner, date: eventDate(e), day: e.day,
       owed: owedText(group, due, task?.timed ?? false, answer?.due ?? e.receivedAt),
     };
     (group === 'waiting' ? waiting : group === 'upcoming' ? upcoming : row.blocked ? held : bucket[group]).push(row);
@@ -196,7 +198,7 @@ export function apply(prev: State, cmd: Command): Result {
       return done('Claimed. The customer is still waiting for a reply.', ev!.id);
     }
     case 'logContact': {
-      const e = ev!, block = restrictionFor(s, e.channel, e.address), errors: Record<string, string> = {};
+      const e = ev!, block = blockOn(s, e), errors: Record<string, string> = {};
       if (block) return no(prev, { form: `Do not contact: ${block.reason}. No other channel is offered instead.` });
       if (!e.owner) return no(prev, { form: 'Claim this enquiry first.' });
       if (cmd.channel !== e.channel) return no(prev, { form: `This customer asked for ${aChannel(e.channel)}. Another channel is not used in its place.` });
