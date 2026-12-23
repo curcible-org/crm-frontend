@@ -16,6 +16,8 @@ function receive(s: Any, x: Any, now: string) {
   st.contacts.push(c); st.events.push(e); st.sources.push({ id: `p${n}`, kind: 'web', ref: x.code, receivedAt: now, eventId: e.id, status: 'linked' });
   st.tasks.push({ id: `t${n}`, eventId: e.id, purpose: 'respond', state: 'open', due: now, timed: true, why: 'Sent the website form, no reply yet' }); st.history.push({ id: `h${n}`, subjectId: e.id, at: now, by: 'Website form', text: `Enquiry received, ${x.code}` });
   if (x.words) (st.threads[e.id] ??= []).push({ at: now, from: 'customer', channel: e.channel, text: x.words });
+  // shortcut: a lead that is already an enquiry gets a second one here. The real backend adds the answer to the first.
+  const l = s.leads.find((l: Any) => l.id === x.lead); if (l) { Object.assign(e, { leadId: l.id, link: l.link, headline: l.name }); if (l.status !== 'taken') Object.assign(l, { status: 'taken', event_id: e.id }); }
   s.version++; return e.id;
 }
 /** The requests that need no session. Undefined: this is not one of them. */
@@ -26,7 +28,7 @@ export function open(spaces: Any[], method: string, path: string, body: Any, now
   const f = formOf(s); if (m[2]) return { sites: f.sites };
   if (method === 'GET') return { studio: s.w.name, welcome: f.welcome, kinds: s.w.services.map(kindName), ask: f.ask, privacy_url: f.privacy_url, stamp: `${Date.now()}.${f.id}` };
   f.sent = f.sent.filter((t: number) => t > Date.now() - HOUR); if (f.sent.length >= 30) { f.limited_at = now; refuse(429, { detail: 'Please try later.', elsewhere: f.elsewhere }); } f.sent.push(Date.now());
-  const known = ['ref', 'stamp', 'name', 'reply_by', 'address', 'kind', 'day', 'place', 'words', 'website'], extra = Object.keys(body).filter((k) => !known.includes(k)); if (extra.length) refuse(422, { errors: { form: 'Something was sent that this form does not know.' } });
+  const known = ['ref', 'stamp', 'name', 'reply_by', 'address', 'kind', 'day', 'place', 'words', 'website', 'lead'], extra = Object.keys(body).filter((k) => !known.includes(k)); if (extra.length) refuse(422, { errors: { form: 'Something was sent that this form does not know.' } });
   const errors = missing(body as any, f.ask); if (body.day && body.day < now.slice(0, 10)) errors.day = 'This date has passed.'; if (Object.keys(errors).length) refuse(422, { errors });
   const reply = (c: string) => ({ ok: true, code: c, thanks: f.thanks }); if (f.seen[body.ref]) return reply(f.seen[body.ref]);
   const [at, of] = String(body.stamp).split('.'), age = Date.now() - Number(at), why = [body.website && 'hidden', of !== f.id || !(age < 24 * HOUR) ? 'stamp' : age < 3000 && 'fast', (body.words.match(/https?:|www\./gi) ?? []).length > 2 && 'links'].filter(Boolean), x = { ...body, code: code() };

@@ -4,6 +4,8 @@ import { BY, ORDER, OTHER, missing, references, type About, type By, type Kept, 
 import './form.css';
 
 const main = document.getElementById('form')!, id = /\/f\/([^/]+)\/?$/.exec(location.pathname)?.[1] ?? '', url = `/api/public/forms/${encodeURIComponent(id)}`;
+// Which message brought them here, when it was one to a found lead. Only the server can read it.
+const lead = new URLSearchParams(location.search).get('l')?.slice(0, 80);
 type Kid = Node | string | null | undefined | false;
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, with_: Record<string, string | boolean> = {}, ...kids: Kid[]): HTMLElementTagNameMap[K] {
   const x = document.createElement(tag); for (const [k, v] of Object.entries(with_)) if (v !== false) x.setAttribute(k, v === true ? '' : v);
@@ -59,7 +61,7 @@ function build(about: About, again: () => void) {
     if (Object.keys(bad).length) return mark(bad, true);
     mark({}); busy = true; button.textContent = 'Sending'; button.setAttribute('aria-disabled', 'true');
     try {
-      const r = await ask({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ref: refer(t), stamp, ...t }) }), x = await r.json().catch(() => ({})) as { code?: string; thanks?: string; errors?: Record<string, string>; elsewhere?: string; detail?: unknown };
+      const r = await ask({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ref: refer(t), stamp, ...t, ...(lead && { lead }) }) }), x = await r.json().catch(() => ({})) as { code?: string; thanks?: string; errors?: Record<string, string>; elsewhere?: string; detail?: unknown };
       if (r.status === 404 || r.status === 429 || (r.status === 422 && x.errors)) refer.refused();
       if (r.ok && x.code) {
         refer.done(); doubts(); sent = { h: 'Thank you', parts: [...(x.thanks ? [el('p', { class: 'welcome' }, x.thanks)] : []), el('p', {}, `${about.studio} answers you ${BY[t.reply_by].says}. Your reference is `, el('strong', { class: 'code' }, x.code), '.')] };
