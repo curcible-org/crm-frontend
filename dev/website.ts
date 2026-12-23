@@ -7,7 +7,7 @@ const PAGES = process.env.PAGES ?? 'http://127.0.0.1:5192', HOUR = 3600_000;
 const refuse = (status: number, x: Any): never => { throw { status, detail: x.detail, more: x }; }, code = () => Math.random().toString(36).slice(2, 8).toUpperCase(), secret = () => crypto.randomUUID().replace(/-/g, '');
 const fresh = (): Any => ({ on: false, id: null, welcome: '', thanks: '', ask: ['day', 'place', 'words'], privacy_url: null, elsewhere: '', sites: [], last_enquiry_at: null, limited_at: null, seen: {}, sent: [], held: [] });
 export const formOf = (s: Any): Any => (s.form ??= fresh());
-const shown = (f: Any) => { const { id, seen: _s, sent: _t, held, ...x } = f, link = id && `${PAGES}/f/${id}`; return { ...x, link, frame_code: link && `<iframe src="${link}" title="Enquiry form" width="100%" height="900" style="border:0"></iframe>`, held: held.length }; };
+export const shown = (f: Any) => { const { id, seen: _s, sent: _t, held, ...x } = f, link = id && `${PAGES}/f/${id}`; return { ...x, link, frame_code: link && `<iframe src="${link}" title="Enquiry form" width="100%" height="900" style="border:0"></iframe>`, held: held.length }; };
 const kindName = (k: string) => { const t = k.replace(/_/g, ' '); return t[0].toUpperCase() + t.slice(1); };
 
 function receive(s: Any, x: Any, now: string) {

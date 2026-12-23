@@ -5,7 +5,7 @@ import { act, isRemote, type AnyCommand, type CrmCommand } from '../src/core/crm
 import { addDays, setNow, setStudio, type Channel } from '../src/core/model.ts';
 import { setTeam, type Member, type Studio } from '../src/core/studio.ts';
 import { files } from './files.ts';
-import { inside, open } from './website.ts';
+import { formOf, inside, open, shown } from './website.ts';
 import { dueSteps, ensureWays, later, listOf, owing, told, worthOf } from './stage2.ts';
 import { SAMPLE_NOW, makeStudio } from '../tests/sample.ts';
 
@@ -137,7 +137,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
       case 'GET /state': return Number(query.get('since')) === s.version && (query.get('on') ?? api.now.slice(0, 10)) === api.now.slice(0, 10) ? null : view(s, me);
       case 'POST /commands': return command(s, me, body.command, body.seen);
       case 'GET /leads': return s.leads.map(shown);
-      case 'GET /leads/:id': { const l = s.leads.find((x) => x.id === b); return l ? { ...weighed(l), mail: { from: 'studio@example.com', test: true, footer: `\n\n--\n${s.w.name}\n1 Test Street, Test City\nReply “stop” and we will not write to you again.` } } : refuse(404, 'Not found.'); }
+      case 'GET /leads/:id': { const l = s.leads.find((x) => x.id === b); return l ? { ...weighed(l), form_link: formOf(s).on ? shown(formOf(s)).link : null, mail: { from: 'studio@example.com', test: true, footer: `\n\n--\n${s.w.name}\n1 Test Street, Test City\nReply “stop” and we will not write to you again.` } } : refuse(404, 'Not found.'); }
       case 'GET /searches': return searches();
       case 'GET /searches/:id': { const r = s.runs.find((x) => x.run_id === b); return r ? { ...r, leads: s.leads.filter((l) => l.run === b).map(shown) } : refuse(404, 'Not found.'); }
       case 'POST /searches': { if (api.paused) refuse(402, api.paused);

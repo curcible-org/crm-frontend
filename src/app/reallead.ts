@@ -75,7 +75,7 @@ export const postOf = (l: FoundLead) => web(l.link ?? null) ?? web(l.source_ref)
 const kindIn = (l: FoundLead) => (l.matched_service && !/^(photograph\w*|other)$/i.test(l.matched_service) ? eventOf(l).toLowerCase().replace(/(ing|event)s$/, '$1') : '');
 /** The first message to somebody who was found. Only what the lead says, and never that a day is free. */
 export function draftTo(l: FoundLead, studio: string, ending = ''): string {
-  const hi = `Hello${l.contact?.name ? ` ${l.contact.name.split(' ')[0]}` : ''}, this is ${studio}.`, kind = kindIn(l), day = /^\d{4}-\d\d-\d\d$/.test(l.wanted_on ?? '') ? ` on ${longDate(l.wanted_on!)}` : '', end = ending.trim() && `\n\n${ending.trim()}`;
+  const hi = `Hello${l.contact?.name ? ` ${l.contact.name.split(' ')[0]}` : ''}, this is ${studio}.`, kind = kindIn(l), day = /^\d{4}-\d\d-\d\d$/.test(l.wanted_on ?? '') ? ` on ${longDate(l.wanted_on!)}` : '', end = `${l.form_link ? `\n\nYou can reply here, or send us the details on our short form: ${l.form_link}` : ''}${ending.trim() && `\n\n${ending.trim()}`}`;
   if (l.intent !== 'asked') return `${hi} I am writing to introduce us: we are photographers. If you need photographs, may I send you a few examples of our work?${end}`;
   return `${hi} I saw your ${askedIn(l) ?? 'request'} looking for a photographer${kind ? ` for your ${kind}` : ''}${day}. Are you still looking? If so, I can send you examples of our work and a price.${end}`;
 }

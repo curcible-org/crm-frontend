@@ -10,7 +10,7 @@ export interface FoundLead {
   intent?: 'asked' | 'likely' | 'cold' | null; proof?: string | null; created_at?: string; posted_at?: string | null; link?: string | null;
   status?: 'new' | 'taken' | 'deferred' | 'dismissed'; revisit_on?: string | null; blocked?: boolean; event_id?: string | null; their_words?: string | null; facts?: string | null; opportunity?: Opportunity | null; wanted_on?: string | null; /** asked, fits, and nobody has opened or handled it yet */ good_new?: boolean;
   /** their name, and where a detail is from when it is not from the search */ contact?: { name: string | null; from?: Partial<Record<'name' | 'email' | 'phone' | 'profile', 'post' | 'hand'>> } | null;
-  outreach_state?: 'sending' | 'sent' | 'unknown' | null; outreach?: Outreach | null; /** the studio's mailbox. Nothing without one */ mail?: { from: string; footer: string; test: boolean } | null;
+  outreach_state?: 'sending' | 'sent' | 'unknown' | null; outreach?: Outreach | null; /** the studio's enquiry form, while it is open */ form_link?: string | null; /** the studio's mailbox. Nothing without one */ mail?: { from: string; footer: string; test: boolean } | null;
 }
 /** The message to them, as it was approved. */
 export interface Outreach { channel: 'email' | 'by_hand'; to: string | null; from: string | null; subject: string | null; text: string; by: string; at: string; test: boolean }

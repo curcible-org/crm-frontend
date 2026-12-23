@@ -66,6 +66,7 @@ export function Write({ lead: l, again }: P) {
       <Field label="Message" hint="The app wrote this from what it knows about them. Read it, and change what isn’t right.">{(a) => <textarea {...a} rows={7} maxLength={4500} value={text} onChange={(e) => setText(e.target.value)} />}</Field>
       {l.email && !mail && <p className="hint">The app cannot send emails for your studio yet. Copy the message, or <a className="link" href={`mailto:${encodeURIComponent(l.email)}`}>write from your own mailbox</a>.</p>}
       <p className="acts">{email ? <button className="btn" disabled={!text.trim() || !subject.trim()} onClick={() => turn(true)}><Mail aria-hidden className="i" />Look it over</button> : <button className="btn" disabled={!text.trim()} onClick={() => void copy()}><Copy aria-hidden className="i" />Copy the message</button>}</p>
+      {!l.form_link && <p className="hint">An owner can open the website form in Settings. New drafts then have a link to it, and what people send there arrives in your Inbox.</p>}
       <p className="hint">Nothing is sent yet.</p></>
     : email ? <>
       <dl><div><dt>To</dt><dd>{l.email}</dd></div><div><dt>From</dt><dd>{STUDIO}, {mail!.from}</dd></div><div><dt>Subject</dt><dd>{subject}</dd></div></dl><pre>{whole}</pre>

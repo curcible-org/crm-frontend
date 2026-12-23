@@ -12,6 +12,11 @@ test('a draft says only what the lead says', () => {
   assert.doesNotMatch(draftTo(lead({ intent: 'cold' }), 'S'), /saw your|still looking/);
   assert.equal(subjectTo(lead()), 'Photographer for your wedding');
 });
+test('a draft invites them to the enquiry form while it is open', () => {
+  const link = 'https://crm.example.com/f/abc';
+  for (const intent of ['asked', 'cold'] as const) assert.match(draftTo(lead({ intent, form_link: link }), 'S', 'Asha'), /\n\nYou can reply here, .* form: https:\/\/crm\.example\.com\/f\/abc\n\nAsha$/);
+  assert.doesNotMatch(draftTo(lead({ form_link: null }), 'S'), /form|http/);
+});
 test('an email and a phone number are read from a post, and nothing else is taken for one', () => {
   assert.deepEqual(foundIn('Write to nia.f@example.co.uk. Or call (416) 555-0123, thanks'), { email: 'nia.f@example.co.uk', phone: '(416) 555-0123' });
   assert.deepEqual(foundIn('+1 416.555.0123'), { email: '', phone: '+1 416.555.0123' });

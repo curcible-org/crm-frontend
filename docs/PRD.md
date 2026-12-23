@@ -17,7 +17,7 @@ save every change there. The server decides every rule; the copy of the rules in
 | Today | See who to answer first and why, late work and new good leads | Built |
 | Leads | Look through enquiries and found posts | Built. Gap: the filters are cut off on phones |
 | Lead Finder | Search, watch the steps, save a search, decide about each lead | Built. Hidden live while the server has searches off |
-| Found lead | Read the person's words, open the original, add contact details, approve one email or copy a message for Facebook, take, put off or dismiss | Built. Gap: place, guests and budget from the post aren't filled into the new enquiry |
+| Found lead | Read the person's words, open the original, add contact details, approve one email or copy a message for Facebook, with a link to the enquiry form, take, put off or dismiss | Built. Gap: place, guests and budget from the post aren't filled into the new enquiry |
 | Record | Do everything for one enquiry: reply, remind, quote, book, record a payment | Built |
 | Customers | Find a person, see everything about them, join two records | Built |
 | Pipeline, Inbox, Follow-ups | Work through open enquiries by stage, conversation or date | Built |
