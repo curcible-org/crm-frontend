@@ -13,7 +13,6 @@ import { Closing, GATES, Gate, Invite } from './pages/Gate.tsx';
 import './app/app.css';
 import './app/stage2.css';
 import './app/work.css';
-import './app/theme.css';
 
 // Three groups: people to answer and to find, days to fill, and looking back.
 const NAV: [string, string, LucideIcon][][] = [
