@@ -16,8 +16,8 @@ function receive(s: Any, x: Any, now: string) {
   st.contacts.push(c); st.events.push(e); st.sources.push({ id: `p${n}`, kind: 'web', ref: x.code, receivedAt: now, eventId: e.id, status: 'linked' });
   st.tasks.push({ id: `t${n}`, eventId: e.id, purpose: 'respond', state: 'open', due: now, timed: true, why: 'Sent the website form, no reply yet' }); st.history.push({ id: `h${n}`, subjectId: e.id, at: now, by: 'Website form', text: `Enquiry received, ${x.code}` });
   if (x.words) (st.threads[e.id] ??= []).push({ at: now, from: 'customer', channel: e.channel, text: x.words });
-  // shortcut: a lead that is already an enquiry gets a second one here. The real backend adds the answer to the first.
-  const l = s.leads.find((l: Any) => l.id === x.lead); if (l) { Object.assign(e, { leadId: l.id, link: l.link, headline: l.name }); if (l.status !== 'taken') Object.assign(l, { status: 'taken', event_id: e.id }); }
+  // shortcut: a lead that is already an enquiry always gets a second one here. The real backend adds an answer from the same number or email to the first.
+  const l = s.leads.find((l: Any) => l.id === x.lead); if (l && l.status !== 'taken') { Object.assign(e, { leadId: l.id, link: l.link, headline: l.name }); Object.assign(l, { status: 'taken', event_id: e.id }); }
   s.version++; return e.id;
 }
 /** The requests that need no session. Undefined: this is not one of them. */
