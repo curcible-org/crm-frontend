@@ -5,7 +5,7 @@ import { TODAY, shortDate } from '../core/model.ts';
 import { type FoundLead } from './found.ts';
 import { sourceName, service } from './leadchat.ts';
 
-const POSTS = ['Reddit', 'Facebook', 'Upwork'], TENDERS = ['SAM.gov', 'CanadaBuys'];
+const POSTS = ['Reddit', 'Facebook', 'Threads', 'Upwork'], TENDERS = ['SAM.gov', 'CanadaBuys'];
 export const nameOf = (l: FoundLead) => l.name.split(' | ')[0];
 export const eventOf = (l: FoundLead) => (l.matched_service ? service(l.matched_service) : 'Photography');
 /** The kind of shoot and the name, without saying the same thing twice. */

@@ -81,7 +81,7 @@ test('every source has the name people know, and a new one shows no code', () =>
 test('a public tender leads to its notice, a post to the post, and a business to its own page', () => {
   const at = (source: string, x: Partial<FoundLead> = {}) => lead('a', { source, link: 'https://example.com/1', ...x });
   for (const s of ['sam_gov', 'canada_buys']) { assert.equal(stepOf(at(s)), 'Read the notice'); assert.equal(askedIn(at(s)), 'notice'); }
-  for (const s of ['reddit', 'facebook', 'upwork']) { assert.equal(stepOf(at(s)), 'Read the post'); assert.equal(askedIn(at(s)), 'post'); }
+  for (const s of ['reddit', 'facebook', 'threads', 'upwork']) { assert.equal(stepOf(at(s)), 'Read the post'); assert.equal(askedIn(at(s)), 'post'); }
   assert.equal(askedIn(at('apify_maps')), null); assert.equal(stepOf(at('apify_maps', { website: 'https://example.com' })), 'Visit their website');
   assert.equal(stepOf(at('sam_gov', { email: 'a@example.com' })), 'Email'); assert.equal(stepOf(at('sam_gov', { link: null })), 'Find a contact');
 });
