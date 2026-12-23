@@ -76,3 +76,5 @@ input.sr:focus-visible + label.btn { outline: 3px solid var(--marigold); outline
 @container stage (min-width: 721px) { .ask.plain .brief { flex: 1 1 0; min-width: 0; } .bookings .head .acts { flex: 1 1 100%; } .bookings .head { position: relative; } .bookings .head > div:first-child { padding-right: 60px; } .bookings .head .acts > .agentopen { position: absolute; right: 0; top: 4px; } }
 /* One place for the assistant on a phone: beside the title, at the top. */
 @container stage (max-width: 720px) { .head:not(:has(.acts > :nth-child(2))) { align-items: flex-start; } .queue > span { white-space: nowrap; } .leads .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .leads .tools > .find { grid-column: 1 / -1; max-width: none; } .leads .tools > * { min-width: 0; } .leads .tools select { width: 100%; max-width: none; } .finder .tools.row { flex-wrap: wrap; } .finder .tools.row > label:first-child { flex: 1 1 100%; } }
+/* Contact details and the message on a found lead. */
+.writeto { display: grid; gap: 15px; align-content: start; } .writeto pre { max-width: none; } .reach dd small { display: block; }

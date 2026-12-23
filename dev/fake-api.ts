@@ -137,7 +137,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
       case 'GET /state': return Number(query.get('since')) === s.version && (query.get('on') ?? api.now.slice(0, 10)) === api.now.slice(0, 10) ? null : view(s, me);
       case 'POST /commands': return command(s, me, body.command, body.seen);
       case 'GET /leads': return s.leads.map(shown);
-      case 'GET /leads/:id': { const l = s.leads.find((x) => x.id === b); return l ? weighed(l) : refuse(404, 'Not found.'); }
+      case 'GET /leads/:id': { const l = s.leads.find((x) => x.id === b); return l ? { ...weighed(l), mail: { from: 'studio@example.com', test: true, footer: `\n\n--\n${s.w.name}\n1 Test Street, Test City\nReply “stop” and we will not write to you again.` } } : refuse(404, 'Not found.'); }
       case 'GET /searches': return searches();
       case 'GET /searches/:id': { const r = s.runs.find((x) => x.run_id === b); return r ? { ...r, leads: s.leads.filter((l) => l.run === b).map(shown) } : refuse(404, 'Not found.'); }
       case 'POST /searches': { if (api.paused) refuse(402, api.paused);
@@ -147,7 +147,11 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
         setTimeout(() => add('Garden party in June', { score: 9, good_new: true, intent: 'asked', source: 'reddit_requests', ...worth(93, 'stated', 1800, 1800, 'They asked an hour ago and name a price.') }), 1500).unref();
         setTimeout(() => { add('Willow House', { score: 8, email: 'willow@example.com' }); Object.assign(r, { status: 'completed', finished_at: new Date().toISOString(), cost_usd: 0.22, new_leads: 2 }); r.steps[0].status = 'completed'; s.spent += 0.22; }, 9000).unref(); return { run_id: r.run_id };
       }
-      case 'POST /leads/:id': if (path.endsWith('/opened')) { const l = s.leads.find((x) => x.id === b); if (l) l.good_new = false; return {}; } break;
+      case 'POST /leads/:id': if (path.endsWith('/opened')) { const l = s.leads.find((x) => x.id === b); if (l) l.good_new = false; return {}; }
+        { const l = s.leads.find((x) => x.id === b); if (!l) return refuse(404, 'This lead is no longer here.');
+          if (path.endsWith('/contact')) { const f = (k: string) => (body[k] ? (body.words.includes(body[k]) ? 'post' : 'hand') : undefined); Object.assign(l, { email: body.email || null, phone: body.phone || null, social_url: body.profile || null, contact: { name: body.name || null, from: { name: f('name'), email: f('email'), phone: f('phone'), profile: f('profile') } }, ...(body.words && { their_words: body.words }) }); return {}; }
+          if (path.endsWith('/message/settle')) { Object.assign(l, body.sent ? { outreach_state: 'sent' } : { outreach_state: null, outreach: null }); return {}; }
+          if (path.endsWith('/message')) { if (l.blocked) refuse(409, 'Do not contact: this person is on your list. Nothing was sent.'); if (l.outreach_state) refuse(409, 'A message to this person is already on record. Nothing was sent.', 'written'); const mail = body.channel === 'email'; Object.assign(l, { outreach_state: 'sent', outreach: { channel: body.channel, to: mail ? body.to : l.social_url ?? l.link, from: mail ? 'studio@example.com' : null, subject: mail ? body.subject : null, text: body.text, by: me.name, at: api.now, test: mail } }); return { state: 'sent' }; } } break;
       case 'POST /saved-searches': owner(); s.saved.push({ id: id('w'), search: body.search, every: body.every, next_at: null, spent_usd: 0 }); return {};
       case 'PATCH /saved-searches/:id': owner(); Object.assign(s.saved.find((x) => x.id === b)!, { every: body.every, next_at: body.every === 'off' ? null : '2026-12-15T12:00:00Z' }); return {};
       case 'DELETE /saved-searches/:id': owner(); s.saved = s.saved.filter((x) => x.id !== b); return {};

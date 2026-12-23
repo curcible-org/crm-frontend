@@ -9,7 +9,11 @@ export interface FoundLead {
   id: string; name: string; score: number; reason: string | null; matched_service: string | null; source: string; source_ref: string; location: string | null; phone: string | null; email: string | null; website: string | null; social_url: string | null;
   intent?: 'asked' | 'likely' | 'cold' | null; proof?: string | null; created_at?: string; posted_at?: string | null; link?: string | null;
   status?: 'new' | 'taken' | 'deferred' | 'dismissed'; revisit_on?: string | null; blocked?: boolean; event_id?: string | null; their_words?: string | null; facts?: string | null; opportunity?: Opportunity | null; wanted_on?: string | null; /** asked, fits, and nobody has opened or handled it yet */ good_new?: boolean;
+  /** their name, and where a detail is from when it is not from the search */ contact?: { name: string | null; from?: Partial<Record<'name' | 'email' | 'phone' | 'profile', 'post' | 'hand'>> } | null;
+  outreach_state?: 'sending' | 'sent' | 'unknown' | null; outreach?: Outreach | null; /** the studio's mailbox. Nothing without one */ mail?: { from: string; footer: string; test: boolean } | null;
 }
+/** The message to them, as it was approved. */
+export interface Outreach { channel: 'email' | 'by_hand'; to: string | null; from: string | null; subject: string | null; text: string; by: string; at: string; test: boolean }
 export interface Search { type: 'individual' | 'business'; city: string; radius_miles: number; services: string[]; details?: string; target_clients?: string[]; experience_level?: string | null; portfolio_url?: string | null }
 export interface Step { id: string; node: string; source: string | null; status: string; summary: string }
 export interface Run { run_id: string; status: string; errors: string[]; steps: Step[]; created_at: string; finished_at: string | null; search?: Search | null; cost_usd?: number | null; new_leads?: number; leads?: FoundLead[] }

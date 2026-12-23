@@ -1,7 +1,7 @@
 // How a found lead reads on the pages. Only what is stored is shown: a missing date or amount stays empty.
 import { formatCents } from '../core/money.ts';
 import { whenAt } from './session.ts';
-import { TODAY, shortDate } from '../core/model.ts';
+import { TODAY, longDate, shortDate } from '../core/model.ts';
 import { type FoundLead } from './found.ts';
 import { sourceName, service } from './leadchat.ts';
 
@@ -16,7 +16,7 @@ export const isPost = (l: FoundLead) => POSTS.includes(sourceOf(l));
 export const askedIn = (l: FoundLead) => (isPost(l) ? 'post' : TENDERS.includes(sourceOf(l)) ? 'notice' : null);
 /** They wrote it themselves. A listing or a page about a business is not something it said to anybody. */
 export const saidIt = (l: FoundLead) => isPost(l) || l.intent === 'asked';
-export const stageOf = (l: FoundLead) => ({ new: 'Found', taken: 'Taken', deferred: 'Put off', dismissed: 'Dismissed' })[l.status ?? 'new'] ?? 'Found';
+export const stageOf = (l: FoundLead) => (l.outreach_state && l.status !== 'taken' && l.status !== 'dismissed' ? 'Contacted' : ({ new: 'Found', taken: 'Taken', deferred: 'Put off', dismissed: 'Dismissed' })[l.status ?? 'new'] ?? 'Found');
 const STATES = /^(AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|AB|BC|MB|NB|NL|NS|NT|NU|ON|PE|QC|SK|YT)$/;
 /** An address is read as its city and state. One without them is shown as it was written. */
 export const town = (a: string | null) => {
@@ -72,3 +72,13 @@ export const toCheck = (l: FoundLead) => (l.status ?? 'new') === 'new' || (l.sta
 export const goodNew = (l: FoundLead) => l.good_new ?? (l.intent === 'asked' && (l.opportunity?.score ?? 0) >= 50);
 export const kept = (l: FoundLead) => l.status !== 'taken' && l.status !== 'dismissed';
 export const postOf = (l: FoundLead) => web(l.link ?? null) ?? web(l.source_ref);
+const kindIn = (l: FoundLead) => (l.matched_service && !/^(photograph\w*|other)$/i.test(l.matched_service) ? eventOf(l).toLowerCase().replace(/(ing|event)s$/, '$1') : '');
+/** The first message to somebody who was found. Only what the lead says, and never that a day is free. */
+export function draftTo(l: FoundLead, studio: string, ending = ''): string {
+  const hi = `Hello${l.contact?.name ? ` ${l.contact.name.split(' ')[0]}` : ''}, this is ${studio}.`, kind = kindIn(l), day = /^\d{4}-\d\d-\d\d$/.test(l.wanted_on ?? '') ? ` on ${longDate(l.wanted_on!)}` : '', end = ending.trim() && `\n\n${ending.trim()}`;
+  if (l.intent !== 'asked') return `${hi} I am writing to introduce us: we are photographers. If you need photographs, may I send you a few examples of our work?${end}`;
+  return `${hi} I saw your ${askedIn(l) ?? 'request'} looking for a photographer${kind ? ` for your ${kind}` : ''}${day}. Are you still looking? If so, I can send you examples of our work and a price.${end}`;
+}
+export const subjectTo = (l: FoundLead) => (l.intent !== 'asked' ? 'Photographs for you' : kindIn(l) ? `Photographer for your ${kindIn(l)}` : 'Your search for a photographer');
+/** An email address and a phone number in what somebody wrote. */
+export const foundIn = (text: string) => ({ email: text.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/i)?.[0] ?? '', phone: text.match(/(?<!\d)(?:\+?1[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]?\d{3}[\s.-]?\d{4}(?!\d)/)?.[0].trim() ?? '' });

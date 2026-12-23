@@ -97,8 +97,8 @@ export function Who({ matches, who, set, error }: { matches: Same[]; who: string
 const answer = (who: string) => (who === 'new' ? { sure: true } : who ? { contactId: who } : {});
 type L = { lead: FoundLead; done: (id?: string) => void };
 function Take({ lead, done }: L) {
-  const p = `${lead.id}:take:`, f = useForm(p, done), [who, setWho] = useKept(`${p}who`, ''), cmd: AnyCommand = { type: 'takeLead', key: f.key, leadId: lead.id, ...answer(who) }, name = leadName(lead);
-  return <Shell name="take" busy={f.busy} errors={f.errors} command={cmd} submit="Take" onSubmit={() => f.send(cmd)} after={`${name} goes on your list for today, with ${lead.intent === 'asked' ? 'a reply' : 'a first introduction'} to write. Nothing is sent.`}>
+  const p = `${lead.id}:take:`, f = useForm(p, done), [who, setWho] = useKept(`${p}who`, ''), cmd: AnyCommand = { type: 'takeLead', key: f.key, leadId: lead.id, ...answer(who) }, name = lead.contact?.name ?? leadName(lead);
+  return <Shell name="take" busy={f.busy} errors={f.errors} command={cmd} submit="Take" onSubmit={() => f.send(cmd)} after={lead.outreach_state ? `The message that was sent goes along, with a reminder in 3 days to look for a reply. Nothing more is sent.` : `${name} goes on your list for today, with ${lead.intent === 'asked' ? 'a reply' : 'a first introduction'} to write. Nothing is sent.`}>
     {f.matches?.length ? <Who matches={f.matches} who={who} set={setWho} error={f.errors?.match} /> : <p>{lead.intent === 'asked' ? `${name} asked for a photographer.` : `${name} has not asked for a photographer. You would write first.`}</p>}
   </Shell>;
 }

@@ -27,6 +27,8 @@ export function Decide({ lead: l }: { lead: FoundLead }) {
 }
 /** Somebody who asked, or a business that never did. In words, so it does not depend on colour. */
 const Need = ({ l }: { l: FoundLead }) => <b className={`need ${l.intent ?? ''}`} title={needOf(l)}>{l.intent === 'asked' ? 'Asked' : l.intent === 'likely' ? 'May need one' : l.intent === 'cold' ? 'Not asked' : 'Not checked'}</b>;
+/** So that two people in a studio don't both write to the same person. */
+const Written = ({ l }: { l: FoundLead }) => (l.outreach_state ? <b className="need">{l.outreach_state === 'sent' ? 'Contacted. ' : 'Check if your email was sent. '}</b> : null);
 /** An amount from the studio's own prices is marked, because the customer did not say it. */
 const guessed = (l: FoundLead) => !!pays(l) && l.opportunity!.basis !== 'stated';
 const Pay = ({ l }: { l: FoundLead }) => <>{pays(l) || <None />}{guessed(l) && <small>Estimate</small>}</>;
@@ -46,7 +48,7 @@ export function Opportunities({ leads, kept, label, order }: { leads: FoundLead[
     <div className="waiting" role="status">{now.waiting > 0 && <button className="btn small main" onClick={show}>Show {now.waiting} new {now.waiting === 1 ? 'lead' : 'leads'}</button>}</div>
     <table className="grid offers"><caption className="sr">{label}, {leads.length}</caption><thead><tr><th scope="col">Lead</th><th scope="col">Where</th><th scope="col">When</th><th scope="col">Pays</th><th scope="col">Posted</th><th scope="col"><span className="sr">Decide</span></th></tr></thead>
       <tbody>{now.list.slice(at * PER_PAGE, (at + 1) * PER_PAGE).map((l) => { const to = l.status === 'taken' && l.event_id ? l.event_id : l.id; return <tr key={l.id} onClick={(e) => { if (!(e.target as HTMLElement).closest('a, button')) go('record', to); }}>
-        <th scope="row"><a href={href('record', to)}>{titleOf(l)}</a><small><Need l={l} /> {againstOf(l)}<span className="placelite">{[town(l.location), wantedOn(l), seen(l), sourceOf(l)].filter(Boolean).join(', ')}</span></small>{l.blocked && <span className="flag bad"><Ban aria-hidden className="i" />Do not contact</span>}</th>
+        <th scope="row"><a href={href('record', to)}>{titleOf(l)}</a><small><Need l={l} /> <Written l={l} />{againstOf(l)}<span className="placelite">{[town(l.location), wantedOn(l), seen(l), sourceOf(l)].filter(Boolean).join(', ')}</span></small>{l.blocked && <span className="flag bad"><Ban aria-hidden className="i" />Do not contact</span>}</th>
         <td className={town(l.location) || wantedOn(l) ? 'ev' : 'ev none'}>{town(l.location) || <None />}{wantedOn(l) && <small className="whenlite">{wantedOn(l)}</small>}</td><td className={wantedOn(l) ? 'dt' : 'dt none'}>{wantedOn(l) || <None />}</td><td className={pays(l) ? 'pay' : 'pay none'}><Pay l={l} /></td><td className="fresh">{seen(l)}<small>{sourceOf(l)}</small></td><td className="act"><Decide lead={l} /></td></tr>; })}</tbody></table>
     <Pager page={at} pages={pages} set={(n) => { setPage(n); top.current?.scrollIntoView(); }} label={`Pages of ${label}`} />
   </div>;
