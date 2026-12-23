@@ -46,10 +46,10 @@ The look is the one that is live now. It isn't part of this PRD's changes.
 
 | ID | Work | Needs |
 |---|---|---|
-| FE-1 | Show leads while a search runs, without moving what somebody is reading | Agent, AG-8 |
+| FE-1 | Show leads while a search runs, without moving what somebody is reading | Nothing, the agent sends them |
 | FE-2 | Say clearly when lead finding has stopped, and since when. Today must not look as if there were simply no leads | Backend, LF-10 |
-| FE-3 | Old posts don't stand under "Best first", and "Pays" isn't the heading of an estimate | Agent, AG-7 |
-| FE-4 | Fill the new enquiry with the place, date and budget from the post, marked as from the post | Agent, AG-7 |
+| FE-3 | Old posts don't stand under "Best first", and "Pays" isn't the heading of an estimate | Nothing, the agent sends it |
+| FE-4 | Fill the new enquiry with the place, date and budget from the post, marked as from the post | Nothing, the agent sends it |
 | FE-5 | Fix the lead filters on phones | Nothing |
 | FE-6 | A guided start for a new studio | Main PRD, AC-4 |
 | FE-7 | Partners from Google Maps, apart from leads | Main PRD, D2 |
