@@ -159,7 +159,7 @@ export function makeStudio(c: { queue?: 'full' | 'clear' } = {}): Studio {
     strays: full ? STRAYS : [],
     bookings: { e6: { amount: 'CAD 3,600', evidence: 'Signed agreement', deposit: 'received' }, e15: { amount: 'CAD 4,800', evidence: 'Signed agreement', deposit: 'received' }, e16: { amount: 'CAD 650', evidence: 'Signed agreement', deposit: 'not recorded' }, e18: { amount: 'CAD 5,100', evidence: 'Signed agreement', deposit: 'received' } },
     archive: [
-      { id: 'x1', name: 'Peter Novak', title: 'Family shoot', place: 'Guelph', date: 'Sun, Nov 29', reason: 'Chose another photographer', on: '2026-11-20', event: old('x1', 'Peter Novak', 'Family shoot', 'Guelph', '2026-11-29', 'email', 'peter@example.com', '2026-11-09T18:20') },
+      { id: 'x1', name: 'Peter Novak', title: 'Family shoot', place: 'Guelph', date: 'Sun, Nov 29', reason: 'Chose somebody else', on: '2026-11-20', event: old('x1', 'Peter Novak', 'Family shoot', 'Guelph', '2026-11-29', 'email', 'peter@example.com', '2026-11-09T18:20') },
       { id: 'x2', name: 'Yasmin Haddad', title: 'Baby shower', place: 'Ajax', date: 'Sat, Dec 5', reason: 'Event cancelled', on: '2026-11-24', event: old('x2', 'Yasmin Haddad', 'Baby shower', 'Ajax', '2026-12-05', 'phone', '(289) 555-0163', '2026-11-12T12:05') },
       { id: 'x3', name: 'Name not known', title: 'Birthday party', place: 'Frisco, Texas', date: 'Early December', reason: 'Post was already answered', on: '2026-12-02' },
     ],

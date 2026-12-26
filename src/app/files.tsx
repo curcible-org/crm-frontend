@@ -7,7 +7,7 @@ import { get, post, said, save } from './api.ts';
 import { whenAt } from './session.ts';
 import { focusOn, useKept, useStore } from './store.tsx';
 
-const OUT = [['customers', 'Customers', 'Contacts and notes'], ['shoots', 'Shoots', 'All enquiries and bookings'], ['payments', 'Payments', 'All payments and refunds'], ['blocked', 'Do not contact', 'Blocked numbers and emails'], ['leads', 'Found leads', 'Search results']] as const;
+const OUT = [['customers', 'Customers', 'Contacts and notes'], ['shoots', 'Jobs', 'All enquiries and bookings'], ['payments', 'Payments', 'All payments and refunds'], ['blocked', 'Do not contact', 'Blocked numbers and emails'], ['leads', 'Found leads', 'Search results']] as const;
 export const getFile = (what: string) => (what === 'leads' ? save('/leads/export.csv', 'leads.csv') : save(`/export/${what}`, `${what === 'blocked' ? 'do-not-contact' : what}.csv`, 'POST'));
 export function Files() {
   const { say, href } = useStore(), [busy, setBusy] = useState(''), going = useRef(false);

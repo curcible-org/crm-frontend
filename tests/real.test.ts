@@ -67,7 +67,7 @@ test('every request of the pages is understood by the real backend', only, async
     await run(book); await run({ ...book, amount: '1900', change: true }); await run({ type: 'deposit', eventId: id, confirmed: true });
     await run({ type: 'cancel', eventId: id, reason: 'The customer cancelled', keep: true });
     await run({ type: 'restrict', eventId: id, reason: 'She asked by phone' });
-    await run({ type: 'lose', eventId: id, reason: 'Chose another photographer' });
+    await run({ type: 'lose', eventId: id, reason: 'Chose somebody else' });
     const closed = (sync.state!.archive as { id: string }[]).at(-1)!; await run({ type: 'reopen', archivedId: closed.id });
   });
   await t.test('messages nobody could be found for', async () => {
@@ -107,7 +107,7 @@ test('every request of the pages is understood by the real backend', only, async
     await assert.rejects(post('/auth/new-password', { access_token: 'not-a-link', password }), (e: ApiError) => e.status < 500 && e.status !== 422);
     jar = owner;
   });
-  await t.test('the studio is deleted, kept, and deleted together with the account of its only owner', async () => {
+  await t.test('the business is deleted, kept, and deleted together with the account of its only owner', async () => {
     type Closed = Me & { workspace: { deleted_on?: string | null } };
     await assert.rejects(post('/workspace/delete', { name: me.workspace.name, password: 'wrong-password' }), (e: ApiError) => e.status !== 401 && /password/i.test(e.message));
     await assert.rejects(post('/workspace/delete', { name: 'Another', password }), (e: ApiError) => e.status === 422 && /name/.test(e.message));

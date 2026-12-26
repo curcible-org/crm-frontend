@@ -1,7 +1,7 @@
 // Reports: counts of the records in this app. Each number opens the records behind it. Nothing is estimated and currencies are never added together.
 import { counted } from '../core/model.ts';
 import { formatCents } from '../core/money.ts';
-import { report } from '../core/crm.ts';
+import { cameFrom, closedFrom, report } from '../core/crm.ts';
 import { leadsFor, ownerOf } from '../core/studio.ts';
 import { cash, fromDeleted, received, unsure, withDeleted, type Period } from '../core/payments.ts';
 import { Empty, Head, Ready, Seg } from '../app/parts.tsx';
@@ -12,7 +12,7 @@ const pct = (n: number, of: number) => `calc((100% - 42px) * ${of ? n / of : 0})
 const wait = (h: number) => (h < 1 ? 'an hour' : h < 36 ? `${Math.round(h)} ${Math.round(h) === 1 ? 'hour' : 'hours'}` : `${Math.round(h / 24)} days`);
 export function Reports() {
   const { state, go, kept, load } = useStore(), [owner, setOwner] = useKept('r:owner', ''), [origin, setOrigin] = useKept('r:origin', ''), r = report(state, { owner, origin }), all = report(state, { owner: '', origin: '' });
-  const [period, setPeriod] = useKept<Period>('r:period', 'month'), ids = [...state.events.filter((e) => (!owner || ownerOf(state, e) === owner) && (!origin || e.origin === origin)), ...(owner ? [] : state.archive.filter((a) => !origin || (a.origin ?? 'Not recorded') === origin))].map((e) => e.id), gone = owner || origin ? [] : fromDeleted(state, period), came = withDeleted(received(state, ids, period), gone);
+  const [period, setPeriod] = useKept<Period>('r:period', 'month'), ids = [...state.events.filter((e) => (!owner || ownerOf(state, e) === owner) && (!origin || cameFrom(e) === origin)), ...(owner ? [] : state.archive.filter((a) => !origin || closedFrom(a) === origin))].map((e) => e.id), gone = owner || origin ? [] : fromDeleted(state, period), came = withDeleted(received(state, ids, period), gone);
   const owners = [...new Set(leadsFor(state).map((l) => l.owner).filter(Boolean))].sort(), open = r.stages.reduce((a, [, n]) => a + n, 0), most = Math.max(1, ...r.rows.map((x) => x.asked)), tall = Math.max(1, ...r.stages.map(([, n]) => n)), lost = r.why.reduce((a, [, n]) => a + n, 0);
   const show = (f: object, view = 'enquiries') => { kept.set('l:view', view); kept.set('l:q', ''); kept.set('l:page', 0); kept.set('l:f', { owner, origin, stage: '', ...f }); go('leads'); };
   const N = ({ n, label, onClick }: { n: number; label: string; onClick?: () => void }) => (n && onClick ? <button className="link" aria-label={`${n}, ${label}. Show them in Leads`} onClick={onClick}>{n}</button> : <>{n}</>);

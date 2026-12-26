@@ -1,7 +1,7 @@
 // Every form that changes a record, in one dialog. The daily work (write, send, remind) has its own place: NextStep.tsx.
 import { cloneElement, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Ban, Copy, Eye, Plus, TriangleAlert, X } from 'lucide-react';
-import { NOW, TODAY, addDays, longDate, shortDate, type Channel, type Task } from '../core/model.ts';
+import { HEARD, NOW, aTrade, TODAY, addDays, longDate, shortDate, type Channel, type Task } from '../core/model.ts';
 import { TOMORROW, askOf, consequences, digits, labelOf, openTasks, owesAnswer, ownOf, type Command, type Row } from '../core/rules.ts';
 import { daysOf, roomOn } from '../core/capacity.ts';
 import { EXAMPLE, formatCents, readAmount } from '../core/money.ts';
@@ -99,7 +99,7 @@ type L = { lead: FoundLead; done: (id?: string) => void };
 function Take({ lead, done }: L) {
   const p = `${lead.id}:take:`, f = useForm(p, done), [who, setWho] = useKept(`${p}who`, ''), cmd: AnyCommand = { type: 'takeLead', key: f.key, leadId: lead.id, ...answer(who) }, name = lead.contact?.name ?? leadName(lead);
   return <Shell name="take" busy={f.busy} errors={f.errors} command={cmd} submit="Take" onSubmit={() => f.send(cmd)} after={lead.outreach_state ? `The message that was sent goes along, with a reminder in 3 days to look for a reply. Nothing more is sent.` : `${name} goes on your list for today, with ${lead.intent === 'asked' ? 'a reply' : 'a first introduction'} to write. Nothing is sent.`}>
-    {f.matches?.length ? <Who matches={f.matches} who={who} set={setWho} error={f.errors?.match} /> : <p>{lead.intent === 'asked' ? `${name} asked for a photographer.` : `${name} has not asked for a photographer. You would write first.`}</p>}
+    {f.matches?.length ? <Who matches={f.matches} who={who} set={setWho} error={f.errors?.match} /> : <p>{lead.intent === 'asked' ? `${name} asked for ${aTrade()}.` : `${name} has not asked for ${aTrade()}. You would write first.`}</p>}
   </Shell>;
 }
 function RestrictLead({ lead, done }: L) {
@@ -170,26 +170,26 @@ function Book({ row, done, change = false }: P & { change?: boolean }) {
   const want = sameDay(state, day, e.id).filter((l) => l.turn !== 'booked'), nobody = !!day && !free.length, second = !owner && days.some((d) => !held.includes(d) && roomOn(state, d, e.id).booked.length > 0), stop = closed || (full && !room.mayAdd) || nobody || second, names = room.booked.map((b) => labelOf(state, b));
   const cmd: BookCommand = { type: 'book', key: f.key, eventId: e.id, day, more: others, amount, currency, evidence, deposit, by: by || 'nobody', extra: extra ? { limit: next, why, beside } : undefined, ...(change && { change }), ...(got && !change && { paid }), ...(divide && { parts }) };
   const photographer = <select value={by} onChange={(v) => setBy(v.target.value)}><option value="">Choose</option>{shooters.map((m) => <option key={m.id} value={m.id} disabled={!!busyOn(m.id)}>{m.name}{busyOn(m.id) ? ', already booked that day' : ''}</option>)}</select>;
-  return <Shell name={change ? 'change' : 'book'} busy={f.busy} row={row} errors={x} command={cmd} submit={stop ? null : extra ? `Book as shoot ${next} of ${next} that day` : change ? 'Save changes' : 'Confirm booking'} onSubmit={() => f.send(cmd)} onCancel={forget}
-    after={stop ? '' : change ? `The booking is updated. ${First(row)} is not told. Nothing is sent.${days.length && row.task && row.task.due.slice(0, 10) > [...days].sort().at(-1)! ? ` A reminder is set for ${shortDate(row.task.due.slice(0, 10))}, after the event.` : ''}` : `${e.day && e.day !== day ? `The event moves to ${shortDate(day)}. ` : ''}Follow-ups for ${first(row)} are finished.${row.task?.purpose === 'review-reply' ? ' Their last message still needs an answer.' : ''}${extra ? ` ${shortDate(day)} takes ${next} shoots from now on.` : ''} Nothing is sent.`}>
-    <Field label="Event date" error={x?.day} hint={shot ? 'This shoot is done. To change the day, mark it as not done first.' : change && !owner ? 'Only an owner can move a booking.' : undefined}>{(a) => <input {...a} type="date" readOnly={shot || (change && !owner)} value={day} min={keeps ? undefined : TODAY} onChange={(v) => setDay(v.target.value)} />}</Field>
+  return <Shell name={change ? 'change' : 'book'} busy={f.busy} row={row} errors={x} command={cmd} submit={stop ? null : extra ? `Book as job ${next} of ${next} that day` : change ? 'Save changes' : 'Confirm booking'} onSubmit={() => f.send(cmd)} onCancel={forget}
+    after={stop ? '' : change ? `The booking is updated. ${First(row)} is not told. Nothing is sent.${days.length && row.task && row.task.due.slice(0, 10) > [...days].sort().at(-1)! ? ` A reminder is set for ${shortDate(row.task.due.slice(0, 10))}, after the event.` : ''}` : `${e.day && e.day !== day ? `The event moves to ${shortDate(day)}. ` : ''}Follow-ups for ${first(row)} are finished.${row.task?.purpose === 'review-reply' ? ' Their last message still needs an answer.' : ''}${extra ? ` ${shortDate(day)} takes ${next} jobs from now on.` : ''} Nothing is sent.`}>
+    <Field label="Event date" error={x?.day} hint={shot ? 'This job is done. To change the day, mark it as not done first.' : change && !owner ? 'Only an owner can move a booking.' : undefined}>{(a) => <input {...a} type="date" readOnly={shot || (change && !owner)} value={day} min={keeps ? undefined : TODAY} onChange={(v) => setDay(v.target.value)} />}</Field>
     {!shot && (!change || owner) && <OtherDays days={more} set={setMore} error={x?.more} />}
     {day && <section className={`daybox ${full ? 'stop' : ''}`} aria-label="Openings on this day">
       <p className="daybox-top"><strong>{longDate(day)}</strong><Places room={keeps ? roomOn(state, day) : room} /></p>
       {keeps && <p>This booking already has this day.</p>}
-      {closed ? <p>The studio is closed on this day: {room.why}.</p> : n > 0 && <p>{names.join(' and ')} {n === 1 ? 'is' : 'are'} booked{full ? ', so this day is full.' : '.'}</p>}
+      {closed ? <p>The business is closed on this day: {room.why}.</p> : n > 0 && <p>{names.join(' and ')} {n === 1 ? 'is' : 'are'} booked{full ? ', so this day is full.' : '.'}</p>}
       {want.length > 0 && <p>{want.map((l) => l.name).join(' and ')} also {want.length === 1 ? 'wants' : 'want'} this day. Booking {first(row)} does not tell them.</p>}
       {others.map((d) => { const r = roomOn(state, d, held.includes(d) ? '' : e.id), too = sameDay(state, d, e.id).filter((l) => l.turn !== 'booked'); return <p key={d} className="daybox-top"><strong>{longDate(d)}</strong><Places room={r} />{r.booked.some((b) => b.id !== e.id) && <span>{r.booked.filter((b) => b.id !== e.id).map((b) => labelOf(state, b)).join(' and ')} booked.</span>}{too.length > 0 && <span>{too.map((l) => l.name).join(' and ')} also {too.length === 1 ? 'wants' : 'want'} it.</span>}</p>; })}
-      {stop && <p><strong>{second ? 'Only an owner can put a second shoot on a day. Ask an owner to book this one.' : closed ? owner ? 'Open the day in Settings to book it.' : 'Ask an owner to open the day.' : full && !room.mayAdd ? `${state.capacity.most} is the most you allow on one day, so ${first(row)} cannot be booked here.` : `Nobody is free. Everyone who takes photographs is already booked${others.length ? ' on one of these days' : ' that day'}.`}</strong> {owner && (closed || !nobody) && <a className="link" href={href('settings', closed ? 'days' : 'booking')} onClick={shut}>Open booking settings</a>}</p>}
-      {extra && !stop && <><p>To add shoot number {next}, someone else has to photograph it. This answer is for {first(row)} only. Another booking on this day will ask again.</p>
-        <Field label={`Who photographs ${first(row)}`} error={x?.by}>{(a) => cloneElement(photographer, a)}</Field>
+      {stop && <p><strong>{second ? 'Only an owner can put a second job on a day. Ask an owner to book this one.' : closed ? owner ? 'Open the day in Settings to book it.' : 'Ask an owner to open the day.' : full && !room.mayAdd ? `${state.capacity.most} is the most you allow on one day, so ${first(row)} cannot be booked here.` : `Nobody is free. Everyone who takes jobs is already booked${others.length ? ' on one of these days' : ' that day'}.`}</strong> {owner && (closed || !nobody) && <a className="link" href={href('settings', closed ? 'days' : 'booking')} onClick={shut}>Open booking settings</a>}</p>}
+      {extra && !stop && <><p>To add job number {next}, someone else has to do it. This answer is for {first(row)} only. Another booking on this day will ask again.</p>
+        <Field label={`Who does the job for ${first(row)}`} error={x?.by}>{(a) => cloneElement(photographer, a)}</Field>
         <Field label={next === 2 ? 'How you will cover both' : `How you will cover all ${next}`} error={x?.extra} hint="For example: a second team starts at 10 AM">{(a) => <input {...a} type="text" value={why} onChange={(v) => setWhy(v.target.value)} />}</Field></>}
       {x?.room && <p className="err" role="alert"><TriangleAlert aria-hidden className="i" />{x.room}</p>}
     </section>}
     {!stop && <>
       <div className="pair"><Field label="Agreed amount" error={x?.amount} hint={`For example ${EXAMPLE}.${!change && e.quote ? ` Quote version ${e.quote.version} was ${e.quote.amount}.` : ''}`}>{(a) => <input {...a} inputMode="decimal" value={amount} onChange={(v) => setAmount(v.target.value)} />}</Field>
         <Field label="Currency" error={x?.currency}>{(a) => <Currency a={a} value={currency} set={setCurrency} />}</Field></div>
-      {!extra && <Field label="Who photographs it" error={x?.by}>{(a) => cloneElement(photographer, a)}</Field>}
+      {!extra && <Field label="Who does it" error={x?.by}>{(a) => cloneElement(photographer, a)}</Field>}
       <Field label="What confirms it" error={x?.evidence} hint="For example: signed agreement">{(a) => <input {...a} type="text" value={evidence} onChange={(v) => setEvidence(v.target.value)} />}</Field>
       {divide && <Parts parts={parts} set={setParts} agreed={now} currency={currency} errors={x?.parts || Object.keys(x ?? {}).some((k) => k.startsWith('parts.')) ? x : undefined} />}
       {!change && <><Tick label="The deposit has been received" checked={got} set={setGot} />{got && <div className="depositnow"><div className="pair"><Field label="Amount received" error={x?.['paid.amount']}>{(a) => <input {...a} inputMode="decimal" value={paid.amount} onChange={(v) => setPaid({ ...paid, amount: v.target.value })} />}</Field><Field label="Received on" error={x?.['paid.on']}>{(a) => <input {...a} type="date" max={TODAY} value={paid.on} onChange={(v) => setPaid({ ...paid, on: v.target.value })} />}</Field></div><Field label="How" error={x?.['paid.how']}>{(a) => <How a={a} value={paid.how} set={(how) => setPaid({ ...paid, how })} />}</Field></div>}</>}
@@ -210,13 +210,15 @@ function Cancel({ row, done }: P) {
 /** What the customer told us. A booked day is changed under Change booking, because places have to be counted. */
 function Details({ row, done }: P) {
   const { state } = useStore(), e = row.event!, p = `${row.id}:details:`, f = useForm(p, done), x = f.errors, asks = [...(state.known[e.id] ?? []), ...e.missing.filter((m) => m.label !== 'Exact date')];
-  const [day, setDay] = useKept(`${p}day`, e.day ?? ''), [more, setMore] = useKept<string[]>(`${p}more`, () => state.moreDays[e.id] ?? []), [place, setPlace] = useKept(`${p}place`, e.place), [a, setA] = useKept<Record<string, string>>(`${p}a`, () => Object.fromEntries((state.known[e.id] ?? []).map((k) => [k.label, k.value]))), cmd: CrmCommand = { type: 'learn', key: f.key, eventId: e.id, answers: a, day, more, place };
+  const [day, setDay] = useKept(`${p}day`, e.day ?? ''), [more, setMore] = useKept<string[]>(`${p}more`, () => state.moreDays[e.id] ?? []), [place, setPlace] = useKept(`${p}place`, e.place), [heard, setHeard] = useKept(`${p}heard`, e.heard ?? ''), [a, setA] = useKept<Record<string, string>>(`${p}a`, () => Object.fromEntries((state.known[e.id] ?? []).map((k) => [k.label, k.value]))), cmd: CrmCommand = { type: 'learn', key: f.key, eventId: e.id, answers: a, day, more, place, heard };
   return <Shell name="details" busy={f.busy} row={row} errors={x} command={cmd} submit="Save details" onSubmit={() => f.send(cmd)} after="The record is updated. Nothing is sent.">
     {e.stage !== 'booked' && <><Field label="Event date" error={x?.day} hint="Optional">{(i) => <input {...i} type="date" min={TODAY} value={day} onChange={(v) => setDay(v.target.value)} />}</Field><OtherDays days={more} set={setMore} error={x?.more} /></>}
     <Field label="City or place" error={x?.place}>{(i) => <input {...i} type="text" value={place} onChange={(v) => setPlace(v.target.value)} />}</Field>
     {asks.map((m) => <Field key={m.label} label={m.label} hint={m.ask}>{(i) => <input {...i} type="text" value={a[m.label] ?? ''} autoComplete="off" onChange={(v) => setA({ ...a, [m.label]: v.target.value })} />}</Field>)}
+    <FoundUs value={heard} set={setHeard} error={x?.heard} />
   </Shell>;
 }
+const FoundUs = ({ value, set, error }: { value: string; set: (v: string) => void; error?: string }) => <Field label="How did they find you?" error={error} hint="Optional. Reports use it">{(a) => <select {...a} value={value} onChange={(v) => set(v.target.value)}><option value="">Not known</option>{HEARD.map((h) => <option key={h}>{h}</option>)}</select>}</Field>;
 export const Currency = ({ a, value, set }: { a: object; value: string; set: (v: 'CAD') => void }) => <select {...a} value={value} onChange={(v) => set(v.target.value as 'CAD')}><option value="">Choose</option><option value="CAD">CAD, Canadian dollars</option><option value="USD">USD, US dollars</option></select>;
 
 function Quote({ row, done }: P) {
@@ -259,7 +261,7 @@ function RemindOne({ row, done, own, was }: P & { own: boolean; was?: Task }) {
       <label><input type="radio" name="remindday" checked={other} onChange={() => setOther(true)} /><span><strong>Choose a date</strong></span></label>
       {other ? <Field label="Which day" error={x?.on}>{(a) => <input {...a} type="date" min={TOMORROW} value={on} onChange={(v) => setOn(v.target.value)} />}</Field> : x?.on && <p className="err">{x.on}</p>}
     </fieldset>
-    <Field label="What to do then" error={x?.why} hint={own ? 'For example: check the calendar, or ask the second photographer' : 'For example: ask whether they decided'}>{(a) => <input {...a} type="text" value={why} onChange={(v) => setWhy(v.target.value)} />}</Field>
+    <Field label="What to do then" error={x?.why} hint={own ? 'For example: check the calendar, or ask a colleague' : 'For example: ask whether they decided'}>{(a) => <input {...a} type="text" value={why} onChange={(v) => setWhy(v.target.value)} />}</Field>
   </Shell>;
 }
 function Lose({ row, done }: P) {
@@ -277,8 +279,8 @@ function Restrict({ row, done }: P) {
 /** With `contactId` the enquiry belongs to a customer who is on file. It keeps its own draft, so it never mixes with a new person's. */
 function Add({ done, contactId }: { done: P['done']; contactId?: string }) {
   const { state } = useStore(), them = contactId ? customers(state).get(contactId) : undefined, p = contactId ? `add-${contactId}:` : 'add:', way = them?.ways[0], f = useForm(p, done), keep = (k: string, d = '') => useKept(`${p}${k}`, d), e = f.errors;
-  const [name, setName] = keep('name', them?.name), [via, setVia] = keep('via', way?.kind ?? 'phone'), [address, setAddress] = keep('address', way?.address), [celebration, setCelebration] = keep('celebration'), [city, setCity] = keep('city'), [day, setDay] = keep('day'), [referral, setReferral] = keep('referral'), [words, setWords] = keep('words'), [stray] = keep('stray'), [who, setWho] = keep('who');
-  const cmd: CrmCommand = { type: 'addEnquiry', key: f.key, name, via: via as Channel, address, celebration, city, day, referral, words, ...(stray && { strayId: stray }), ...(contactId ? { contactId } : answer(who)) };
+  const [name, setName] = keep('name', them?.name), [via, setVia] = keep('via', way?.kind ?? 'phone'), [address, setAddress] = keep('address', way?.address), [celebration, setCelebration] = keep('celebration'), [city, setCity] = keep('city'), [day, setDay] = keep('day'), [referral, setReferral] = keep('referral'), [heard, setHeard] = keep('heard'), [words, setWords] = keep('words'), [stray] = keep('stray'), [who, setWho] = keep('who');
+  const cmd: CrmCommand = { type: 'addEnquiry', key: f.key, name, via: via as Channel, address, celebration, city, day, referral, heard, words, ...(stray && { strayId: stray }), ...(contactId ? { contactId } : answer(who)) };
   const text = (label: string, value: string, set: (v: string) => void, error?: string, type = 'text') => <Field label={label} error={error}>{(x) => <input {...x} type={type} value={value} autoComplete="off" onChange={(v) => set(v.target.value)} />}</Field>;
   return <Shell name="add" busy={f.busy} errors={e} command={cmd} submit="Add enquiry" onSubmit={() => f.send(cmd)}>
     {!!f.matches?.length && <Who matches={f.matches} who={who} set={setWho} error={e?.match} />}
@@ -287,6 +289,7 @@ function Add({ done, contactId }: { done: P['done']; contactId?: string }) {
     <div className="pair">{text(via === 'email' ? 'Email address' : 'Phone number', address, setAddress, e?.address, via === 'email' ? 'email' : 'tel')}{text('City', city, setCity, e?.city)}</div>
     <div className="pair"><Field label="Event date" error={e?.day} hint="Optional">{(x) => <input {...x} type="date" value={day} min={TODAY} onChange={(v) => setDay(v.target.value)} />}</Field>
       {state.partners.length > 0 && <Field label="Referred by">{(x) => <select {...x} value={referral} onChange={(v) => setReferral(v.target.value)}><option value="">Nobody</option>{state.partners.map((p) => <option key={p}>{p}</option>)}</select>}</Field>}</div>
+    <FoundUs value={heard} set={setHeard} error={e?.heard} />
     <Field label="What they said" hint="Optional">{(x) => <textarea {...x} rows={3} value={words} onChange={(v) => setWords(v.target.value)} />}</Field>
   </Shell>;
 }
@@ -295,7 +298,7 @@ export function Restriction({ row }: { row: Row }) {
   return <div className="blocked" role="group" data-form="restriction" aria-label="Contact restriction"><p><strong><Ban aria-hidden className="i" />Do not contact</strong></p><p>{r.reason}. Set by {byWhom(r.by)} on {shortDate(r.on)} for {r.address}.</p>{file && <p>There is a {file.channel} number on file too. Please do not use it instead.</p>}</div>;
 }
 
-const TITLE: Record<FormId, string> = { eraseRecord: 'Delete this record', reply: 'Record their reply', close: 'Close this follow-up', note: 'Write a note', contact: 'Contact details', message: 'Add a message you received', take: 'Take this lead', restrictLead: 'Mark do not contact', deferLead: 'Put this lead off', dismissLead: 'Dismiss this lead', customer: 'Customer', merge: 'Join two records', add: 'New enquiry', book: 'Confirm a booking', quote: 'Prepare a quote', remind: 'Set a reminder', lose: 'Close this enquiry', restrict: 'Mark do not contact', pay: 'Record a payment', refund: 'Record a refund', crossOut: 'Cross out', plan: 'What is due when', steps: 'Steps after this shoot', erase: 'Delete this customer', change: 'Change this booking', cancel: 'Cancel this booking', details: 'Change the details' };
+const TITLE: Record<FormId, string> = { eraseRecord: 'Delete this record', reply: 'Record their reply', close: 'Close this follow-up', note: 'Write a note', contact: 'Contact details', message: 'Add a message you received', take: 'Take this lead', restrictLead: 'Mark do not contact', deferLead: 'Put this lead off', dismissLead: 'Dismiss this lead', customer: 'Customer', merge: 'Join two records', add: 'New enquiry', book: 'Confirm a booking', quote: 'Prepare a quote', remind: 'Set a reminder', lose: 'Close this enquiry', restrict: 'Mark do not contact', pay: 'Record a payment', refund: 'Record a refund', crossOut: 'Cross out', plan: 'What is due when', steps: 'Steps after this job', erase: 'Delete this customer', change: 'Change this booking', cancel: 'Cancel this booking', details: 'Change the details' };
 /** Where typing starts: the first field that is still empty, or else the first one. The dialog's title is read out with it. */
 export const firstField = (d: HTMLElement) => { const all = [...d.querySelectorAll<HTMLInputElement>(':is(form, .pickone) :is(input, select, textarea)')].filter((x) => !x.disabled && !x.readOnly && x.offsetParent); return all.find((x) => x.type !== 'checkbox' && x.type !== 'radio' && !x.value) ?? all[0]; };
 /** A form always opens at its top. When its first empty field is further down, typing starts at the first field instead.

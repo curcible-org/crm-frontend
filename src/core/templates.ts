@@ -6,6 +6,8 @@ import { isDone } from './after.ts';
 import { quotesOf } from './stage2.ts';
 import { GAP, memberName, type Studio } from './studio.ts';
 
+/** How a use is shown. The saved word stays, so older templates still fit. */
+export const useName = (use: string) => use.replace('shoot', 'job');
 export const USES = ['First answer', 'Follow-up', 'Quote', 'Payment', 'After the shoot', 'Other'] as const;
 export interface Template { id: string; name: string; for: 'any' | 'email' | 'text'; use: string; subject: string; text: string }
 export interface TemplateExtra { templates?: Template[] }

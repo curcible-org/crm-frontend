@@ -1,6 +1,6 @@
 // Who is signed in, and in which studio. It lives outside React so a request can end the session from anywhere.
 import { useSyncExternalStore } from 'react';
-import { setStudio } from '../core/model.ts';
+import { setStudio, setTrade } from '../core/model.ts';
 import { openFound } from './found.ts';
 import { setCountry } from './distance.ts';
 import { openChat } from './leadchat.ts';
@@ -9,7 +9,7 @@ import { ApiError, get, onRefused, onSignedOut, post, setWorkspace } from './api
 export type Role = 'owner' | 'member';
 /** The least a studio works for. One for each currency and way of paying. */
 export interface Lowest { currency: 'CAD' | 'USD'; per: 'job' | 'hour' | 'day'; cents: number }
-export interface Workspace { id: string; name: string; role: Role; timezone: string; country: 'CA' | 'US'; currency: 'CAD' | 'USD'; allowance_usd: number; search_most_usd?: number | null; /** false: the server has the assistant and searches off */ assistant?: boolean; services?: string[]; service_areas?: { city: string; radius_miles: number }[]; portfolio_url?: string | null; lowest?: Lowest[]; /** it is being deleted: until this moment an owner can keep it */ deleted_on?: string | null; /** when the place, the kinds of work or the website last changed */ search_changed_at?: string | null }
+export interface Workspace { id: string; name: string; role: Role; timezone: string; country: 'CA' | 'US'; currency: 'CAD' | 'USD'; allowance_usd: number; search_most_usd?: number | null; /** false: the server has the assistant and searches off */ assistant?: boolean; /** what they do, such as photographer */ trade?: string; /** false: searches do not work for this trade yet */ searches?: boolean; services?: string[]; service_areas?: { city: string; radius_miles: number }[]; portfolio_url?: string | null; lowest?: Lowest[]; /** it is being deleted: until this moment an owner can keep it */ deleted_on?: string | null; /** when the place, the kinds of work or the website last changed */ search_changed_at?: string | null }
 /** The studio of somebody who is in no other, while an owner can still bring it back. */
 export interface Deleted { said: string; name?: string; deleted_on?: string; owners?: string[] }
 export interface Me { user: { id: string; name: string; email: string }; workspace: Workspace; workspaces: { id: string; name: string; role: Role; deleted_on?: string | null }[] }
@@ -32,15 +32,19 @@ export const keptFor = (where: string) => { if (!typed.has(where)) typed.set(whe
 
 const tabs = typeof BroadcastChannel === 'undefined' || typeof window === 'undefined' ? null : new BroadcastChannel('crm-session');
 const tell = () => tabs?.postMessage('changed');
-export const enter = (me: Me) => { setWorkspace(me.workspace.id); setStudio(me.workspace.name); setCountry(me.workspace.country); openFound(spaceOf(me)); openChat(spaceOf(me)); set({ status: 'in', me, ended: false }); };
+export const enter = (me: Me) => { setWorkspace(me.workspace.id); setStudio(me.workspace.name); setTrade(me.workspace.trade); setCountry(me.workspace.country); openFound(spaceOf(me)); openChat(spaceOf(me)); set({ status: 'in', me, ended: false }); };
 export async function loadMe() {
   try { enter(await get<Me>('/me')); }
   catch (e) { if (e instanceof ApiError && e.status === 401) set({ status: 'out', me: null }); else if (e instanceof ApiError && e.status === 403) { openFound(''); openChat(''); set({ status: 'none', me: null, deleted: e.code === 'studio_deleted' ? { ...e.more, said: e.message } : null }); } else if (session.status !== 'in') set({ status: 'offline' }); }
 }
 /** After signing in, or joining a studio. */
 export const signedIn = async () => { set({ left: '' }); await loadMe(); tell(); };
+/** What has to happen on this device first. Set by the page, so that this file needs no browser. */
+let leaving = async () => {};
+export const beforeLeaving = (f: () => Promise<void>) => { leaving = f; };
 export async function signOut() {
   const was = space() || session.status === 'none';
+  await leaving();
   await post('/auth/sign-out');
   typed.clear(); openFound(''); openChat('');
   if (was) set({ status: 'out', me: null, ended: false, left: '' });
@@ -60,7 +64,7 @@ onRefused(() => {
   asking = true; const old = session.me!.workspace;
   void loadMe().finally(() => { asking = false; if (session.me && session.me.workspace.id !== old.id) {
     const still = session.me.workspaces.some((x) => x.id === old.id); if (!still) typed.delete(`${session.me.user.id}:${old.id}`);
-    location.hash = '#/today'; set({ left: still ? `You changed studio in another tab. Nothing was saved in ${old.name} just now.` : `You can no longer open ${old.name}.` });
+    location.hash = '#/today'; set({ left: still ? `You changed business in another tab. Nothing was saved in ${old.name} just now.` : `You can no longer open ${old.name}.` });
   } });
 });
 export const sawLeft = () => set({ left: '' });

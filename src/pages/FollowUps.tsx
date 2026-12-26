@@ -6,14 +6,14 @@ import { allDue } from '../core/after.ts';
 import { Empty, Flag, Head, Ready, Seg, Verb } from '../app/parts.tsx';
 import { focusOn, useKept, useStore } from '../app/store.tsx';
 
-const SHOWN = 8, KIND = { answer: 'Waiting for your answer', first: 'First message to write', follow: 'Follow up with the customer', own: 'Reminder for you', shoot: 'After the shoot' };
+const SHOWN = 8, KIND = { answer: 'Waiting for your answer', first: 'First message to write', follow: 'Follow up with the customer', own: 'Reminder for you', shoot: 'After the job' };
 type Due = ReturnType<typeof allDue>[number];
 export function FollowUps() {
   const { state, load } = useStore(), [whose, setWhose] = useKept<'all' | 'mine'>('f:whose', 'all');
   const every = allDue(state).filter((p) => whose === 'all' || (p.row.event!.owner && (state.looksAfter[p.row.id] ?? 'you') === 'you')), held = every.filter((p) => p.row.blocked && !p.step), list = every.filter((p) => !held.includes(p)), late = list.filter((p) => p.late), days = [...Array(14).keys()].map((i) => addDays(TODAY, i)), later = list.filter((p) => p.day > days[13]);
   const groups: [string, string, Due[]][] = [['late', 'Late', late], ...days.map((d): [string, string, Due[]] => [d, d === TODAY ? 'Today' : d === TOMORROW ? 'Tomorrow' : longDate(d), list.filter((p) => p.day === d)]), ['later', `After ${shortDate(days[13])}`, later], ['held', 'Do not contact', held]];
   return <div className="page follow">
-    <Head title="Follow-ups" sub={load === 'ready' ? [[late.length, 'late'], [list.filter((p) => p.day === TODAY).length, 'for today'], [list.filter((p) => p.day > TODAY).length, 'coming up']].filter(([n]) => n).map(([n, w]) => `${n} ${w}`).join(', ') || 'Nothing planned' : ' '}><Seg label="Whose follow-ups" value={whose} set={setWhose} options={[['all', 'Everyone’s'], ['mine', 'Mine']]} /></Head>
+    <Head title="Coming up" sub={load === 'ready' ? [[late.length, 'late'], [list.filter((p) => p.day === TODAY).length, 'for today'], [list.filter((p) => p.day > TODAY).length, 'coming up']].filter(([n]) => n).map(([n, w]) => `${n} ${w}`).join(', ') || 'Nothing planned' : ' '}><Seg label="Whose follow-ups" value={whose} set={setWhose} options={[['all', 'Everyone’s'], ['mine', 'Mine']]} /></Head>
     <Ready what="follow-ups">
       <ol className="strip" aria-label="The next two weeks">{days.map((d) => { const n = list.filter((p) => p.day === d).length; return <li key={d} className={d === TODAY ? 'is' : ''}>{n ? <button onClick={() => focusOn(`[data-day="${d}"]`)}><span>{weekday(d)}</span> <b>{dayNum(d)}</b> <strong>{n}<span className="sr"> due</span></strong></button> : <span className="off"><span>{weekday(d)}</span><b>{dayNum(d)}</b></span>}</li>; })}</ol>
       {!list.length && !held.length && <Empty title={whose === 'mine' ? 'Nothing is due from you' : 'No follow-ups are set'}>{whose === 'mine' ? 'Someone else may still have follow-ups.' : 'Reminders you set appear here on their day.'}</Empty>}

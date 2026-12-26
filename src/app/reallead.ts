@@ -1,13 +1,13 @@
 // How a found lead reads on the pages. Only what is stored is shown: a missing date or amount stays empty.
 import { formatCents } from '../core/money.ts';
 import { whenAt } from './session.ts';
-import { TODAY, longDate, shortDate } from '../core/model.ts';
+import { STUDIO, TODAY, TRADE, aTrade, longDate, shortDate, trades } from '../core/model.ts';
 import { type FoundLead } from './found.ts';
 import { sourceName, service } from './leadchat.ts';
 
 const POSTS = ['Reddit', 'Facebook', 'Threads', 'Upwork'], TENDERS = ['SAM.gov', 'CanadaBuys'];
 export const nameOf = (l: FoundLead) => l.name.split(' | ')[0];
-export const eventOf = (l: FoundLead) => (l.matched_service ? service(l.matched_service) : 'Photography');
+export const eventOf = (l: FoundLead) => (l.matched_service ? service(l.matched_service) : 'Enquiry');
 /** The kind of shoot and the name, without saying the same thing twice. */
 export const titleOf = (l: FoundLead) => { const kind = eventOf(l), name = nameOf(l); return name.toLowerCase().includes(kind.toLowerCase().replace(/s$/, '')) ? name : `${kind}: ${name}`; };
 export const sourceOf = (l: FoundLead) => sourceName(l.source);
@@ -24,7 +24,7 @@ export const town = (a: string | null) => {
   return i > 0 ? `${parts[i - 1]}, ${parts[i]}` : parts.filter((x) => !/^(USA|United States|Canada)$/i.test(x)).slice(-2).join(', ');
 };
 export const web = (u: string | null) => (u && /^https?:\/\//i.test(u) ? u : null);
-export const needOf = (l: FoundLead) => (l.intent === 'asked' ? 'Asked for a photographer' : l.intent === 'likely' ? 'May need a photographer' : l.intent === 'cold' ? 'Hasn’t asked yet' : 'Not checked yet');
+export const needOf = (l: FoundLead) => (l.intent === 'asked' ? `Asked for ${aTrade()}` : l.intent === 'likely' ? `May need ${aTrade()}` : l.intent === 'cold' ? 'Hasn’t asked yet' : 'Not checked yet');
 export const stepOf = (l: FoundLead) => (l.phone ? 'Call' : l.email ? 'Email' : askedIn(l) && postOf(l) ? `Read the ${askedIn(l)}` : web(l.website) ? 'Visit their website' : web(l.social_url) ? 'See their profile' : 'Find a contact');
 const rank = (l: FoundLead) => (l.intent ? { asked: 3, likely: 2, cold: 1 }[l.intent] ?? 0 : 0);
 /** Best first. The server's order counts. A lead it has not weighed yet comes after, people who asked first. */
@@ -76,9 +76,9 @@ const kindIn = (l: FoundLead) => (l.matched_service && !/^(photograph\w*|other)$
 /** The first message to somebody who was found. Only what the lead says, and never that a day is free. */
 export function draftTo(l: FoundLead, studio: string, ending = ''): string {
   const hi = `Hello${l.contact?.name ? ` ${l.contact.name.split(' ')[0]}` : ''}, this is ${studio}.`, kind = kindIn(l), day = /^\d{4}-\d\d-\d\d$/.test(l.wanted_on ?? '') ? ` on ${longDate(l.wanted_on!)}` : '', end = `${l.form_link ? `\n\nYou can reply here, or send us the details on our short form: ${l.form_link}` : ''}${ending.trim() && `\n\n${ending.trim()}`}`;
-  if (l.intent !== 'asked') return `${hi} I am writing to introduce us: we are photographers. If you need photographs, may I send you a few examples of our work?${end}`;
-  return `${hi} I saw your ${askedIn(l) ?? 'request'} looking for a photographer${kind ? ` for your ${kind}` : ''}${day}. Are you still looking? If so, I can send you examples of our work and a price.${end}`;
+  if (l.intent !== 'asked') return `${hi} I am writing to introduce us: we are ${trades()}. May I send you a few examples of our work?${end}`;
+  return `${hi} I saw your ${askedIn(l) ?? 'request'} looking for ${aTrade()}${kind ? ` for your ${kind}` : ''}${day}. Are you still looking? If so, I can send you examples of our work and a price.${end}`;
 }
-export const subjectTo = (l: FoundLead) => (l.intent !== 'asked' ? 'Photographs for you' : kindIn(l) ? `Photographer for your ${kindIn(l)}` : 'Your search for a photographer');
+export const subjectTo = (l: FoundLead) => (l.intent !== 'asked' ? `An introduction from ${STUDIO}` : kindIn(l) ? `${TRADE[0].toUpperCase()}${TRADE.slice(1)} for your ${kindIn(l)}` : `Your search for ${aTrade()}`);
 /** An email address and a phone number in what somebody wrote. */
 export const foundIn = (text: string) => ({ email: text.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/i)?.[0] ?? '', phone: text.match(/(?<!\d)(?:\+?1[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]?\d{3}[\s.-]?\d{4}(?!\d)/)?.[0].trim() ?? '' });

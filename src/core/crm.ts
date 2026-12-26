@@ -21,7 +21,7 @@ type Ours =
   | (K & { type: 'capacity'; usual: number; most: number })
   | (K & { type: 'day'; day: string; limit: number | null; why: string })
   | (K & { type: 'signOff'; text: string })
-  | (K & { type: 'learn'; eventId: string; answers: Record<string, string>; day: string; more: string[]; place: string })
+  | (K & { type: 'learn'; eventId: string; answers: Record<string, string>; day: string; more: string[]; place: string; heard?: string })
   | (K & { type: 'cancel'; eventId: string; reason: string; keep: boolean })
   | (K & { type: 'reopen'; archivedId: string });
 export type CrmCommand = StudioCommand | Ours;
@@ -31,6 +31,7 @@ export type ServerCommand =
   | (K & { type: 'dismissLead' | 'restrictLead'; leadId: string; reason: string })
   | (K & { type: 'deferLead'; leadId: string; on: string; reason: string })
   | (K & { type: 'restoreLead' | 'untakeLead'; leadId: string })
+  | (K & { type: 'call'; eventId: string; at: string })
   | (K & { type: 'note'; eventId: string; text: string })
   | (K & { type: 'contact'; eventId: string; name: string; channel: Channel; address: string })
   | (K & { type: 'addMessage'; eventId?: string; channel: Channel; from: string; at: string; text: string })
@@ -52,12 +53,12 @@ export type ServerCommand =
   | (K & { type: 'template'; id?: string; name: string; for: 'any' | 'email' | 'text'; use: string; subject: string; text: string })
   | (K & { type: 'templateOff'; id: string });
 export type AnyCommand = CrmCommand | ServerCommand;
-const REMOTE = new Set(['takeLead', 'dismissLead', 'deferLead', 'restoreLead', 'untakeLead', 'restrictLead', 'note', 'contact', 'addMessage', 'addPartner', 'removePartner', 'package', 'packageOff', 'unrestrict', 'customer', 'merge', 'unmerge', 'notSame', 'pay', 'crossOut', 'plan', 'done', 'step', 'steps', 'checklist', 'template', 'templateOff']);
+const REMOTE = new Set(['takeLead', 'dismissLead', 'deferLead', 'restoreLead', 'untakeLead', 'restrictLead', 'call', 'note', 'contact', 'addMessage', 'addPartner', 'removePartner', 'package', 'packageOff', 'unrestrict', 'customer', 'merge', 'unmerge', 'notSame', 'pay', 'crossOut', 'plan', 'done', 'step', 'steps', 'checklist', 'template', 'templateOff']);
 export const isRemote = (c: AnyCommand): c is ServerCommand => REMOTE.has(c.type);
 const OURS = new Set(['assign', 'remind', 'quote', 'lose', 'restrict', 'deposit', 'settle', 'discard', 'capacity', 'day', 'signOff', 'learn', 'cancel', 'reopen']);
 const isOurs = (c: CrmCommand): c is Ours => OURS.has(c.type);
 
-export const LOST = ['Chose another photographer', 'Price was too high', 'We were not free', 'Event cancelled', 'They stopped replying', 'Other'];
+export const LOST = ['Chose somebody else', 'Price was too high', 'We were not free', 'Event cancelled', 'They stopped replying', 'Other'];
 export const CANCELLED = ['The customer cancelled', 'We cannot do it', 'The date changed and no new date is set', 'Booked by mistake', 'Other'];
 const firstName = (s: Studio, e: EventRec) => (e.contactId ? nameOf(s, e).split(' ')[0] : 'The author');
 
@@ -159,7 +160,7 @@ export function act(prev: Studio, c: CrmCommand, sent = ''): StudioResult {
       if (!r.ok) return stop(r.errors ?? { form: r.message });
       const out = r.state;
       // The message keeps the channel and the sender it really had. Nothing is added to the customer's own contact details.
-      Object.assign(out.threads[e!.id].at(-1)!, { channel: m.channel, via: m.from });
+      Object.assign(out.threads[e!.id].at(-1)!, { channel: m.channel, via: m.from, ...(m.doubt && { doubt: true }) });
       out.strays = out.strays.filter((x) => x.id !== m.id); out.receipts[c.key] = digest;
       out.history.push({ id: `h${++out.seq}`, subjectId: e!.id, at: NOW, by: 'You', text: `Message from ${m.from} matched by hand. That address is not added to the record` });
       return { state: out, ok: true, message: `Added to ${nameOf(s, e!)}. It is on your list for today.`, subjectId: e!.id };
@@ -202,6 +203,7 @@ export function act(prev: Studio, c: CrmCommand, sent = ''): StudioResult {
       const now = daysOf(s, e!);
       if (was !== now.join()) { note(e!.id, now.length ? `Event days: ${now.map(shortDate).join(' and ')}` : 'Event day not known any more'); told.push('day'); }
       if (e!.place !== c.place.trim()) { e!.place = c.place.trim(); note(e!.id, `Place: ${e!.place}`); told.push('place'); }
+      if (c.heard !== undefined && c.heard !== (e!.heard ?? '')) { if (c.heard) e!.heard = c.heard; else delete e!.heard; note(e!.id, `Found you through: ${c.heard || 'not known'}`); told.push('heard'); }
       return done(told.length ? 'Details saved.' : 'Nothing was changed.', e!.id);
     }
     case 'cancel': {
@@ -241,7 +243,9 @@ export const crowded = memo((s) => [...new Set(s.events.filter((e) => e.stage ==
 
 // ---- leads: the extra filters a long list needs ----
 export interface Narrow { owner: string; origin: string; stage: string }
-export const originOf = (l: Lead) => l.row?.event?.origin ?? l.origin ?? (l.row?.source ? 'Finder post' : '');
+/** Where a customer came from: what they said, a partner who sent them, or else the way the enquiry arrived. */
+export const cameFrom = (e: EventRec) => e.heard ?? (e.referral ? 'Referral' : e.origin);
+export const originOf = (l: Lead) => (l.row?.event && cameFrom(l.row.event)) ?? l.origin ?? (l.row?.source ? 'Finder post' : '');
 export const narrow = (list: Lead[], f: Narrow) => list.filter((l) => (!f.owner || l.owner === f.owner) && (!f.origin || originOf(l) === f.origin) && (!f.stage || l.stage === f.stage));
 
 // ---- inbox ----
@@ -259,11 +263,12 @@ export interface Report {
   reply: { hours: number | null; known: number; none: number }; why: [string, number][]; stages: [string, number][];
 }
 const NONE = 'Not recorded';
+export const closedFrom = (a: Studio['archive'][number]) => (a.event ? cameFrom(a.event) : a.origin ?? NONE);
 export function report(s: Studio, f: { owner: string; origin: string }): Report {
-  const ev = s.events.filter((e) => (!f.owner || ownerOf(s, e) === f.owner) && (!f.origin || e.origin === f.origin));
-  const arch = f.owner ? [] : s.archive.filter((a) => !f.origin || (a.origin ?? NONE) === f.origin); // closed records do not keep who looked after them
-  const rows = [...new Set([...ev.map((e) => e.origin), ...arch.map((a) => a.origin ?? NONE)])].map((origin) => {
-    const x = ev.filter((e) => e.origin === origin), closed = arch.filter((a) => (a.origin ?? NONE) === origin).length;
+  const ev = s.events.filter((e) => (!f.owner || ownerOf(s, e) === f.owner) && (!f.origin || cameFrom(e) === f.origin));
+  const arch = f.owner ? [] : s.archive.filter((a) => !f.origin || closedFrom(a) === f.origin); // closed records do not keep who looked after them
+  const rows = [...new Set([...ev.map(cameFrom), ...arch.map(closedFrom)])].map((origin) => {
+    const x = ev.filter((e) => cameFrom(e) === origin), closed = arch.filter((a) => closedFrom(a) === origin).length;
     return { origin, asked: x.length + closed, quoted: x.filter((e) => e.stage === 'quoted').length, booked: x.filter((e) => e.stage === 'booked').length, closed };
   }).sort((a, b) => Number(a.origin === NONE) - Number(b.origin === NONE) || b.asked - a.asked);
   const sums = new Map<string, Report['money'][number]>();
