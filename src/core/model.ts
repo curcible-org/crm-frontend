@@ -3,10 +3,18 @@
 export let NOW = '2026-01-01T00:00';
 export let TODAY = '2026-01-01';
 export let TOMORROW = '2026-01-02';
-export let STUDIO = 'the studio';
+export let STUDIO = 'the business';
 export const setNow = (now: string) => { NOW = now.slice(0, 16); TODAY = now.slice(0, 10); TOMORROW = addDays(TODAY, 1); };
+/** What one of them is, such as "photographer" or "event planner". It stands in messages to leads. */
+export let TRADE = 'photographer';
+export const setTrade = (trade?: string) => { TRADE = trade || 'photographer'; };
+/** shortcut: by the first letter, so "an hourly" would come out wrong; let the owner type it if a trade ever needs that. */
+export const aTrade = () => `${/^[aeiou]/i.test(TRADE) ? 'an' : 'a'} ${TRADE}`;
+export const trades = () => (/[^aeiou]y$/i.test(TRADE) ? `${TRADE.slice(0, -1)}ies` : /s$/i.test(TRADE) ? TRADE : `${TRADE}s`);
 export const setStudio = (name: string) => { STUDIO = name; };
 
+/** How a customer found the studio, beside how the enquiry came in. The same list is in rules.py. */
+export const HEARD = ['Google search', 'Google Maps', 'Instagram', 'Facebook', 'An ad', 'A friend or family member', 'Another business', 'Was a customer before', 'Somewhere else'];
 export type Channel = 'text' | 'email' | 'phone' | 'public';
 export type Purpose = 'respond' | 'review-reply' | 'public-reply' | 'introduce' | 'quote-review' | 'call' | 'follow-up' | 'check-back' | 'internal'; // internal: the studio's own work, never something owed to the customer
 
@@ -22,7 +30,9 @@ export interface EventRec {
   words?: string;                                   // what the customer wrote or said
   missing: { label: string; ask: string }[];
   quote?: { version: number; amount: string; issued: string; expires: string };
+  heard?: string;                                   // how they found the studio, one of HEARD
   referral?: string; waitingOn?: string;
+  call?: { at: string; minutes: number };           // a call at an agreed time, in the studio's own time
   profile?: string;                                 // as the server writes it, such as facebook.com/nia
   leadId?: string; link?: string | null;            // when it came from a search: the lead, and the post or listing
 }

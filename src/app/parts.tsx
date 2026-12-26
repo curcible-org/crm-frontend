@@ -1,7 +1,7 @@
 // The component library. Every page is built from these. Looks live in app.css, meaning lives here.
 import { Component, useEffect, useRef, type KeyboardEvent as Pressed, type ReactNode } from 'react';
-import { Ban, Bell, Bot, Check, ChevronLeft, ChevronRight, Mail, Megaphone, MessageSquare, Phone, TriangleAlert, UserPlus, X, type LucideIcon } from 'lucide-react';
-import { counted, TODAY, dayNum, daysBetween, eventDate, month, shortDate, weekday, type Channel } from '../core/model.ts';
+import { Ban, Bell, Check, ChevronLeft, ChevronRight, Mail, Megaphone, MessageSquare, Phone, TriangleAlert, UserPlus, X, type LucideIcon } from 'lucide-react';
+import { aTrade, counted, TODAY, dayNum, daysBetween, eventDate, month, shortDate, weekday, type Channel } from '../core/model.ts';
 import { alsoFor, digits, type Row } from '../core/rules.ts';
 import { daysOf, roomOn, type Room } from '../core/capacity.ts';
 import { crowded } from '../core/crm.ts';
@@ -22,8 +22,10 @@ const ICONS: Record<Channel, LucideIcon> = { text: MessageSquare, email: Mail, p
 export const ChannelIcon = ({ channel }: { channel: Channel }) => { const I = ICONS[channel]; return <I aria-hidden className="i" />; };
 
 /** Title, one line that says where things stand, and what can be done here. Every page starts with it. */
+/** The Wayland mark: a W whose last stroke rises into an arrow. */
+export const Mark = ({ size = 22 }: { size?: number }) => <svg className="wl" width={size} height={size} viewBox="159 153 1739 1739" aria-hidden><path fill="currentColor" d="M 1726.56 446.816 C 1731.62 451.758 1837.54 708.457 1848.55 734.541 C 1820.9 734.542 1793.25 734.338 1765.6 733.929 C 1748.52 779.188 1728.12 826.023 1709.84 870.988 L 1596.33 1151.7 C 1559.79 1243.68 1522.76 1335.46 1485.25 1427.05 C 1471.16 1461.41 1455.99 1502.76 1440.89 1535.92 C 1429.59 1560.38 1409 1579.31 1383.69 1588.51 C 1358.17 1597.66 1330.07 1596.39 1305.48 1584.98 C 1260.23 1563.77 1250.34 1519.13 1232.17 1476.44 C 1210.06 1425.66 1188.41 1374.69 1167.22 1323.52 C 1118.79 1208.94 1070.39 1094.34 1022.24 979.648 C 1015.54 963.698 1008.3 947.81 1002.38 931.564 L 809.18 1370.94 L 758.097 1487.21 C 741.029 1526.11 731.636 1563.5 690.362 1583.6 C 665.313 1595.67 636.493 1597.29 610.25 1588.1 C 562.972 1571.47 551.438 1533.23 532.109 1491.86 C 514.966 1454.79 497.604 1417.83 480.023 1380.97 L 259.964 916.152 C 253.256 901.861 246.451 887.31 239.605 873.069 C 236.934 867.522 230.749 862.094 228.173 856.751 C 208.259 815.454 229.303 767.817 268.682 747.51 C 289.295 736.935 313.299 735.111 335.273 742.452 C 379.017 757.036 390.007 797.556 407.462 835.947 L 448.709 924.447 L 604.521 1256.27 C 618.108 1284.81 632.067 1319.42 645.561 1346.37 C 647.998 1340.97 649.999 1335.35 652.192 1329.84 C 667.2 1292.17 683.736 1254.95 699.947 1217.78 L 842.084 893.156 C 860.533 849.492 879.362 805.989 898.569 762.652 C 906.299 744.937 920.417 710.096 929.272 695.499 C 938.122 680.604 951.255 668.722 966.959 661.403 C 988.127 651.816 1012.24 651.058 1033.97 659.297 C 1078.54 676.147 1088.85 720.559 1105.81 760.774 L 1155.01 877.172 L 1242.16 1081.06 C 1276.26 1162.41 1311.35 1249.14 1347.7 1329.12 C 1353.05 1317.54 1358.89 1301.54 1363.78 1289.43 L 1401.24 1196.83 L 1590.11 731.054 L 1447.03 730.72 C 1466.48 708.76 1493.18 683.004 1514.19 661.586 L 1638.73 535.642 C 1662.18 512.262 1685.12 488.141 1708.4 464.574 C 1714.44 458.466 1719.91 452.322 1726.56 446.816 z" /></svg>;
 /** Opens Agent from a page’s own header. It hides while Agent is open, which has its own close button. */
-export const AgentOpen = () => useAgent() && <button className="agentopen" aria-label="Open Agent" title="Open Agent" onClick={() => dispatchEvent(new Event('agent-open'))}><Bot aria-hidden className="i" /></button>;
+export const AgentOpen = () => useAgent() && <button className="agentopen" aria-label="Ask Wayland" title="Ask Wayland" onClick={() => dispatchEvent(new Event('agent-open'))}><Mark /></button>;
 export const Head = ({ title, sub, quiet, children }: { title: string; sub?: ReactNode; /** already on the page in another form, so only a screen reader gets it */ quiet?: boolean; children?: ReactNode }) => <header className="head"><div><h1 tabIndex={-1}>{title}</h1>{sub && <p role="status" className={quiet ? 'sr' : undefined}>{sub}</p>}</div><div className="acts">{children}<AgentOpen /></div></header>;
 
 /** The event date as it is written in a paper diary. */
@@ -64,7 +66,7 @@ export function Verb({ row, own }: { row: Row; /** a reminder for the studio its
 export function Warnings() {
   const { state, href, offline, again } = useStore(), over = crowded(state), { left } = useSession();
   return offline || over.length || left ? <section className="warnings" aria-label="Warnings">
-    {left && <p role="alert"><TriangleAlert aria-hidden className="i" /><span><strong>{left}</strong> This is another studio you work in.</span><button className="link" onClick={sawLeft}>Close</button></p>}
+    {left && <p role="alert"><TriangleAlert aria-hidden className="i" /><span><strong>{left}</strong> This is another business you work in.</span><button className="link" onClick={sawLeft}>Close</button></p>}
     {offline && <p><TriangleAlert aria-hidden className="i" /><span><strong>The server is not answering.</strong> This page may be out of date, and changes cannot be saved now.</span><button className="link" onClick={again}>Try again</button></p>}
     {over.map((r) => <p key={r.day}><TriangleAlert aria-hidden className="i" /><span><strong>{shortDate(r.day)} has {counted(r.booked.length, 'booking', 'bookings')} but takes {r.limit}.</strong></span><a className="link" href={href('calendar', r.day)}>Look at the day</a></p>)}
   </section> : null;
@@ -83,7 +85,7 @@ function OneSame({ row, day, named }: { row: Row; day: string; named: boolean })
   const room = roomOn(state, day, e.stage === 'booked' ? '' : e.id), others = (dayUse(leadsFor(state)).find((d) => d.day === day)?.leads ?? []).filter((l) => l.id !== e.id), full = room.left === 0 && e.stage !== 'booked';
   if (!others.length && !full) return null;
   const names = others.slice(0, 3).map((l) => l.name).join(', ') + (others.length > 3 ? ` and ${others.length - 3} more` : ''), taken = others.some((l) => l.turn === 'booked');
-  return <p className={`note care ${full || room.state === 'over' ? 'stop' : ''}`}><TriangleAlert aria-hidden className="i" /><span>{named && <strong>{shortDate(day)}. </strong>}{full ? <strong>{room.limit === 0 ? 'The studio is closed that day.' : 'This day is full.'} </strong> : null}{others.length > 0 && <>{names} {taken ? (others.length > 1 ? 'have or want' : 'has') : others.length > 1 ? 'want' : 'wants'} {taken ? 'this day.' : 'this day too.'}</>} <a className="link" href={href('calendar', day)}>{others.length ? 'Compare them' : 'Look at the day'}</a></span></p>;
+  return <p className={`note care ${full || room.state === 'over' ? 'stop' : ''}`}><TriangleAlert aria-hidden className="i" /><span>{named && <strong>{shortDate(day)}. </strong>}{full ? <strong>{room.limit === 0 ? 'The business is closed that day.' : 'This day is full.'} </strong> : null}{others.length > 0 && <>{names} {taken ? (others.length > 1 ? 'have or want' : 'has') : others.length > 1 ? 'want' : 'wants'} {taken ? 'this day.' : 'this day too.'}</>} <a className="link" href={href('calendar', day)}>{others.length ? 'Compare them' : 'Look at the day'}</a></span></p>;
 }
 /** A number you can tap. Opening the dialler is not contact. */
 export function Dial({ address }: { address: string }) {
@@ -122,7 +124,7 @@ export function Nothing() {
   const { state, href, open } = useStore(), { leads } = useFound();
   if (state.events.length || state.archive.length) return <div className="nothing"><h2>Nothing is due today</h2><p>Replies, promises and reminders appear here on their day.</p><a className="btn" href={href('followups')}>See what is coming up</a></div>;
   return <div className="nothing"><h2>Start with one customer</h2><p>Add somebody who already wrote or called.</p><button className="btn main" onClick={() => open('add')}>Add the first enquiry</button>
-    <ul className="starts"><li><a className="link" href={href('finder')}>{leads?.length ? `Look at ${leads.length} found ${leads.length === 1 ? 'lead' : 'leads'}` : 'Find people who may need a photographer'}</a></li><li><a className="link" href={href('settings', 'team')}>Add your team</a></li><li><a className="link" href={href('settings', 'booking')}>Set shoots per day</a></li></ul></div>;
+    <ul className="starts"><li><a className="link" href={href('finder')}>{leads?.length ? `Look at ${leads.length} found ${leads.length === 1 ? 'lead' : 'leads'}` : `Find people who may need ${aTrade()}`}</a></li><li><a className="link" href={href('settings', 'team')}>Add your team</a></li><li><a className="link" href={href('settings', 'booking')}>Set jobs per day</a></li></ul></div>;
 }
 export const Empty = ({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) => <div className="nothing"><h2>{title}</h2>{children && <p>{children}</p>}{action}</div>;
 /** One place decides whether the page can be trusted: still reading, could not read, or ready. */

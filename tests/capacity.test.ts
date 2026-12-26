@@ -36,8 +36,8 @@ test('raising the ceiling still asks again for the third, by its own number, wit
   assert.match(go(s, book(id)).errors!.room, /full. .* are already booked/);
   assert.match(go(s, book(id, { extra: second.extra })).errors!.room, /It now has 2/, 'a yes for the second is refused for the third');
   assert.ok(go(s, book(id, { by: 'kiran', extra: { limit: 3, why: ' ' } })).errors!.extra);
-  assert.match(go(s, book(id, { by: 'kiran', extra: { limit: 3, why: 'Third team' } })).errors!.by, /Kiran Dsouza is already photographing Priya Raval/);
-  assert.match(go(s, book(id, { by: 'mel', extra: { limit: 3, why: 'Third team' } })).errors!.by, /takes photographs/);
+  assert.match(go(s, book(id, { by: 'kiran', extra: { limit: 3, why: 'Third team' } })).errors!.by, /Kiran Dsouza is already booked for Priya Raval/);
+  assert.match(go(s, book(id, { by: 'mel', extra: { limit: 3, why: 'Third team' } })).errors!.by, /takes jobs/);
 });
 test('whatever is tried, a day never goes past the ceiling or past the photographers', () => {
   for (const most of [1, 2, 3, 5]) {
@@ -53,7 +53,7 @@ test('closed days, raised days and a lowered limit', () => {
   assert.equal(go(s, book('e9', { extra: { limit: 1, why: 'x' } })).ok, false);
   s = yes(s, { type: 'day', day: DAY, limit: 2, why: 'Two teams' });
   s = yes(s, book('e9'));
-  assert.match(go(s, book('e8')).errors!.by, /You are already photographing Sana Sheikh/);
+  assert.match(go(s, book('e8')).errors!.by, /You are already booked for Sana Sheikh/);
   s = yes(s, book('e8', { by: 'kiran' }));
   s = yes(s, { type: 'day', day: DAY, limit: null, why: '' });
   assert.equal(roomOn(s, DAY).state, 'over'); assert.deepEqual(crowded(s).map((r) => r.day), [DAY]);

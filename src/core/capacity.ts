@@ -27,12 +27,12 @@ export interface Extra { limit: number; why: string; beside: string[] }
 /** Why a booking cannot go on this day, or null when it can. Run against the latest records at the moment of saving. */
 export function refuse(room: Room, most: number, names: string[], extra?: Extra): { field: 'room' | 'extra'; text: string } | null {
   const who = names.join(' and '), n = room.booked.length;
-  if (room.limit === 0) return { field: 'room', text: `The studio is closed on this day: ${room.why}. Open the day in Settings first.` };
+  if (room.limit === 0) return { field: 'room', text: `The business is closed on this day: ${room.why}. Open the day in Settings first.` };
   if (room.left > 0) return null;
   if (!room.mayAdd) return { field: 'room', text: `This day is full. ${who} ${n === 1 ? 'is' : 'are'} booked, and ${most} is the most you allow on one day.` };
   if (!extra) return { field: 'room', text: `This day is full. ${who} ${n === 1 ? 'is' : 'are'} already booked.` };
   if (extra.limit !== n + 1 || [...(extra.beside ?? [])].sort().join() !== room.booked.map((e) => e.id).sort().join()) return { field: 'room', text: `The bookings on this day have changed. It now has ${n}. Look again before you book.` };
-  if (!extra.why.trim()) return { field: 'extra', text: 'Say how both shoots will be covered.' };
+  if (!extra.why.trim()) return { field: 'extra', text: 'Say how both jobs will be covered.' };
   return null;
 }
 /** When a booking leaves a day, the extra place that was opened for a second shoot closes again, so the next booking is asked the same question. */

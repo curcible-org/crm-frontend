@@ -44,7 +44,7 @@ const WILL: [RegExp, string][] = [[/^Finishes/, 'This task is done'], [/^Cancels
 /** What saving will change, as one sentence. */
 export const willSay = (will: string[]) => { const out = [...new Set(will.map((w) => WILL.find(([re]) => re.test(w))?.[1] ?? w.replace('Reminds you', 'We remind you')).filter(Boolean))]; return out.length ? `${out.join('. ')}.` : ''; };
 
-export interface Msg { at: string; from: 'customer' | 'studio'; channel: Channel; text: string; via?: string; by?: string }  // via: it came from an address that is not on the record. by: who in the studio, by name, or "you" until it is saved
+export interface Msg { at: string; from: 'customer' | 'studio'; channel: Channel; text: string; via?: string; by?: string; doubt?: boolean }  // doubt: the mail provider could not confirm the sender; via: it came from an address that is not on the record. by: who in the studio, by name, or "you" until it is saved
 export interface Booking { amount: string; evidence: string; deposit: 'received' | 'not recorded'; by?: string; done?: { on: string; by: string } | null }  // by is a team member's id
 export interface Member { id: string; name: string; role: 'owner' | 'member'; role_title: string; shoots: boolean; signs_in: boolean; /** the name behind "You" */ full?: string }
 /** Who works here. The person looking at the screen always has the id "you". The server sends the list. */
@@ -56,15 +56,15 @@ export const setTeam = (team: Member[]) => { TEAM = team; };
 export const topRow = (at: number, waiting: number, justDone: boolean): 'list' | 'finished' | 'back' => (at >= 0 && waiting > 1 ? 'list' : at < 0 && justDone ? 'finished' : 'back');
 /** Who in the studio said it: the server keeps the name, which also stays when somebody leaves. An old line without one is not read as "you" when more than one person signs in, and neither is a name that two people have. */
 export const speaker = (m: Pick<Msg, 'by'>) => {
-  if (!m.by) return TEAM.filter((x) => x.signs_in).length > 1 ? 'The studio' : 'You';
+  if (!m.by) return TEAM.filter((x) => x.signs_in).length > 1 ? 'The business' : 'You';
   const of = TEAM.find((x) => x.id === m.by) ?? (TEAM.filter((x) => (x.full ?? x.name) === m.by).length === 1 ? TEAM.find((x) => x.full === m.by) : undefined); return of?.name ?? m.by;
 };
 /** The same in the middle of a sentence. Only "you" is small, a name never is. */
-export const byWhom = (by?: string) => { const who = speaker({ by }); return who === 'You' || who === 'The studio' ? who.toLowerCase() : who; };
+export const byWhom = (by?: string) => { const who = speaker({ by }); return who === 'You' || who === 'The business' ? who.toLowerCase() : who; };
 export const memberName = (id = 'you') => TEAM.find((m) => m.id === id)?.name ?? (id === 'you' ? 'You' : 'Someone who left');
 export interface Archived { id: string; name: string; title: string; place: string; date: string; reason: string; on: string; origin?: string; event?: EventRec; booking?: Booking }
 /** A message that could not be tied to one customer. It waits for a person, it is never guessed. */
-export interface Stray { id: string; channel: Channel; from: string; at: string; text: string; maybe: string[] }
+export interface Stray { id: string; channel: Channel; from: string; at: string; text: string; maybe: string[]; doubt?: boolean }
 /** Something a customer told us that answers one of our questions. */
 export interface Known { label: string; ask: string; value: string }
 export type Studio = State & { capacity: Capacity; moreDays: Record<string, string[]>; known: Record<string, Known[]>; looksAfter: Record<string, string>; strays: Stray[]; partners: string[]; signOff: string; threads: Record<string, Msg[]>; bookings: Record<string, Booking>; archive: Archived[] } & Stage2;
@@ -126,14 +126,14 @@ function book(prev: Studio, c: BookCommand): StudioResult {
   const by = c.by || 'you', room = roomOn(prev, c.day, c.eventId), no = c.day && !keeps ? refuse(room, prev.capacity.most, room.booked.map((x) => nameOf(prev, x)), c.extra) : null;
   if (no) errors[no.field] = no.text;
   const clash = room.booked.find((x) => (prev.bookings[x.id]?.by ?? 'you') === by);
-  if (clash && !errors.room) errors.by = `${by === 'you' ? 'You are' : `${memberName(by)} is`} already photographing ${nameOf(prev, clash)} that day. Choose someone else.`;
-  if (!TEAM.find((m) => m.id === by)?.shoots) errors.by = 'Choose someone who takes photographs.';
+  if (clash && !errors.room) errors.by = `${by === 'you' ? 'You are' : `${memberName(by)} is`} already booked for ${nameOf(prev, clash)} that day. Choose someone else.`;
+  if (!TEAM.find((m) => m.id === by)?.shoots) errors.by = 'Choose someone who takes jobs.';
   // shortcut: only the main day can ask for an extra place. A full second day is refused; open a place for it in Settings first. Ask for each day once the studio has a capacity policy.
   const more = [...new Set((c.more ?? []).filter((d) => d && d !== c.day))].sort();
   for (const d of more) {
     const r2 = roomOn(prev, d, c.eventId), busy = r2.booked.find((x) => (prev.bookings[x.id]?.by ?? 'you') === by);
     const had = held.includes(d);
-    errors.more ??= !had && d < TODAY ? `${shortDate(d)} has passed.` : !had && r2.limit === 0 ? `The studio is closed on ${shortDate(d)}: ${r2.why}.` : !had && r2.left === 0 ? `${shortDate(d)} is full. ${r2.booked.map((x) => nameOf(prev, x)).join(' and ')} ${r2.booked.length === 1 ? 'is' : 'are'} booked. Add an opening for that day in Settings first.` : busy ? `${by === 'you' ? 'You are' : `${memberName(by)} is`} already photographing ${nameOf(prev, busy)} on ${shortDate(d)}.` : '';
+    errors.more ??= !had && d < TODAY ? `${shortDate(d)} has passed.` : !had && r2.limit === 0 ? `The business is closed on ${shortDate(d)}: ${r2.why}.` : !had && r2.left === 0 ? `${shortDate(d)} is full. ${r2.booked.map((x) => nameOf(prev, x)).join(' and ')} ${r2.booked.length === 1 ? 'is' : 'are'} booked. Add an opening for that day in Settings first.` : busy ? `${by === 'you' ? 'You are' : `${memberName(by)} is`} already booked for ${nameOf(prev, busy)} on ${shortDate(d)}.` : '';
     if (!errors.more) delete errors.more;
   }
   if (Object.keys(errors).length) return stop(errors);
@@ -143,11 +143,11 @@ function book(prev: Studio, c: BookCommand): StudioResult {
   if (!c.change) for (const t of s.tasks) if (t.eventId === e.id && t.state === 'open' && t.purpose !== 'review-reply' && t.purpose !== 'internal') t.state = 'done';
   const waiting = !c.change && s.tasks.some((t) => t.eventId === e.id && t.state === 'open' && t.purpose === 'review-reply');
   s.bookings[e.id] = { amount: `${c.currency} ${formatCents(price.cents!)}`, evidence: c.evidence.trim(), deposit: c.deposit ? 'received' : 'not recorded', by };
-  if (!keeps && room.left === 0 && c.extra) { const own = prev.capacity.days[c.day], was = own?.from === 'booking' ? own.was : own; s.capacity.days[c.day] = { limit: c.extra.limit, why: c.extra.why.trim(), from: 'booking', ...(was && { was }) }; s.history.push({ id: `h${++s.seq}`, subjectId: e.id, at: NOW, by: 'You', text: `${shortDate(c.day)} now takes ${c.extra.limit} shoots. ${c.extra.why.trim()}` }); }
+  if (!keeps && room.left === 0 && c.extra) { const own = prev.capacity.days[c.day], was = own?.from === 'booking' ? own.was : own; s.capacity.days[c.day] = { limit: c.extra.limit, why: c.extra.why.trim(), from: 'booking', ...(was && { was }) }; s.history.push({ id: `h${++s.seq}`, subjectId: e.id, at: NOW, by: 'You', text: `${shortDate(c.day)} now takes ${c.extra.limit} jobs. ${c.extra.why.trim()}` }); }
   const after = daysOf(s, e), now = s.bookings[e.id], say = (d: string[]) => d.map(shortDate).join(' and ');
   for (const d of before) if (!after.includes(d)) closeExtra(s, d);
   if (c.change) {
-    const name = memberName, diff = [say(before) !== say(after) && `Day: ${say(before)} to ${say(after)}`, was?.amount !== now.amount && `Amount: ${was?.amount ?? 'not recorded'} to ${now.amount}`, name(was?.by) !== name(now.by) && `Photographer: ${name(was?.by)} to ${name(now.by)}`, was?.evidence !== now.evidence && `Confirmed by: ${now.evidence}`, was?.deposit !== now.deposit && `Deposit ${now.deposit}`].filter(Boolean);
+    const name = memberName, diff = [say(before) !== say(after) && `Day: ${say(before)} to ${say(after)}`, was?.amount !== now.amount && `Amount: ${was?.amount ?? 'not recorded'} to ${now.amount}`, name(was?.by) !== name(now.by) && `Who does it: ${name(was?.by)} to ${name(now.by)}`, was?.evidence !== now.evidence && `Confirmed by: ${now.evidence}`, was?.deposit !== now.deposit && `Deposit ${now.deposit}`].filter(Boolean);
     if (!diff.length) return stop({ form: 'Nothing is different yet.' });
     const late = say(before) !== say(after) && s.tasks.find((t) => t.eventId === e.id && t.state === 'open' && t.due.slice(0, 10) > after.at(-1)!);
     s.history.push({ id: `h${++s.seq}`, subjectId: e.id, at: NOW, by: 'You', text: `Booking changed. ${diff.join('. ')}` }); s.receipts[c.key] = digest;
