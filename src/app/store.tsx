@@ -106,19 +106,24 @@ export function useWrite(row: Row) {
   /** Typed by a person: neither the prepared words nor a template that nobody changed. */
   const typed = !!text.trim() && text !== words.from && text !== kept.get(at('tpl'));
   /** Takes the words of a template. What was there can be brought back. */
-  const use = (t: string, title: string) => {
+  const use = (t: string, title: string, told = 'Filled in from the template. Nothing is sent.') => {
     const was = ['words', 'subject', 'tpl', 'to'].map((k) => [k, kept.get(at(k))] as const), set = (all: readonly (readonly [string, unknown])[]) => { for (const [k, v] of all) put(k, v); again((i) => i + 1); };
-    set([['words', { ...words, text: t }], ['subject', title || undefined], ['tpl', t], ['to', held ? kept.get(at('to')) : recipient]]); say('Filled in from the template. Nothing is sent.', false, () => { set(was); box.current?.focus(); }); setTimeout(() => box.current?.focus(), 40);
+    set([['words', { ...words, text: t }], ['subject', title || undefined], ['tpl', t], ['to', held ? kept.get(at('to')) : recipient]]); say(told, false, () => { set(was); box.current?.focus(); }); setTimeout(() => box.current?.focus(), 40);
   };
   const copySubject = async () => { const gap = GAP.exec(subject ?? ''); if (gap) { subjectBox.current?.focus(); subjectBox.current?.setSelectionRange(gap.index, gap.index + gap[0].length); say('First write over the part in brackets.', true); } else await copy(subject ?? ''); };
   const problems = e.channel === 'public' ? publicTextProblems(state, text) : [];
-  /** Returns false when the marked gap is still there, and puts the cursor in it. */
-  const copy = async (what?: string) => {
-    if (held) { say('Nothing was copied. These words were written for somebody else or another address. Read them first.', true); return false; }
+  /** The marked gap is still there, or there are no words. Puts the cursor in it. */
+  const unready = (what?: string) => {
+    if (held) { say('Not yet. These words were written for somebody else or another address. Read them first.', true); return true; }
     const gap = what === undefined ? GAP.exec(text) : null;
-    if (gap) { box.current?.focus(); box.current?.setSelectionRange(gap.index, gap.index + gap[0].length); say('First write over the part in brackets.', true); return false; }
-    if (what === undefined && subject && GAP.test(subject)) { void copySubject(); return false; }
-    if (what === undefined && !text.trim()) { box.current?.focus(); say('Write something first.', true); return false; }
+    if (gap) { box.current?.focus(); box.current?.setSelectionRange(gap.index, gap.index + gap[0].length); say('First write over the part in brackets.', true); return true; }
+    if (what === undefined && subject && GAP.test(subject)) { void copySubject(); return true; }
+    if (what === undefined && !text.trim()) { box.current?.focus(); say('Write something first.', true); return true; }
+    return false;
+  };
+  /** Returns false when the words are not ready to leave. */
+  const copy = async (what?: string) => {
+    if (unready(what)) return false;
     // The record is read again before the words leave, and once more after the clipboard answers, which can take a while.
     const asked = contactBasis(state, row.id), given = what ?? text, part = () => (what === undefined ? (kept.get(`${row.id}:words`) as Words | undefined)?.text : kept.get(at('subject')));
     const stands = async () => { const now = await fresh(); return !!now && !!asked && contactBasis(now, row.id) === asked && (part() ?? given) === given; };
@@ -134,7 +139,7 @@ export function useWrite(row: Row) {
   const sendable = !offline && kept.has(at('for')) && kept.get(at('for')) === contactBasis(state, row.id);
   const toggle = (ask: string) => setText(text.includes(ask) ? text.replace(` ${ask}`, '').replace(ask, '').trim() : `${text.trimEnd()} ${ask}`);
   const hint = GAP.test(text) ? 'Fill in the part in brackets.' : undefined;
-  return { held, keepWords, newWords, sendable, byHand: !!kept.get(`${row.id}:byhand`), subject, setSubject, subjectBox, copySubject, typed, use, e, hint, box, text, setText, problems, problem: problems.length ? `Take out ${problems.join(' and ')} before you copy. Anyone can read this reply.` : undefined, copy, toggle };
+  return { held, keepWords, newWords, sendable, byHand: !!kept.get(`${row.id}:byhand`), subject, setSubject, subjectBox, copySubject, typed, use, e, hint, box, text, setText, problems, unready, problem: problems.length ? `Take out ${problems.join(' and ')} before you copy. Anyone can read this reply.` : undefined, copy, toggle };
 }
 /** Answers typed while talking. They wait here until the call or the reply is saved, and are saved with it. */
 export const useAnswers = (row: Row) => useKept<Record<string, string>>(`${row.id}:learn`, {});

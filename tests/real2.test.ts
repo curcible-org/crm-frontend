@@ -121,7 +121,7 @@ test('step 9: saving a list, taking it back, and files out', only, async (t) => 
 
 test('steps 4 and 5: payments, and what follows a shoot', only, async (t) => {
   const { sync, send, run, add } = await studio('after'), id = await add('Grace Holt', '416 555 0199'), s = () => sync.state!, event = () => s().events.find((e) => e.id === id)!, names = () => stepsOf(s(), id).map((x) => x.text);
-  if (!s().checklist) return t.skip('this backend has no steps after a shoot');
+  if (!s().checklist) return t.skip('this backend has no steps after a job');
   await run({ type: 'checklist', items: [{ text: 'Edit the pictures', days: 0 }, { text: 'Collect the balance', days: 3, money: true }] });
   const day = TODAY; await run({ type: 'book', eventId: id, day, amount: '1,200', currency: 'CAD', evidence: 'Signed', deposit: false, paid: { amount: '200', on: TODAY, how: 'Cash' } });
   assert.deepEqual([s().money![id].paid, s().money![id].owed], [20000, 100000]); assert.equal(isDone(s(), id), false);

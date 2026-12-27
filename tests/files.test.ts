@@ -55,10 +55,10 @@ test('a record from a public post: only a tick, and the preview changes nothing'
   const told = await get<Gone>(path); assert.equal(told.removed.events, 1); assert.equal(JSON.stringify(st), before);
   await assert.rejects(post(path, { seen: 9999, key: 'r' }), (x: ApiError) => x.status === 422 && !!x.errors?.sure); assert.deepEqual(await post(path, { sure: true, seen: 9999, key: 'r' }), told); assert.equal(nameless(st, e.id), undefined);
 });
-test('what Agent was told, in words', () => {
+test('what Wayland was told, in words', () => {
   const g = (lines: number, facts: number): Gone => ({ removed: { events: 1, messages: 0, quotes: 0, lines, facts }, kept: { payments: 0, blocks: 0 } });
   assert.equal(talkText(undefined), ''); assert.equal(talkText(null), ''); assert.equal(talkText(g(0, 0)), ': nothing yet'); assert.equal(talkText(g(3, 1)), ': 3 lines in conversations and 1 thing it remembers');
-  assert.equal(staysText(), ''); assert.equal(staysText({ lines: 0, facts: 0 }), ''); assert.equal(staysText({ facts: 1 }), '1 thing Agent remembers has only a name like theirs, and stays.'); assert.equal(staysText({ lines: 2, facts: 1 }), '2 lines in conversations and 1 thing Agent remembers have only a name like theirs, and stay.');
+  assert.equal(staysText(), ''); assert.equal(staysText({ lines: 0, facts: 0 }), ''); assert.equal(staysText({ facts: 1 }), '1 thing Wayland remembers has only a name like theirs, and stays.'); assert.equal(staysText({ lines: 2, facts: 1 }), '2 lines in conversations and 1 thing Wayland remembers have only a name like theirs, and stay.');
 });
 test('a later search: the advice comes only while something can still be marked', () => {
   for (const [ways, blocked, advice] of [[0, 0, false], [1, 0, true], [2, 1, true], [2, 2, false]] as const) { const s = laterText(ways, blocked); assert.match(s, /^A later search can find a new public post/); assert.equal(/do not contact/.test(s), advice); }

@@ -3,7 +3,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { TODAY, addDays, dayNum, longDate, month, shortDate, weekday } from '../core/model.ts';
 import { placed } from '../core/rules.ts';
 import { roomOn } from '../core/capacity.ts';
-import { shortOf, dayUse, daysLeft, leadsFor, memberName, weekendOf, type Lead } from '../core/studio.ts';
+import { clock, shortOf, dayUse, daysLeft, leadsFor, memberName, weekendOf, type Lead } from '../core/studio.ts';
 import { Empty, Head, Key, Places, Ready, Seg, Stage, contests, kindOf } from '../app/parts.tsx';
 import { useKept, useStore } from '../app/store.tsx';
 import { useMe } from '../app/session.ts';
@@ -24,6 +24,11 @@ export function Calendar() {
   </div>;
 }
 
+/** Calls of one day, by time. They take no place of a shoot. */
+function CallsOn({ day }: { day: string }) {
+  const { state, href } = useStore(), list = state.events.filter((e) => e.call?.at.slice(0, 10) === day).sort((a, b) => a.call!.at.localeCompare(b.call!.at));
+  return <>{list.map((e) => <a key={e.id} className="ent call" href={href('record', e.id)}><strong>{clock(e.call!.at)}</strong><span>Call {state.contacts.find((c) => c.id === e.contactId)?.name ?? 'about a post'}</span></a>)}</>;
+}
 function Season() {
   const { state, href, kept, open } = useStore(), use = dayUse(leadsFor(state)), clash = new Set(contests(state).map((c) => c.day)), last = use.at(-1)?.day ?? TODAY, undated = leadsFor(state).filter((l) => l.row?.event && !l.day), months: string[] = [];
   const by = new Map<string, Lead[]>(); for (const u of use) for (const l of u.leads) { const w = weekendOf(u.day), have = by.get(w) ?? []; if (!have.includes(l)) by.set(w, [...have, l]); }
@@ -51,7 +56,7 @@ function Month() {
   return <section className="month"><header><button className="btn icon" aria-label="Month before" disabled={m <= now} onClick={() => setM(nextMonth(m, -1))}><ChevronLeft aria-hidden className="i" /></button><h2 aria-live="polite">{month(first, true)} {m.slice(0, 4)}</h2><button className="btn icon" aria-label="Month after" onClick={() => setM(nextMonth(m))}><ChevronRight aria-hidden className="i" /></button>{m !== now && <button className="btn quiet" onClick={() => setM(now)}>This month</button>}</header>
     <ol>{days.slice(0, 7).map((d) => <li key={`h${d}`} aria-hidden className="dow">{weekday(d)}</li>)}{days.map((d) => {
       const u = use.get(d), list = [...(u?.leads ?? [])].sort(order), room = roomOn(state, d), out = d.slice(0, 7) !== m, odd = !!state.capacity.days[d];
-      return <li key={d} className={`${out ? 'out' : ''} ${d < TODAY ? 'past' : ''} ${d === TODAY ? 'is' : ''} ${clash.has(d) ? 'care' : ''} ${list.length ? 'has' : ''}`}><a className="num" href={href('calendar', d)} aria-label={`${longDate(d)}, ${list.length ? `${list.length} on this day` : 'nothing recorded'}`}><span className="dw">{weekday(d)}</span>{dayNum(d)}</a>{(room.booked.length > 0 || odd) && <Places room={room} words={false} />}{list.slice(0, 3).map((l) => <Entry key={l.id} l={l} />)}{list.length > 3 && <a className="link cmp" href={href('calendar', d)}>and {list.length - 3} more</a>}</li>;
+      return <li key={d} className={`${out ? 'out' : ''} ${d < TODAY ? 'past' : ''} ${d === TODAY ? 'is' : ''} ${clash.has(d) ? 'care' : ''} ${list.length || state.events.some((e) => e.call?.at.slice(0, 10) === d) ? 'has' : ''}`}><a className="num" href={href('calendar', d)} aria-label={`${longDate(d)}, ${list.length ? `${list.length} on this day` : 'nothing recorded'}`}><span className="dw">{weekday(d)}</span>{dayNum(d)}</a>{(room.booked.length > 0 || odd) && <Places room={room} words={false} />}<CallsOn day={d} />{list.slice(0, 3).map((l) => <Entry key={l.id} l={l} />)}{list.length > 3 && <a className="link cmp" href={href('calendar', d)}>and {list.length - 3} more</a>}</li>;
     })}</ol></section>;
 }
 const days42 = (start: string, m: string) => addDays(start, 35).slice(0, 7) === m;
@@ -62,11 +67,12 @@ function OneDay({ day }: { day: string }) {
   if (!ok) return <div className="page"><h1 tabIndex={-1}>This is not a day</h1><a className="btn" href={href('calendar')}>Back to Calendar</a></div>;
   return <div className="page oneday"><nav className="queue" aria-label="Back"><a className="link" href={href('calendar')}><ArrowLeft aria-hidden className="i" />Calendar</a></nav>
     <Head title={`${longDate(day)}, ${day.slice(0, 4)}`} sub={`${list.length ? `${list.length} ${list.length === 1 ? 'customer' : 'customers'}` : 'Nothing is recorded'}, ${daysLeft(day)}`}>{owner && <a className="btn" href={href('settings', 'days')} onClick={() => { kept.set('s:day', day); kept.set('s:day:n', String(room.limit)); kept.set('s:day:w', state.capacity.days[day]?.why ?? ''); }}>Change openings on this day</a>}{day >= TODAY && <button className="btn" onClick={() => { kept.set('add:day', day); open('add'); }}><Plus aria-hidden className="i" />New enquiry</button>}</Head>
-    <div className={`daybar ${room.state} ${asking.length > room.left ? 'care' : ''}`}><Places room={room} /><p>{room.state === 'closed' ? 'New bookings are refused.' : room.state === 'over' ? 'A setting was lowered after these were booked. Decide who photographs each one.' : room.left === 0 ? `${room.mayAdd ? 'Booking one more asks who will photograph it.' : 'This is the most you allow, so new bookings are refused.'}${asking.length ? ` ${asking.length === 1 ? `${asking[0].name} has` : `${asking.length} people have`} not been told.` : ''}` : asking.length > room.left ? `${asking.length} enquiries for ${room.left} ${room.left === 1 ? 'opening' : 'openings'}. Booking one does not tell the others.` : 'There is room for everybody on this day.'}{room.why && room.state !== 'closed' && ` ${state.capacity.days[day]?.from === 'booking' ? 'An opening was added for the extra shoot' : 'Openings were set by hand'}: ${room.why}.`}</p></div>
+    <div className={`daybar ${room.state} ${asking.length > room.left ? 'care' : ''}`}><Places room={room} /><p>{room.state === 'closed' ? 'New bookings are refused.' : room.state === 'over' ? 'A setting was lowered after these were booked. Decide who does each one.' : room.left === 0 ? `${room.mayAdd ? 'Booking one more asks who will do it.' : 'This is the most you allow, so new bookings are refused.'}${asking.length ? ` ${asking.length === 1 ? `${asking[0].name} has` : `${asking.length} people have`} not been told.` : ''}` : asking.length > room.left ? `${asking.length} enquiries for ${room.left} ${room.left === 1 ? 'opening' : 'openings'}. Booking one does not tell the others.` : 'There is room for everybody on this day.'}{room.why && room.state !== 'closed' && ` ${state.capacity.days[day]?.from === 'booking' ? 'An opening was added for the extra job' : 'Openings were set by hand'}: ${room.why}.`}</p></div>
+    <CallsOn day={day} />
     <Ready what="this day">{!list.length ? <Empty title="Nobody has asked for this day" /> : <ul className="versus">{list.map((l) => {
       const e = l.row!.event!, said = state.threads[e.id]?.filter((x) => x.from === 'customer').at(-1), b = state.bookings[e.id];
       return <li key={l.id} className={kindOf(l)}><h2><a href={href('record', l.id)}>{l.name}</a></h2><p>{placed(l.title, l.place, ' in ')}</p>{l.days.length > 1 && <p>Takes {l.days.length} days: {l.days.map(shortDate).join(' and ')}</p>}{said && <blockquote>{said.text}</blockquote>}
-        <dl><div><dt>Stage</dt><dd><Stage lead={l} /></dd></div>{b ? <><div><dt>Photographer</dt><dd>{memberName(b.by)}</dd></div><div><dt>Amount</dt><dd>{b.amount}</dd></div></> : <><div><dt>First wrote</dt><dd>{shortDate(e.receivedAt)}</dd></div><div><dt>Quote</dt><dd>{e.quote ? `${e.quote.amount}, ends ${shortDate(e.quote.expires)}` : 'Not sent'}</dd></div><div><dt>Still unknown</dt><dd>{e.missing.length ? e.missing.map((m) => m.label).join(', ') : 'Nothing'}</dd></div><div><dt>Next</dt><dd>{l.next}</dd></div></>}</dl>
+        <dl><div><dt>Stage</dt><dd><Stage lead={l} /></dd></div>{b ? <><div><dt>Who does it</dt><dd>{memberName(b.by)}</dd></div><div><dt>Amount</dt><dd>{b.amount}</dd></div></> : <><div><dt>First wrote</dt><dd>{shortDate(e.receivedAt)}</dd></div><div><dt>Quote</dt><dd>{e.quote ? `${e.quote.amount}, ends ${shortDate(e.quote.expires)}` : 'Not sent'}</dd></div><div><dt>Still unknown</dt><dd>{e.missing.length ? e.missing.map((m) => m.label).join(', ') : 'Nothing'}</dd></div><div><dt>Next</dt><dd>{l.next}</dd></div></>}</dl>
         <p className="acts"><a className="btn" href={href('record', l.id)}>{l.row?.event?.contactId ? `Open ${l.name.split(' ')[0]}` : 'Open record'}</a>{!b && e.owner && day >= TODAY && <button className="btn" onClick={() => open('book', l.row)}>{l.row?.event?.contactId ? `Book ${shortOf(l)}` : 'Book this'}</button>}</p></li>;
     })}</ul>}</Ready>
   </div>;

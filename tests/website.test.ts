@@ -14,7 +14,7 @@ import { missing, references, type Kept, type Typed } from '../src/public/check.
 let jar = '', base = ''; const real = fetch;
 globalThis.fetch = (async (url: any, init: any = {}) => { const r = await real(url, { ...init, headers: { ...init.headers, cookie: jar } }), c = r.headers.get('set-cookie'); if (c) jar = c.split(';')[0]; return r; }) as typeof fetch;
 const enter = async (email = 'owner@example.com') => { jar = ''; await post('/auth/sign-in', { email, password: PASSWORD }); setWorkspace((await get<any>('/me')).workspace.id); const s = new Sync(); await s.refresh(); return s; };
-const settings = { on: true, welcome: 'Hello', thanks: 'Talk soon', ask: ['day', 'place', 'words'], privacy_url: null, elsewhere: '416 555 0100', sites: [] };
+const settings = { on: true, welcome: 'Hello', thanks: 'Talk soon', ask: ['day', 'place', 'words', 'heard'], privacy_url: null, elsewhere: '416 555 0100', sites: [] };
 async function start(t: any) { const { api, server } = makeApi(); await new Promise<void>((f) => server.listen(0, '127.0.0.1', f)); base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`; setBase(base); t.after(() => { server.closeAllConnections(); server.close(); }); const sync = await enter(), f = await put<any>('/form', settings); return { api, sync, path: `/public/forms/${f.link.split('/').pop()}` }; }
 const typed = (x = {}): Typed => ({ name: 'June Park', reply_by: 'text', address: '416 555 0177', kind: 'Wedding', day: '2027-09-04', place: 'Hamilton', words: 'A small garden wedding.', website: '', ...x });
 /** A visitor: no cookie and no header of ours. `old` is how long ago the page was opened. */
@@ -41,7 +41,7 @@ test('21.3 and 21.6: a held one gets the same kind of answer, and a person decid
   const r = await post<any>(`/form/held/${held[0].id}`, { real: true }); await sync.refresh(); assert.ok(sync.state!.events.some((e) => e.id === r.event_id)); await post(`/form/held/${held[1].id}`, { real: false }); assert.equal((await get<any[]>('/form/held')).length, 1);
   await assert.rejects(post(`/form/held/${held[0].id}`, { real: true }), (e: ApiError) => e.status === 404);
 });
-test('21.4: the page learns the studio’s name, texts and kinds, and nothing else', async (t) => { const { path } = await start(t), { about } = await visit(path, typed()); assert.deepEqual(Object.keys(about).sort(), ['ask', 'kinds', 'privacy_url', 'stamp', 'studio', 'welcome']); });
+test('21.4: the page learns the business’s name, texts and kinds, and nothing else', async (t) => { const { path } = await start(t), { about } = await visit(path, typed()); assert.deepEqual(Object.keys(about).sort(), ['ask', 'heard', 'kinds', 'privacy_url', 'stamp', 'studio', 'welcome']); });
 test('21.8: a new link ends the old one, and a closed form looks like one that never was', async (t) => {
   const { path } = await start(t), gone = async (p: string) => { const r = await real(base + p); return [r.status, await r.text()]; }, never = await gone('/public/forms/nothing'), f = await post<any>('/form/renew'); assert.deepEqual(await gone(path), never);
   await put('/form', { ...settings, on: false }); assert.deepEqual(await gone(`/public/forms/${f.link.split('/').pop()}`), never); assert.equal(never[0], 404);
@@ -74,7 +74,7 @@ test('a place that a visitor left open is said plainly, and never guessed', asyn
   assert.equal(placed(e.title, e.place, ' in '), 'Wedding, place not known'); assert.equal(placed('Wedding', 'Hamilton', ' in '), 'Wedding in Hamilton');
   assert.equal(askOf(e, { label: 'Venue or place', ask: 'Do you have a place in mind?' }), 'Do you have a place in mind?'); assert.match(fill('At {place}.', { place: e.place }), /\[place\]/);
 });
-test('a moment from the server is shown on the studio’s own clock, also around midnight', async () => {
+test('a moment from the server is shown on the business’s own clock, also around midnight', async () => {
   const { studioTime } = await import('../src/app/session.ts'), zone = 'America/Toronto';
   assert.equal(studioTime('2026-12-14T08:32:10.5+00:00', zone), '2026-12-14T03:32'); assert.equal(studioTime('2026-07-01T04:05:00Z', zone), '2026-07-01T00:05'); assert.equal(studioTime('2026-12-14T04:59:00Z', zone), '2026-12-13T23:59'); assert.equal(studioTime('2026-12-14T10:30', zone), '2026-12-14T10:30');
 });

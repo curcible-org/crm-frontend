@@ -1,4 +1,4 @@
-// After the shoot (group 19) and message templates (group 20) of PHASE2.md.
+// After the job (group 19) and message templates (group 20) of PHASE2.md.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
@@ -31,7 +31,7 @@ test('19.2: before the last day it is not offered, and the server refuses it', a
   const { s, e, done } = await at(t, '2026-12-26'); assert.equal(canBeDone(s(), e()), false); assert.equal((await done()).ok, false); assert.equal(partOf(s(), e()), 'next');
   s().moreDays.e16 = ['2026-12-28']; setNow('2026-12-27T20:00'); assert.equal(canBeDone(s(), e()), false, 'a second day is still to come'); s().moreDays.e16 = []; assert.equal(canBeDone(s(), e()), true, 'on the day itself it is');
 });
-test('19.3: changing the studio’s list changes no shoot that is already done, and only an owner can', async (t) => {
+test('19.3: changing the business’s list changes no shoot that is already done, and only an owner can', async (t) => {
   const { s, run, done, sync } = await at(t, '2026-12-28'); await done(); const items = s().checklist!.filter((i) => i.text !== 'Ask for a review').concat({ text: 'Send the album proofs', days: 40 } as any);
   assert.ok((await run({ type: 'checklist', items: [{ text: 'A', days: -1 }] })).errors?.['items.0']); assert.equal((await run({ type: 'checklist', items })).ok, true); const other = s().events.find((x) => x.stage === 'booked' && x.day! < '2026-12-28' && x.id !== 'e16')!; await done(other.id);
   assert.ok(stepsOf(s(), 'e16').some((x) => x.text === 'Ask for a review')); assert.deepEqual(stepsOf(s(), other.id).map((x) => x.text).slice(-1), ['Send the album proofs']); assert.ok(sync);

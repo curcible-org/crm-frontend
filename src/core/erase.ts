@@ -14,7 +14,7 @@ export function talkText(g: Gone | null | undefined) {
 }
 /** What names only somebody like them, and is left as it is. */
 export function staysText({ lines = 0, facts = 0 }: Partial<Gone['kept']> = {}) {
-  const all = [...some(lines, 'line in a conversation', 'lines in conversations'), ...some(facts, 'thing Agent remembers', 'things Agent remembers')];
+  const all = [...some(lines, 'line in a conversation', 'lines in conversations'), ...some(facts, 'thing Wayland remembers', 'things Wayland remembers')];
   return all.length ? `${sayList(all)} ${lines + facts === 1 ? 'has only a name like theirs, and stays' : 'have only a name like theirs, and stay'}.` : '';
 }
 /** The record of somebody who only wrote a public post: no name, number or email, so they are no customer. */
