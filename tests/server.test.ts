@@ -92,7 +92,7 @@ test('removed from the open studio: nothing is read or saved there any more, and
   await session.loadMe(); assert.equal(session.space().endsWith(':s1'), true);
   const before = api.spaces.s1.state.events.length;
   api.spaces.s1.team = api.spaces.s1.team.filter((m) => m.user !== 'u1');
-  const r = await sync.run(add('k1')); assert.equal(r.ok, false); assert.match(r.message, /no longer open|Another studio is open/); assert.equal(api.spaces.s1.state.events.length, before); // which one depends on whether another request was refused first
+  const r = await sync.run(add('k1')); assert.equal(r.ok, false); assert.match(r.message, /no longer open|Another business is open/); assert.equal(api.spaces.s1.state.events.length, before); // which one depends on whether another request was refused first
   for (let i = 0; i < 40 && !session.space().endsWith(':s3'); i++) await new Promise((f) => setTimeout(f, 10));
   assert.equal(session.space().endsWith(':s3'), true); assert.equal(api.spaces.s3.state.events.length, 0);
 });
