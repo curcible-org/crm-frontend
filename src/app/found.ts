@@ -28,7 +28,7 @@ export const useFound = () => useSyncExternalStore((f) => { listeners.add(f); re
 export const foundNow = () => found;
 /** Another studio starts with nothing from the one before. Answers still on their way are dropped. */
 export function openFound(space: string) { if (space === where) return; where = space; clearTimeout(timer); set({ leads: null, searches: null, offline: false }); }
-const still = <T,>(p: Promise<T>) => { const here = where; return p.then((x) => { if (here !== where) throw new Error('Another studio is open now.'); return x; }); };
+const still = <T,>(p: Promise<T>) => { const here = where; return p.then((x) => { if (here !== where) throw new Error('Another business is open now.'); return x; }); };
 
 let asked = 0, shown = 0, readAt = 0;
 /** The same answer again changes nothing, so the page stays as it is. */
@@ -103,7 +103,7 @@ export function leftOut(r: Run): string {
 /** What to read and do next while there are no leads: it depends on how the last search went. */
 export function emptyText(runs: Run[]): [title: string, text: string] {
   const r = runs[0];
-  if (!r) return ['No leads found yet', 'Say what you photograph and where, then press Find leads. The best opportunities come first.'];
+  if (!r) return ['No leads found yet', 'Say what you do and where, then press Find leads. The best opportunities come first.'];
   if (!over(r)) return ['Looking for leads', 'They appear here as each source answers. You can leave this page.'];
   if (r.status === 'failed') return ['The last search did not work', 'Wait a few minutes, then search again. Your choices are kept.'];
   const out = leftOut(r), why = out && `${out} `;

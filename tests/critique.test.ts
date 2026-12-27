@@ -44,7 +44,7 @@ test('an event over two days takes a place on both', () => {
   assert.equal(sameDay(s, '2027-07-09', 'e8').length, 1);
   const t = yes(s, book('e8', { more: ['2027-06-11', DAY, ''] })); assert.deepEqual(['2027-06-11', DAY].map((d) => roomOn(t, d).booked.length), [1, 1]);
   const open = yes(s, { type: 'day', day: '2027-07-09', limit: 2, why: 'Two teams' });
-  assert.match(go(open, book('e8', { more: ['2027-07-09'] })).errors!.more, /You are already photographing Amara Nwosu/); assert.ok(go(open, book('e8', { by: 'kiran', more: ['2027-07-09'] })).ok);
+  assert.match(go(open, book('e8', { more: ['2027-07-09'] })).errors!.more, /You are already booked for Amara Nwosu/); assert.ok(go(open, book('e8', { by: 'kiran', more: ['2027-07-09'] })).ok);
   assert.match(go(yes(s, { type: 'day', day: '2027-06-11', limit: 0, why: 'Holiday' }), book('e8', { more: ['2027-06-11'] })).errors!.more, /closed on Fri, Jun 11, 2027: Holiday/);
 });
 test('moving or cancelling one of two shoots closes the extra place, so the next booking is asked again', () => {
@@ -58,7 +58,7 @@ test('moving or cancelling one of two shoots closes the extra place, so the next
 });
 test('a booking is changed under the same rules as a new one', () => {
   const two = yes(yes(makeStudio(), book('e9')), book('e8', second));
-  assert.match(go(two, book('e8', { change: true, by: 'you' })).errors!.by, /You are already photographing Sana/);
+  assert.match(go(two, book('e8', { change: true, by: 'you' })).errors!.by, /You are already booked for Sana/);
   assert.match(go(two, book('e2', { change: true })).message, /not booked any more/); assert.match(go(two, book('e8', { change: true, by: 'kiran' })).message, /Nothing is different/);
   const s = yes(two, book('e8', { change: true, by: 'kiran', amount: '4500', deposit: true })); assert.equal(s.bookings.e8.amount, 'CAD 4,500'); assert.match(s.history.at(-1)!.text, /Amount: CAD 4,200 to CAD 4,500/);
   assert.match(go(s, book('e8', { change: true, by: 'kiran', day: '2027-08-21' })).errors!.room, /Jaspreet Gill is already booked/);
@@ -162,9 +162,9 @@ test('a public reply does not ask again for what is known', () => {
   const s = makeStudio(), e = { ...s.events[0], channel: 'public' as const, contactId: null }, place = { label: ASK.place.label, ask: '' };
   assert.match(draftFor(s, { ...e, day: null, missing: [place] }), /message with the date and the place\?/); assert.match(draftFor(s, { ...e, day: '2027-06-12', missing: [place] }), /message with the place\?/); assert.match(draftFor(s, { ...e, day: '2027-06-12', missing: [] }), /private message\?/);
 });
-test('7.6: a line in a conversation names who in the studio said it', () => {
+test('7.6: a line in a conversation names who in the business said it', () => {
   makeStudio(); const was = TEAM; setTeam([{ id: 'you', name: 'You', full: 'Rae Lin', role: 'owner', role_title: '', shoots: true, signs_in: true }, { id: 'm2', name: 'Asha Raman', role: 'owner', role_title: '', shoots: true, signs_in: true }]);
-  assert.deepEqual(['you', 'Rae Lin', 'Asha Raman', 'Left Since', undefined].map((by) => speaker({ by })), ['You', 'You', 'Asha Raman', 'Left Since', 'The studio']); assert.deepEqual(['Rae Lin', 'Asha Raman', 'Left Since', undefined].map(byWhom), ['you', 'Asha Raman', 'Left Since', 'the studio']); setTeam([...TEAM, { ...TEAM[1], id: 'm3', name: 'Rae Lin' }]); assert.equal(speaker({ by: 'Rae Lin' }), 'Rae Lin'); setTeam([{ id: 'you', name: 'You', role: 'owner', role_title: '', shoots: true, signs_in: true }]); assert.equal(speaker({}), 'You'); setTeam(was);
+  assert.deepEqual(['you', 'Rae Lin', 'Asha Raman', 'Left Since', undefined].map((by) => speaker({ by })), ['You', 'You', 'Asha Raman', 'Left Since', 'The business']); assert.deepEqual(['Rae Lin', 'Asha Raman', 'Left Since', undefined].map(byWhom), ['you', 'Asha Raman', 'Left Since', 'the business']); setTeam([...TEAM, { ...TEAM[1], id: 'm3', name: 'Rae Lin' }]); assert.equal(speaker({ by: 'Rae Lin' }), 'Rae Lin'); setTeam([{ id: 'you', name: 'You', role: 'owner', role_title: '', shoots: true, signs_in: true }]); assert.equal(speaker({}), 'You'); setTeam(was);
 });
 test('a booked customer shows the booking, and no end of a quote', () => {
   const s = makeStudio(), e = s.events.find((x) => x.stage === 'booked')!, quote = { version: 1, amount: 'CAD 900', issued: '2026-12-01', expires: '2026-12-28' }, marks = milestones(s, { ...e, quote }).map((m) => m.label);

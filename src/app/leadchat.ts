@@ -1,5 +1,6 @@
 // The conversation with the Agent. The server keeps it. This is a copy for the screen, outside React, so leaving a page never loses an answer.
 import { useSyncExternalStore } from 'react';
+import { aTrade } from '../core/model.ts';
 import { ApiError, del, get, post, said } from './api.ts';
 import { distance } from './distance.ts';
 import { over, leftOut, loadLeads, readSearch, recentRuns, startSearch, type FoundLead, type Run, type Search } from './found.ts';
@@ -33,7 +34,7 @@ export const full = (s: Search) => words(s) + (s.details ? `. ${s.details}` : ''
 /** What a finished search says. It never makes cold contacts sound like requests. */
 export const found = (leads: { intent?: string | null }[]) => {
   const n = leads.length, asked = leads.filter((l) => l.intent === 'asked').length;
-  return `I found ${n} new ${n === 1 ? 'lead' : 'leads'}. ${asked ? `${asked} asked for a photographer.` : 'None of them has asked for a photographer, so treat them as first contacts.'}`;
+  return `I found ${n} new ${n === 1 ? 'lead' : 'leads'}. ${asked ? `${asked} asked for ${aTrade()}.` : `None of them has asked for ${aTrade()}, so treat them as first contacts.`}`;
 };
 
 let state: State = { items: [], thinking: false, offline: false };

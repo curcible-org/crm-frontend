@@ -7,7 +7,7 @@ import { inbox } from '../core/crm.ts';
 import { rowFor, speaker, stamp, type Stray } from '../core/studio.ts';
 import { ChannelIcon, Empty, Flag, Head, Ready, SameDay, Tile } from '../app/parts.tsx';
 import { Field, FormError, useErrorFocus } from '../app/forms.tsx';
-import { NextStep } from '../app/NextStep.tsx';
+import { DOUBT, NextStep } from '../app/NextStep.tsx';
 import { HeldOne, useHeld } from '../app/website.tsx';
 import { BY, focusOn, hasDraft, useForm, useKept, useStore } from '../app/store.tsx';
 
@@ -40,7 +40,7 @@ function Open({ row }: { row: Row }) {
   return <>
     <section className="thread" aria-label={`Conversation with ${row.who}`}>
       <header><a className="btn icon backbtn" href={href('inbox')} aria-label="Back to Inbox"><ArrowLeft aria-hidden className="i" /></a><Tile day={row.day} note={row.date} /><div><h2 tabIndex={-1}>{row.who}</h2><p>{placed(row.title, row.place)}</p></div><a className="btn" href={href('record', row.id)}>Open record</a></header>
-      <ol ref={box} tabIndex={0} aria-label="Messages">{talk.map((m, i) => <li key={i} className={m.from}><p className="by">{m.from === 'customer' ? (row.event!.contactId ? row.who.split(' ')[0] : 'They') : speaker(m)}, {stamp(m.at)}, by {BY[m.channel].toLowerCase()}{m.via && `, from ${m.via}`}</p><p>{m.text}</p></li>)}</ol>
+      <ol ref={box} tabIndex={0} aria-label="Messages">{talk.map((m, i) => <li key={i} className={m.from}><p className="by">{m.from === 'customer' ? (row.event!.contactId ? row.who.split(' ')[0] : 'They') : speaker(m)}, {stamp(m.at)}, by {BY[m.channel].toLowerCase()}{m.via && `, from ${m.via}`}{m.doubt && ', sender not confirmed'}</p><p>{m.text}</p>{m.doubt && <small className="hint">{DOUBT}</small>}</li>)}</ol>
     </section>
     <aside className="reply" aria-label="What to do"><SameDay row={row} /><NextStep row={row} /></aside>
   </>;
@@ -52,7 +52,7 @@ function Place({ m }: { m: Stray }) {
   const choice = (e: (typeof live)[number]) => <label key={e.id}><input type="radio" name="who" checked={who === e.id} onChange={() => setWho(e.id)} aria-invalid={f.errors?.eventId ? true : undefined} /><span><strong>{labelOf(state, e)}</strong> {e.title}, {eventDate(e)}{e.stage === 'booked' && ', booked'}</span></label>;
   return <>
     <section className="thread" aria-label={`Message from ${m.from}`}><header><a className="btn icon backbtn" href={href('inbox')} aria-label="Back to Inbox"><ArrowLeft aria-hidden className="i" /></a><div><h2 tabIndex={-1}>{m.from}</h2><p>Nobody on file has this {m.channel === 'email' ? 'address' : 'number'}</p></div></header>
-      <ol aria-label="Messages"><li className="customer"><p className="by">{m.from}, {stamp(m.at)}, by {BY[m.channel].toLowerCase()}</p><p>{m.text}</p></li></ol></section>
+      <ol aria-label="Messages"><li className="customer"><p className="by">{m.from}, {stamp(m.at)}, by {BY[m.channel].toLowerCase()}{m.doubt && ', sender not confirmed'}</p><p>{m.text}</p></li></ol>{m.doubt && <p className="hint">{DOUBT}</p>}</section>
     <aside className="reply" aria-label="What to do"><section className="next" data-form="place"><h2 tabIndex={-1}>Who is this from?</h2><p className="why">The customer’s own contact details do not change.</p>
       <form ref={ref} noValidate onSubmit={(x) => { x.preventDefault(); void f.send({ type: 'settle', key: f.key, strayId: m.id, eventId: who }); }}>
         <FormError text={f.errors?.form ?? f.errors?.eventId} />

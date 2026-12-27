@@ -1,5 +1,5 @@
 // Pure rules shared by every study. No study has its own ordering, validation or transitions.
-import { NOW, STUDIO, TODAY, aChannel, clock, daysBetween, eventDate, longDate, minutesSince, shortDate } from './model.ts';
+import { trades, NOW, STUDIO, TODAY, aChannel, clock, daysBetween, eventDate, longDate, minutesSince, shortDate } from './model.ts';
 import type { Channel, EventRec, Restriction, Source, State, Task } from './model.ts';
 import { ASK } from './asks.ts';
 export { TOMORROW } from './model.ts';
@@ -119,11 +119,11 @@ function firstReply(e: EventRec): string {
   return said.includes('?') ? '[Answer their question here]' : 'We will check the calendar and reply with a price.';
 }
 export function draftFor(s: State, e: EventRec): string {
-  if (e.channel === 'public') return `Hello, ${STUDIO} here. We photograph celebrations like this one. Could you send us a private message${openOnes(e)}? We will reply there with a price.`;
+  if (e.channel === 'public') return `Hello, ${STUDIO} here. We do work like this. Could you send us a private message${openOnes(e)}? We will reply there with a price.`;
   const hi = hello(s, e), asks = e.missing.map((m) => askOf(e, m)).join(' '), what = e.title.toLowerCase();
   if (openTasks(s, e.id).some((t) => t.purpose === 'review-reply')) return `${hi}, this is ${STUDIO}. Thank you for your reply about your ${what}. ${asks}`.trim();
   // They never wrote, so nothing may sound like an answer. The name can be a business, so it is used whole.
-  if (openTasks(s, e.id).some((t) => t.purpose === 'introduce')) return `${hello(s, e, 'Hello')}, this is ${STUDIO}. I am writing to introduce us: we are photographers. If you need photographs, may I send you a few examples of our work?`;
+  if (openTasks(s, e.id).some((t) => t.purpose === 'introduce')) return `${hello(s, e, 'Hello')}, this is ${STUDIO}. I am writing to introduce us: we are ${trades()}. May I send you a few examples of our work?`;
   if (e.quote) return `${hi}, this is ${STUDIO}. I am checking in on the quote we sent on ${longDate(e.quote.issued)} for your ${what}. Would you like anything changed? It is valid until ${longDate(e.quote.expires)}. ${asks}`.trim();
   const about = `your ${what}${e.day ? ` on ${longDate(e.day)}` : ''}`;
   if (e.headline) return `${hi}, this is ${STUDIO}. I saw your post about ${about}. ${asks && `${asks} `}We will check the calendar and reply with a price.`;
@@ -163,7 +163,7 @@ export type Command =
   | { type: 'defer'; key: string; sourceId: string; on: string; reason: string }
   | { type: 'dismiss'; key: string; sourceId: string; reason: string }
   | { type: 'resolvePartial'; key: string; sourceId: string; decision: 'link' | 'separate' }
-  | { type: 'addEnquiry'; key: string; name: string; via: Channel; address: string; celebration: string; city: string; day: string; referral: string; words: string; contactId?: string; sure?: boolean; strayId?: string };
+  | { type: 'addEnquiry'; key: string; name: string; via: Channel; address: string; celebration: string; city: string; day: string; referral: string; heard?: string; words: string; contactId?: string; sure?: boolean; strayId?: string };
 export interface Result { state: State; ok: boolean; message: string; errors?: Record<string, string>; replayed?: boolean; subjectId?: string }
 
 const no = (state: State, errors: Record<string, string>): Result => ({ state, ok: false, message: Object.values(errors)[0], errors });
@@ -288,7 +288,7 @@ export function apply(prev: State, cmd: Command): Result {
       const c = { id: id('c'), name: cmd.name.trim() }; s.contacts.push(c);
       const e: EventRec = {
         id: id('e'), title: cmd.celebration.trim(), place: cmd.city.trim(), contactId: c.id, day: cmd.day || null, dayNote: cmd.day ? undefined : 'Date not confirmed', owner: 'you', channel: cmd.via, address: a, stage: 'new',
-        receivedAt: NOW, origin: 'Added by hand', words: cmd.words.trim() || undefined, referral: cmd.referral || undefined, missing: [...(cmd.day ? [] : [ASK.date]), ASK.budget, ASK.place],
+        receivedAt: NOW, origin: 'Added by hand', words: cmd.words.trim() || undefined, referral: cmd.referral || undefined, ...(cmd.heard && { heard: cmd.heard }), missing: [...(cmd.day ? [] : [ASK.date]), ASK.budget, ASK.place],
       };
       s.events.push(e); s.sources.push({ id: id('m'), kind: 'manual', ref: key, receivedAt: NOW, eventId: e.id, status: 'linked' });
       s.tasks.push({ id: id('t'), eventId: e.id, purpose: 'respond', state: 'open', due: NOW, timed: true, why: cmd.referral ? `Referred by ${cmd.referral}, no reply yet` : 'Added by hand, no reply yet' });

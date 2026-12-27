@@ -1,25 +1,31 @@
 import { Suspense, lazy, useEffect, useRef, useState, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Bell, Camera, ContactRound, CalendarDays, ChartNoAxesColumn, Inbox as InboxIcon, Menu as MenuIcon, Plus, Search, Settings as SettingsIcon, SquareKanban, Sun, Telescope, Users, X, type LucideIcon } from 'lucide-react';
+import { CalendarDays, ChartNoAxesColumn, Inbox as InboxIcon, Menu as MenuIcon, Plus, Search, Settings as SettingsIcon, Sun, Telescope, Users, X, type LucideIcon } from 'lucide-react';
 import { ChatPanel } from './app/ChatPanel.tsx';
 import { Find } from './app/Find.tsx';
 import { Forms } from './app/forms.tsx';
-import { Failsafe, Head, Seal, Toast, todayCount } from './app/parts.tsx';
+import { Failsafe, Head, Mark, Seal, Toast, todayCount } from './app/parts.tsx';
+import { PausedNote } from './app/mail.tsx';
 import { Account } from './app/Account.tsx';
-import { loadMe, spaceOf, useMe, useSession } from './app/session.ts';
+import { quiet } from './app/alerts.tsx';
+import { beforeLeaving, loadMe, spaceOf, useAgent, useMe, useSession } from './app/session.ts';
 import { StoreProvider, focusOn, useStore, type Route } from './app/store.tsx';
 import { inbox } from './core/crm.ts';
 import { Closing, GATES, Gate, Invite } from './pages/Gate.tsx';
 import './app/app.css';
+// The look somebody chose on this device, set before anything is drawn. The public form does not load this file and stays light.
+document.documentElement.dataset.theme = localStorage.getItem('theme') === 'dark' ? 'dark' : 'light';
 import './app/stage2.css';
 import './app/work.css';
 
-// Three groups: people to answer and to find, days to fill, and looking back.
+// Six places and Settings. Pages about the same thing sit together as tabs under one name.
 const NAV: [string, string, LucideIcon][][] = [
-  [['today', 'Today', Sun], ['inbox', 'Inbox', InboxIcon], ['followups', 'Follow-ups', Bell], ['finder', 'Lead Finder', Telescope], ['leads', 'Leads', Users], ['customers', 'Customers', ContactRound]],
-  [['pipeline', 'Pipeline', SquareKanban], ['calendar', 'Calendar', CalendarDays], ['bookings', 'Bookings', Camera]],
-  [['reports', 'Reports', ChartNoAxesColumn], ['settings', 'Settings', SettingsIcon]],
+  [['today', 'Today', Sun], ['inbox', 'Inbox', InboxIcon], ['leads', 'People', Users], ['calendar', 'Calendar', CalendarDays], ['finder', 'Find customers', Telescope], ['reports', 'Reports', ChartNoAxesColumn]],
+  [['settings', 'Settings', SettingsIcon]],
 ];
+const SUB: Record<string, [string, string][]> = { today: [['today', 'Today'], ['followups', 'Coming up']], leads: [['leads', 'Enquiries'], ['pipeline', 'Board'], ['customers', 'Customers']], calendar: [['calendar', 'Calendar'], ['bookings', 'Booked jobs']] };
+/** The menu place each tab belongs to. */
+const HOME: Record<string, string> = { ...Object.fromEntries(Object.entries(SUB).flatMap(([place, tabs]) => tabs.map(([id]) => [id, place]))), import: 'settings' };
 // Each page is loaded when it is first opened. The others follow when the browser has nothing else to do.
 const FILES = {
   today: () => import('./pages/Today.tsx').then((m) => m.Today), inbox: () => import('./pages/Inbox.tsx').then((m) => m.Inbox), followups: () => import('./pages/FollowUps.tsx').then((m) => m.FollowUps), leads: () => import('./pages/Leads.tsx').then((m) => m.Leads),
@@ -29,16 +35,16 @@ const FILES = {
 const PAGES: Record<string, ComponentType> = Object.fromEntries(Object.entries(FILES).map(([id, load]) => [id, lazy(() => load().then((page) => ({ default: page })))]));
 /** The page’s own heading and grey lines stay in place while it loads. */
 const Opening = ({ title }: { title: string }) => <div className="page"><Head title={title} /><div className="reading" role="status"><span className="sr">Opening {title}</span><i /><i /><i /><i /></div></div>;
-/** The four that fit at the bottom of a phone. */
-const SHORT = ['today', 'leads', 'inbox', 'calendar'].map((id) => NAV.flat().find((x) => x[0] === id)!);
+/** The ones at the bottom of a phone, around the Ask button. Calendar takes its place where the assistant is off. */
+const SHORT = ['today', 'inbox', 'leads', 'calendar'].map((id) => NAV.flat().find((x) => x[0] === id)!);
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
-const TITLES: Record<string, string> = { record: 'Customer record', import: 'Import customers', ...Object.fromEntries(NAV.flat().map(([id, label]) => [id, label])) };
+const TITLES: Record<string, string> = { record: 'Customer record', import: 'Import customers', ...Object.fromEntries([...NAV.flat(), ...Object.values(SUB).flat()].map(([id, label]) => [id, label])) };
 
 function App() {
-  const { route, href, state, open, load, kept } = useStore(), [menu, setMenu] = useState(false), [finding, setFinding] = useState(false), main = useRef<HTMLElement>(null), Page = PAGES[route.page], me = useMe();
+  const { route, href, state, open, load, kept } = useStore(), [menu, setMenu] = useState(false), [finding, setFinding] = useState(false), main = useRef<HTMLElement>(null), Page = PAGES[route.page], me = useMe(), agent = useAgent();
   // A record belongs to the page it was opened from, in the menu and in its way back.
   if (route.page !== 'record') { kept.set('from', ['settings', 'import'].includes(route.page) ? 'today' : route.page); kept.set('fromId', route.page === 'customers' ? route.id : undefined); }
-  const here = route.page === 'record' ? (kept.get('from') as string) ?? 'today' : route.page === 'import' ? 'settings' : route.page;
+  const at = route.page === 'record' ? (kept.get('from') as string) ?? 'today' : route.page, here = HOME[at] ?? at, tabs = route.page === 'record' ? undefined : SUB[here];
   const counts: Record<string, number> = load === 'ready' ? { today: todayCount(state), inbox: inbox(state).filter((t) => t.needs).length + state.strays.length } : {};
   const find = () => { setMenu(false); setFinding(true); };
   useEffect(() => {
@@ -55,8 +61,8 @@ function App() {
         <nav aria-label="Main">{NAV.map((g, i) => <div key={i}>{g.map(link)}</div>)}</nav>
         <Account />
       </aside>
-      <main ref={main} key={`${route.page}/${['inbox', 'settings'].includes(route.page) ? '' : route.id ?? ''}`}>{Page ? <Suspense fallback={<Opening title={TITLES[route.page]} />}><Page /></Suspense> : <div className="page"><h1 tabIndex={-1}>There is no page here</h1><a className="btn" href={href('today')}>Go to Today</a></div>}</main>
-      <nav className="bottom" aria-label="Main, short">{SHORT.map(link)}<button aria-expanded={menu} aria-controls="menu" onClick={() => setMenu(!menu)}>{menu ? <X aria-hidden className="i" /> : <MenuIcon aria-hidden className="i" />}<span>{menu ? 'Close' : 'More'}</span></button></nav>
+      <main ref={main} key={`${route.page}/${['inbox', 'settings'].includes(route.page) ? '' : route.id ?? ''}`}><PausedNote page={route.page} />{tabs && <nav className="places" aria-label={`In ${NAV.flat().find((x) => x[0] === here)![1]}`}>{tabs.map(([id, label]) => <a key={id} href={href(id)} aria-current={route.page === id ? 'page' : undefined}>{label}</a>)}</nav>}{Page ? <Suspense fallback={<Opening title={TITLES[route.page]} />}><Page /></Suspense> : <div className="page"><h1 tabIndex={-1}>There is no page here</h1><a className="btn" href={href('today')}>Go to Today</a></div>}</main>
+      <nav className="bottom" aria-label="Main, short">{SHORT.slice(0, 2).map(link)}{agent ? <button className="askbtn" aria-label="Ask Wayland" onClick={() => { setMenu(false); dispatchEvent(new Event('agent-open')); }}><span><Mark size={24} /></span>Ask</button> : link(SHORT[3])}{link(SHORT[2])}<button aria-expanded={menu} aria-controls="menu" onClick={() => setMenu(!menu)}>{menu ? <X aria-hidden className="i" /> : <MenuIcon aria-hidden className="i" />}<span>{menu ? 'Close' : 'More'}</span></button></nav>
     </div>
     <Toast />{finding && <Find shut={() => setFinding(false)} />}
   </div>;
@@ -113,4 +119,5 @@ function Root() {
     <div className="withchat"><App />{chat && me.workspace.assistant !== false && <ChatPanel shut={() => show(false)} />}</div><Forms />
   </div></StoreProvider>;
 }
+beforeLeaving(quiet);
 createRoot(document.getElementById('root')!).render(<Failsafe><Root /></Failsafe>);

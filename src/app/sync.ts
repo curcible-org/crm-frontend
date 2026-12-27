@@ -70,7 +70,7 @@ export class Sync {
     }
     try {
       const r = await post<Reply>('/commands', { command: command.type === 'logContact' && sent.trim() ? { ...command, sent } : command, seen: this.version });
-      if (this.over) return { ok: false, message: 'You changed studio.', errors: { form: 'You changed studio.' } };
+      if (this.over) return { ok: false, message: 'You changed business.', errors: { form: 'You changed business.' } };
       this.take(r); this.tell();
       return { ok: r.ok, message: r.message, errors: r.errors, replayed: r.replayed, subjectId: r.subject_id ?? undefined, matches: r.matches };
     } catch (e) {

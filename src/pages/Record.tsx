@@ -6,23 +6,24 @@ import { owesAnswer, placed, startWith, type Row } from '../core/rules.ts';
 import { daysOf } from '../core/capacity.ts';
 import { buildToday, clock, daysLeft, historyFor, milestones, rowFor, speaker, stamp, topRow, type Archived } from '../core/studio.ts';
 import { AgentOpen, Also, Empty, Flag, Menu, Owner, Ready, SameDay, Tile } from '../app/parts.tsx';
-import { Latest, NextStep } from '../app/NextStep.tsx';
+import { DOUBT, Latest, NextStep } from '../app/NextStep.tsx';
 import { useFound } from '../app/found.ts';
 import { Perhaps } from '../app/people.tsx';
 import { Money } from '../app/payments.tsx';
 import { AfterShoot, useDone } from '../app/after.tsx';
 import { isDone } from '../core/after.ts';
+import { CallTime } from '../app/calls.tsx';
 import { Quotes } from '../app/quotes.tsx';
 import { web } from '../app/reallead.ts';
 import { useMe } from '../app/session.ts';
 import { BY, focusOn, useStore } from '../app/store.tsx';
 import { FoundRecord } from './FoundRecord.tsx';
 
-const PLACES: { [page: string]: string } = { today: 'Today', inbox: 'Inbox', followups: 'Follow-ups', pipeline: 'Pipeline', calendar: 'Calendar', bookings: 'Bookings', finder: 'Lead Finder', reports: 'Reports', leads: 'Leads', customers: 'Customers' };
+const PLACES: { [page: string]: string } = { today: 'Today', inbox: 'Inbox', followups: 'Coming up', pipeline: 'Board', calendar: 'Calendar', bookings: 'Booked jobs', finder: 'Find customers', reports: 'Reports', leads: 'Leads', customers: 'Customers' };
 export function Record() {
   const owner = useMe().workspace.role === 'owner', { state, route, href, open, kept, load } = useStore(), row = rowFor(state, route.id ?? ''), queue = buildToday(state).queue, { leads, offline: unread } = useFound(), mark = useDone(), lost = leads?.find((l) => l.id === route.id), moved = lost?.status === 'taken' ? lost.event_id : undefined;
   useEffect(() => { if (!row && moved) location.replace(href('record', moved)); }, [moved, !!row]);
-  if (!row) { const gone = state.archive.find((a) => a.id === route.id); return gone ? <Closed a={gone} /> : lost ? <FoundRecord key={lost.id} lead={lost} /> : load !== 'ready' || (!leads && !unread) ? <div className="page record"><h1 className="sr" tabIndex={-1}>Customer record</h1><Ready what="this record"><div className="reading" role="status"><span className="sr">Reading this record</span><i /><i /><i /></div></Ready></div> : <div className="page"><h1 tabIndex={-1}>This record is no longer here</h1><Empty title="It may have been removed, or it belongs to another studio." action={<a className="btn" href={href('leads')}>Go to Leads</a>} /></div>; }
+  if (!row) { const gone = state.archive.find((a) => a.id === route.id); return gone ? <Closed a={gone} /> : lost ? <FoundRecord key={lost.id} lead={lost} /> : load !== 'ready' || (!leads && !unread) ? <div className="page record"><h1 className="sr" tabIndex={-1}>Customer record</h1><Ready what="this record"><div className="reading" role="status"><span className="sr">Reading this record</span><i /><i /><i /></div></Ready></div> : <div className="page"><h1 tabIndex={-1}>This record is no longer here</h1><Empty title="It may have been removed, or it belongs to another business." action={<a className="btn" href={href('leads')}>Go to Leads</a>} /></div>; }
   const e = row.event!, i = queue.findIndex((r) => r.id === row.id), name = (r: Row) => r.who, lead = e.stage !== 'booked', quoted = e.stage === 'quoted', unanswered = owesAnswer(row.task), mine = lead && e.owner, days = daysOf(state, e), from = kept.get('from') as string, person = from === 'customers' ? state.contacts.find((c) => c.id === kept.get('fromId')) : undefined;
   // Whoever was opened from today’s list keeps their place in it, so the next person is one press away after saving.
   if (i >= 0) kept.set('run', { id: row.id, at: i });
@@ -55,7 +56,7 @@ export function Record() {
       <div className="diary"><Also row={row} />{e.contactId && <Perhaps id={e.contactId} />}
         <Diary row={row} />
       </div>
-      <div className="beside"><Latest row={row} /><NextStep row={row} /><AfterShoot event={e} /><Money id={e.id} /><Quotes event={e} /><Facts row={row} /></div>
+      <div className="beside"><Latest row={row} /><NextStep row={row} /><CallTime key={`call${e.id}`} event={e} /><AfterShoot event={e} /><Money id={e.id} /><Quotes event={e} /><Facts row={row} /></div>
     </div></Ready>
   </div>;
 }
@@ -75,18 +76,19 @@ function Diary({ row }: { row: Row }) {
   const { state } = useStore(), e = row.event!, talk = state.threads[e.id] ?? [], marks = milestones(state, e);
   const spine = [...talk.map((m) => ({ at: m.at, m, k: null })), ...marks.filter((k) => k.kind !== 'today' && !(k.kind === 'past' && talk.some((m) => m.at.slice(0, 10) === k.day))).map((k) => ({ at: `${k.day}T${k.day > TODAY ? '23:59' : '00:00'}`, m: null, k })), { at: `${TODAY}T23:58`, m: null, k: null }].sort((x, y) => x.at.localeCompare(y.at));
   return <section><h2>Timeline</h2><ol className="spine">{spine.map(({ m, k }, n) => m
-    ? <li key={n} className={m.from}><time>{month(m.at)} {dayNum(m.at)}<small>{clock(m.at)}</small></time><div><p className="by">{m.from === 'customer' ? (e.contactId ? row.who : 'They') : speaker(m)}, by {BY[m.channel].toLowerCase()}{m.via && `, from ${m.via}`}</p><p>{m.text}</p></div></li>
+    ? <li key={n} className={m.from}><time>{month(m.at)} {dayNum(m.at)}<small>{clock(m.at)}</small></time><div><p className="by">{m.from === 'customer' ? (e.contactId ? row.who : 'They') : speaker(m)}, by {BY[m.channel].toLowerCase()}{m.via && `, from ${m.via}`}{m.doubt && ', sender not confirmed'}</p><p>{m.text}</p>{m.doubt && <small className="hint">{DOUBT}</small>}</div></li>
     : k ? <li key={n} className={`mark ${k.kind}`}><time>{month(k.day)} {dayNum(k.day)}</time><p><strong>{k.label}</strong>{k.day > TODAY && ` ${daysLeft(k.day)}`}</p></li>
     : <li key={n} className="now"><span>Today, {month(TODAY)} {dayNum(TODAY)}</span></li>)}</ol>
     {!talk.length && <p className="hint">No messages are kept for this event.</p>}</section>;
 }
 function Facts({ row }: { row: Row }) {
-  const { state, open } = useStore(), e = row.event!;
+  const { state, open } = useStore(), e = row.event!, also = row.blocked ? [] : state.contacts.find((c) => c.id === e.contactId)?.ways?.map((w) => w.address).filter((a) => a !== e.address);
   return <section className="facts"><h2>Details</h2><dl>
     <div><dt>Stage</dt><dd>{{ new: 'New', contacted: 'Contacted', replied: 'Replied', quoted: 'Quoted', booked: 'Booked' }[e.stage]}</dd></div>
     {state.known[e.id]?.map((k) => <div key={k.label}><dt>{k.label}</dt><dd>{k.value}</dd></div>)}
     {<div><dt>Reply by</dt><dd>{BY[e.channel]}{e.address ? `, ${e.address}` : ''}</dd></div>}
+    {!!also?.length && <div><dt>Or by</dt><dd>{also.join(', ')}</dd></div>}
     {e.missing.length > 0 && <div><dt>Missing</dt><dd>{e.missing.map((m) => m.label).join(', ')}</dd></div>}
-    <div><dt>Came from</dt><dd>{e.origin}{e.ref ? `, ${e.ref}` : ''}{e.referral ? `. Referred by ${e.referral}` : ''}{web(e.link ?? null) && <>. <a className="link" href={web(e.link!)!} target="_blank" rel="noopener noreferrer">Open the original</a></>}</dd></div>
+    <div><dt>Came from</dt><dd>{e.heard ? `${e.heard}, by ` : ''}{e.heard ? e.origin.toLowerCase() : e.origin}{e.ref ? `, ${e.ref}` : ''}{e.referral ? `. Referred by ${e.referral}` : ''}{web(e.link ?? null) && <>. <a className="link" href={web(e.link!)!} target="_blank" rel="noopener noreferrer">Open the original</a></>}</dd></div>
   </dl><p className="acts"><button className="btn small" onClick={() => open('details', row)}>Edit</button></p><details className="plainopen"><summary>History</summary><ol className="hist">{historyFor(state, row).map((h) => <li key={h.id}><time>{stamp(h.at)}</time><span>{h.text}. {h.by}</span></li>)}</ol></details></section>;
 }

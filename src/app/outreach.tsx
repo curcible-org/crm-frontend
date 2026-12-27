@@ -16,7 +16,7 @@ const path = (l: FoundLead, x: string) => `/leads/${encodeURIComponent(l.id)}/${
 const Out = ({ to, children, cls = 'link' }: { to: string; children: ReactNode; cls?: string }) => <a className={cls} href={to} target="_blank" rel="noopener noreferrer">{children}</a>;
 type P = { lead: FoundLead; /** reads the lead again */ again: () => void };
 
-const FROM = { post: 'They wrote it in their post', hand: 'Added by your studio' };
+const FROM = { post: 'They wrote it in their post', hand: 'Added by your business' };
 /** How to reach them, and where each detail comes from. */
 export function Contact({ lead: l, again }: P) {
   const [open, setOpen] = useState(false), p = `${l.id}:contact:`, from = (k: 'name' | 'email' | 'phone' | 'profile') => { const x = l.contact?.from?.[k]; return <small>{x ? FROM[x] : `From ${sourceOf(l)}, found by the search`}</small>; };
@@ -64,7 +64,7 @@ export function Write({ lead: l, again }: P) {
       {canMail && there && <Seg label="Send it by" value={email ? 'email' : 'by_hand'} set={setWay} options={[['email', 'Email'], ['by_hand', app === 'Facebook' ? 'Facebook' : 'Their page']]} />}
       {email && <Field label="Subject" error={x?.subject}>{(a) => <input {...a} type="text" maxLength={150} value={subject} onChange={(e) => setAbout(e.target.value)} />}</Field>}
       <Field label="Message" hint="The app wrote this from what it knows about them. Read it, and change what isn’t right.">{(a) => <textarea {...a} rows={7} maxLength={4500} value={text} onChange={(e) => setText(e.target.value)} />}</Field>
-      {l.email && !mail && <p className="hint">The app cannot send emails for your studio yet. Copy the message, or <a className="link" href={`mailto:${encodeURIComponent(l.email)}`}>write from your own mailbox</a>.</p>}
+      {l.email && !mail && <p className="hint">No mailbox is connected yet. An owner can do that in Settings, under Email. Copy the message, or <a className="link" href={`mailto:${encodeURIComponent(l.email)}`}>write from your own mailbox</a>.</p>}
       <p className="acts">{email ? <button className="btn" disabled={!text.trim() || !subject.trim()} onClick={() => turn(true)}><Mail aria-hidden className="i" />Look it over</button> : <button className="btn" disabled={!text.trim()} onClick={() => void copy()}><Copy aria-hidden className="i" />Copy the message</button>}</p>
       {!l.form_link && <p className="hint">An owner can open the website form in Settings. New drafts then have a link to it, and what people send there arrives in your Inbox.</p>}
       <p className="hint">Nothing is sent yet.</p></>

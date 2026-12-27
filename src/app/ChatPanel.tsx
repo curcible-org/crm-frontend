@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ArrowUp, Bot, Check, ChevronDown, CircleAlert, Copy, ExternalLink, Globe, LoaderCircle, Mail, Minus, PenLine, Phone, Search, SquarePen, Star, User, X, type LucideIcon } from 'lucide-react';
+import { ArrowUp, Check, ChevronDown, CircleAlert, Copy, ExternalLink, Globe, LoaderCircle, Mail, Minus, PenLine, Phone, Search, SquarePen, Star, User, X, type LucideIcon } from 'lucide-react';
 import { labelOf } from '../core/rules.ts';
 import { contactBasis } from './basis.ts';
-import { Seg } from './parts.tsx';
+import { Mark, Seg } from './parts.tsx';
 import { freshLeads, loadFound, useFound } from './found.ts';
+import { useMe } from './session.ts';
 import { useKept, useStore } from './store.tsx';
 import { sourceName, ask, begin, clients, decline, edit, full, loadChat, over, restart, service, useLeadChat, words, type FoundLead, type Item, type Run, type Search as Wanted } from './leadchat.ts';
 import { saidIt, town, web } from './reallead.ts';
 
-const TIPS: [string, LucideIcon][] = [['What needs me today?', Star], ['Which leads should I call first?', Phone], ['Draft a message to my top lead', PenLine], ['Find new clients for me', Search]];
+export const TIPS: [string, LucideIcon][] = [['What needs me today?', Star], ['Which leads should I call first?', Phone], ['Draft a message to my top lead', PenLine], ['Find new clients for me', Search]];
 const STEPS: [string, string][] = [['load_profile', 'Read your profile'], ['planner', 'Plan the searches'], ['collect', 'Search each source'], ['enrich', 'Look for email addresses'], ['dedupe', 'Remove repeats'], ['score', 'Score each lead']];
 
 const strength = (n: number) => (n >= 0.7 ? ['strong', 'Strong match'] : n >= 0.5 ? ['fair', 'Possible match'] : ['low', 'Weak match']);
@@ -92,7 +93,7 @@ const fit = (w: number) => Math.round(Math.max(MIN, Math.min(w, innerWidth - PAG
 /** The panel's left edge: drag it, use the arrow keys, or double-click for the normal width. */
 function Edge({ width, set }: { width: number | null; set: (w: number | null) => void }) {
   const now = (el: HTMLElement) => el.parentElement!.getBoundingClientRect();
-  return <div className="edge" role="separator" aria-orientation="vertical" aria-label="Resize Agent" aria-valuenow={width ?? 390} aria-valuemin={MIN} aria-valuemax={Math.max(MIN, innerWidth - PAGE)} tabIndex={0} title="Drag to resize. Double-click to reset."
+  return <div className="edge" role="separator" aria-orientation="vertical" aria-label="Resize Wayland" aria-valuenow={width ?? 390} aria-valuemin={MIN} aria-valuemax={Math.max(MIN, innerWidth - PAGE)} tabIndex={0} title="Drag to resize. Double-click to reset."
     onPointerDown={(e) => { if (e.button) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); }}
     onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) set(fit(now(e.currentTarget).right - e.clientX)); }}
     onDoubleClick={() => set(null)}
@@ -102,23 +103,24 @@ function Edge({ width, set }: { width: number | null; set: (w: number | null) =>
 /** The assistant, beside every page. */
 export function ChatPanel({ shut }: { shut: () => void }) {
   const { items, thinking, offline: cut } = useLeadChat(), { leads, offline: unread } = useFound(), saved = leads?.length ?? null, offline = cut || unread, [text, type] = useKept('chat:draft', ''), log = useRef<HTMLDivElement>(null), last = items.at(-1), before = items.at(-2), asked = before?.kind === 'me' ? before.text : '';
+  const me = useMe();
   const [width, setWidth] = useState<number | null>(() => Number(localStorage.getItem(WIDTH)) || null);
   useEffect(() => { if (width) localStorage.setItem(WIDTH, String(width)); else localStorage.removeItem(WIDTH); }, [width]);
   const send = (t: string) => { if (thinking || !t.trim()) return; type(''); void ask(t); };
   // New things come into view. A long answer is shown from its start.
   useEffect(() => { const el = log.current!; const b = last?.kind === 'bot' && !thinking ? [...el.querySelectorAll<HTMLElement>('.bot')].at(-1) : null; el.scrollTop = b ? Math.max(0, b.offsetTop - 60) : el.scrollHeight; }, [items.length, thinking]);
-  return <aside className="chat" aria-label="Agent" style={width ? { '--chat': `${width}px` } as CSSProperties : undefined} onKeyDown={(e) => { if (e.key === 'Escape') shut(); }}>
+  return <aside className="chat" aria-label="Wayland, your assistant" style={width ? { '--chat': `${width}px` } as CSSProperties : undefined} onKeyDown={(e) => { if (e.key === 'Escape') shut(); }}>
     <Edge width={width} set={setWidth} />
-    <header><span className="face"><Bot aria-hidden className="i" /></span><div><h2 tabIndex={-1}>Agent</h2><p role="status" className={offline ? 'cut' : ''}>{offline ? 'Not connected' : saved === null ? 'Connecting…' : `${saved} ${saved === 1 ? 'lead' : 'leads'} saved`}</p></div>{offline && <button className="btn small" onClick={() => { loadFound(); void loadChat(); }}>Try again</button>}{items.length > 0 && <button className="btn icon" aria-label="New conversation" title="New conversation" disabled={thinking} onClick={() => void restart()}><SquarePen aria-hidden className="i" /></button>}<button className="btn icon" aria-label="Close Agent" title="Close" onClick={shut}><X aria-hidden className="i" /></button></header>
+    <header><span className="face"><Mark /></span><div><h2 tabIndex={-1}>Wayland</h2><p role="status" className={offline ? 'cut' : ''}>{offline ? 'Not connected' : saved === null ? 'Connecting…' : `${saved} ${saved === 1 ? 'lead' : 'leads'} saved`}</p></div>{offline && <button className="btn small" onClick={() => { loadFound(); void loadChat(); }}>Try again</button>}{items.length > 0 && <button className="btn icon" aria-label="New conversation" title="New conversation" disabled={thinking} onClick={() => void restart()}><SquarePen aria-hidden className="i" /></button>}<button className="btn icon" aria-label="Close Agent" title="Close" onClick={shut}><X aria-hidden className="i" /></button></header>
     <div className="chatlog" ref={log} role="log" aria-label="Conversation" tabIndex={0}>
-      {!items.length && <div className="hello"><h3>Who should we find today?</h3><p>{saved ? `Ask about your ${saved} saved leads, or describe who you want next.` : 'Tell me what you photograph and where, and I’ll look for people who might hire you.'}</p>
+      {!items.length && <div className="hello"><h3>Who should we find today?</h3><p>{saved ? `Ask about your ${saved} saved leads, or describe who you want next.` : me.workspace.searches === false ? 'Ask about your enquiries, customers and bookings.' : 'Tell me what you do and where, and I’ll look for people who might hire you.'}</p>
         <ul>{TIPS.map(([t, I]) => <li key={t}><button disabled={thinking} onClick={() => send(t)}><I aria-hidden className="i" /><strong>{t}</strong></button></li>)}</ul></div>}
       {items.map((x) => <Row key={x.id} x={x} busy={thinking} again={x === last && x.kind === 'bot' && x.bad && !x.paused && asked ? () => void ask(asked) : undefined} />)}
-      {thinking && <p className="dots" role="status"><i /><i /><i /><span className="sr">Agent is thinking</span></p>}
+      {thinking && <p className="dots" role="status"><i /><i /><i /><span className="sr">Wayland is thinking</span></p>}
       {!thinking && last?.kind === 'bot' && <div className="nexts">{TIPS.filter(([t]) => !items.some((x) => x.kind === 'me' && x.text === t)).slice(0, 2).map(([t]) => <button key={t} onClick={() => send(t)}>{t}</button>)}</div>}
     </div>
     <form className="chatbox" onSubmit={(e) => { e.preventDefault(); send(text); }}>
-      <textarea autoFocus={matchMedia('(min-width: 761px)').matches} aria-label="Message" rows={1} maxLength={4000} placeholder="Message Agent" value={text} onChange={(e) => type(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(text); } }} />
+      <textarea autoFocus={matchMedia('(min-width: 761px)').matches} aria-label="Message" rows={1} maxLength={4000} placeholder="Message Wayland" value={text} onChange={(e) => type(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(text); } }} />
       <button aria-label="Send" title="Send" disabled={thinking || !text.trim()}><ArrowUp aria-hidden className="i" /></button>
     </form>
   </aside>;

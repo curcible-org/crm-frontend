@@ -94,8 +94,8 @@ const commands: Record<string, (s: Studio, c: Any, me: Any, id: (p: string) => s
   },
   done(s, c, me, id, now) {
     const e = s.events.find((x) => x.id === c.eventId), b = s.bookings[c.eventId], last = e && lastDay(s, e), say = (text: string) => s.history.push({ id: id('h'), subjectId: c.eventId, at: now, by: me.name, text }); if (!e || !b) return no({ form: 'This is not a booking any more.' });
-    if (!c.done) { if (!b.done) return no({ form: 'This shoot is not marked as done.' }); b.done = null; say('Marked as not done'); return { state: s, message: 'Not done yet. What you ticked is kept.', subject: e.id }; }
-    if (b.done) return no({ form: 'This shoot is already marked as done.' }); if (!last || last > now.slice(0, 10)) return no({ form: 'This shoot is not over yet.' });
+    if (!c.done) { if (!b.done) return no({ form: 'This job is not marked as done.' }); b.done = null; say('Marked as not done'); return { state: s, message: 'Not done yet. What you ticked is kept.', subject: e.id }; }
+    if (b.done) return no({ form: 'This job is already marked as done.' }); if (!last || last > now.slice(0, 10)) return no({ form: 'This job is not over yet.' });
     b.done = { on: now.slice(0, 10), by: me.name }; (s.steps ??= {})[e.id] ??= listOf(s).map((i) => ({ id: id('s'), text: i.text, due: addDays(last, i.days), ...(i.money && { money: true }), done: null })); say('Marked as done'); return { state: s, message: 'Marked as done. The next steps are on this record.', subject: e.id };
   },
   step(s, c, me, id, now) {
@@ -103,14 +103,14 @@ const commands: Record<string, (s: Studio, c: Any, me: Any, id: (p: string) => s
     x.done = c.done ? { at: now, by: me.name } : null; s.history.push({ id: id('h'), subjectId: c.eventId, at: now, by: me.name, text: `${c.done ? 'Done' : 'Not done'}: ${x.text}` }); return { state: s, message: c.done ? `Done: ${x.text}.` : `Open again: ${x.text}.`, subject: c.eventId };
   },
   steps(s, c, me, id, now) {
-    const was = s.steps?.[c.eventId]; if (!was || !s.bookings[c.eventId]?.done) return no({ form: 'Mark the shoot as done first.' }); if (c.steps.length > 20) return no({ steps: 'Keep at most 20 steps.' });
+    const was = s.steps?.[c.eventId]; if (!was || !s.bookings[c.eventId]?.done) return no({ form: 'Mark the job as done first.' }); if (c.steps.length > 20) return no({ steps: 'Keep at most 20 steps.' });
     for (const [i, x] of c.steps.entries()) if (!x.text.trim() || !x.due) return no({ [`steps.${i}`]: `Step ${i + 1}: ${x.text.trim() ? 'Choose a day.' : 'Say what to do.'}` });
-    s.steps![c.eventId] = c.steps.map((x: Any) => ({ done: null, ...was.find((y) => y.id === x.id), id: x.id ?? id('s'), text: x.text.trim(), due: x.due })); s.history.push({ id: id('h'), subjectId: c.eventId, at: now, by: me.name, text: 'Changed the steps after the shoot' }); return { state: s, message: 'Steps saved.', subject: c.eventId };
+    s.steps![c.eventId] = c.steps.map((x: Any) => ({ done: null, ...was.find((y) => y.id === x.id), id: x.id ?? id('s'), text: x.text.trim(), due: x.due })); s.history.push({ id: id('h'), subjectId: c.eventId, at: now, by: me.name, text: 'Changed the steps after the job' }); return { state: s, message: 'Steps saved.', subject: c.eventId };
   },
   checklist(s, c, me, id) {
     if (me.role !== 'owner') return no(OWNER); if (c.items.length > 20) return no({ items: 'Keep at most 20 steps.' });
     for (const [i, x] of c.items.entries()) if (!x.text.trim() || !Number.isInteger(x.days) || x.days < 0 || x.days > 730) return no({ [`items.${i}`]: `Step ${i + 1}: ${x.text.trim() ? 'Enter a number of days from 0 to 730.' : 'Say what to do.'}` });
-    s.checklist = c.items.map((x: Any) => ({ id: x.id ?? id('i'), text: x.text.trim(), days: x.days, ...(x.money && { money: true }) })); return { state: s, message: 'Saved. Shoots already marked as done keep their steps.' };
+    s.checklist = c.items.map((x: Any) => ({ id: x.id ?? id('i'), text: x.text.trim(), days: x.days, ...(x.money && { money: true }) })); return { state: s, message: 'Saved. Jobs already marked as done keep their steps.' };
   },
   template(s, c, _me, id) {
     const all = s.templates ?? [], was = all.find((t) => t.id === c.id), errors: Record<string, string> = {}; if (c.id && !was) return no({ form: 'This template is no longer here.' }); if (!was && all.length >= 50) return no({ form: 'There are 50 templates already. Remove one first.' });
@@ -127,7 +127,7 @@ export const listOf = (s: Studio) => s.checklist ?? FIRST;
 export function dueSteps(s: Studio, today: string): ToDo[] {
   const m = owing(s, today), out: ToDo[] = [];
   for (const e of s.events) { const b = s.bookings[e.id], last = lastDay(s, e); if (!b || e.stage !== 'booked' || !last) continue;
-    if (!b.done) { if (last < today) { const on = addDays(last, 1); out.push({ eventId: e.id, stepId: ASK, text: 'Did this shoot happen?', on, late: on < today }); } }
+    if (!b.done) { if (last < today) { const on = addDays(last, 1); out.push({ eventId: e.id, stepId: ASK, text: 'Did this job happen?', on, late: on < today }); } }
     else for (const x of s.steps?.[e.id] ?? []) if (x.money ? m[e.id]?.owed : !x.done) out.push({ eventId: e.id, stepId: x.id, text: x.text, on: x.due, late: x.due < today }); }
   return out;
 }
@@ -164,8 +164,8 @@ const TOLD: Record<string, [string, string | ((c: Any) => string)]> = {
   book: ['booking', (c) => (c.change ? 'changed a booking' : 'confirmed a booking')], cancel: ['booking', 'cancelled a booking'], deposit: ['money', 'recorded a deposit'], quote: ['money', (c) => `recorded a quote of ${c.amount} ${c.currency}`], restrict: ['contact', 'marked someone do not contact'], unrestrict: ['contact', 'allowed contact again'],
   customer: ['customer', (c) => (c.contactId ? 'changed a customer' : 'added a customer')], merge: ['customer', 'joined two customers'], unmerge: ['customer', 'undid joining two customers'], notSame: ['customer', 'said two customers are not the same'],
   pay: ['money', 'recorded a payment'], crossOut: ['money', 'crossed out a payment'], plan: ['money', 'changed what is due when'],
-  done: ['booking', (c) => (c.done ? 'marked a shoot as done' : 'marked a shoot as not done')], step: ['booking', (c) => (c.done ? 'ticked a step after a shoot' : 'opened a step after a shoot again')], steps: ['booking', 'changed the steps after a shoot'], checklist: ['settings', 'changed the steps after every shoot'], template: ['settings', (c) => (c.id ? 'changed a message template' : 'added a message template')], templateOff: ['settings', 'removed a message template'],
-  package: ['settings', (c) => (c.id ? 'changed a package in the price list' : 'added a package to the price list')], packageOff: ['settings', (c) => (c.off ? 'stopped offering a package' : 'offered a package again')], capacity: ['settings', (c) => `changed the shoots on one day to ${c.usual}, never more than ${c.most}`], day: ['settings', 'changed one day'], signOff: ['settings', 'changed the message ending'], addPartner: ['settings', 'added a partner'], removePartner: ['settings', 'removed a partner'],
+  done: ['booking', (c) => (c.done ? 'marked a job as done' : 'marked a job as not done')], step: ['booking', (c) => (c.done ? 'ticked a step after a job' : 'opened a step after a job again')], steps: ['booking', 'changed the steps after a job'], checklist: ['settings', 'changed the steps after every job'], template: ['settings', (c) => (c.id ? 'changed a message template' : 'added a message template')], templateOff: ['settings', 'removed a message template'],
+  package: ['settings', (c) => (c.id ? 'changed a package in the price list' : 'added a package to the price list')], packageOff: ['settings', (c) => (c.off ? 'stopped offering a package' : 'offered a package again')], capacity: ['settings', (c) => `changed the jobs on one day to ${c.usual}, never more than ${c.most}`], day: ['settings', 'changed one day'], signOff: ['settings', 'changed the message ending'], addPartner: ['settings', 'added a partner'], removePartner: ['settings', 'removed a partner'],
 };
 export const told = (c: Any): [string, string] => { const [kind, what] = TOLD[c.type] ?? ['customer', 'changed a record']; return [kind, typeof what === 'string' ? what : what(c)]; };
 /** Every address on somebody's events is one of their ways. */
@@ -178,7 +178,7 @@ export const later = {
   run: (s: Studio, c: Any, me: Any, id: (p: string) => string, now: string, w: Any) => commands[c.type](s, c, me, id, now, w),
   /** What the old command does not check yet. */
   before(s: Studio, c: Any, _me: Any, now: string): Record<string, string> | null {
-    if ((c.type === 'cancel' || (c.type === 'book' && c.change)) && s.bookings[c.eventId]?.done) { const e = s.events.find((x) => x.id === c.eventId)!; if (c.type === 'cancel' || c.day !== e.day || JSON.stringify([...c.more].sort()) !== JSON.stringify([...(s.moreDays[e.id] ?? [])].sort())) return { [c.type === 'cancel' ? 'form' : 'day']: 'This shoot is done. Mark it as not done first.' }; }
+    if ((c.type === 'cancel' || (c.type === 'book' && c.change)) && s.bookings[c.eventId]?.done) { const e = s.events.find((x) => x.id === c.eventId)!; if (c.type === 'cancel' || c.day !== e.day || JSON.stringify([...c.more].sort()) !== JSON.stringify([...(s.moreDays[e.id] ?? [])].sort())) return { [c.type === 'cancel' ? 'form' : 'day']: 'This job is done. Mark it as not done first.' }; }
     if (c.type === 'book') {
       const errors = c.paid ? payErrors(c.paid, now, 'paid.') : {}, price = readAmount(c.amount).cents, got = c.paid ? readAmount(c.paid.amount).cents : undefined, was = s.bookings[c.eventId]?.amount.split(' '), plan = s.plans?.[c.eventId];
       if (got && price && got > price) errors['paid.amount'] = `Only ${formatCents(price)} was agreed.`;
