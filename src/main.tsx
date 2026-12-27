@@ -12,6 +12,7 @@ import { beforeLeaving, loadMe, spaceOf, useAgent, useMe, useSession } from './a
 import { StoreProvider, focusOn, useStore, type Route } from './app/store.tsx';
 import { inbox } from './core/crm.ts';
 import { Closing, GATES, Gate, Invite } from './pages/Gate.tsx';
+import { Onboarding } from './pages/Onboarding.tsx';
 import './app/app.css';
 // The look somebody chose on this device, set before anything is drawn. The public form does not load this file and stays light.
 document.documentElement.dataset.theme = localStorage.getItem('theme') === 'dark' ? 'dark' : 'light';
@@ -106,7 +107,7 @@ function Root() {
     return () => { removeEventListener('hashchange', f); document.removeEventListener('scroll', scrolled, true); document.removeEventListener('click', clicked, true); };
   }, []);
   // A new page puts the cursor on its heading, except while someone is typing in a search box.
-  useEffect(() => { if (!me || me.workspace.deleted_on || route.page === 'invite' || route.page === 'new-password') return; document.title = `${TITLES[route.page] ?? 'Not found'}${me ? `, ${me.workspace.name}` : ''}`; if (first.current) first.current = false; else if ((document.activeElement as HTMLInputElement)?.type !== 'search') focusOn(route.page === 'inbox' && route.id ? '.thread h2' : 'h1'); }, [route.page, route.id, me?.workspace.name, me?.workspace.deleted_on]);
+  useEffect(() => { if (!me || me.workspace.deleted_on || me.workspace.onboarded === false || route.page === 'invite' || route.page === 'new-password') return; document.title = `${TITLES[route.page] ?? 'Not found'}${me ? `, ${me.workspace.name}` : ''}`; if (first.current) first.current = false; else if ((document.activeElement as HTMLInputElement)?.type !== 'search') focusOn(route.page === 'inbox' && route.id ? '.thread h2' : 'h1'); }, [route.page, route.id, me?.workspace.name, me?.workspace.deleted_on]);
   // A window that is made narrow must not end up with the chat covering the page.
   useEffect(() => { const m = matchMedia('(max-width: 760px)'), f = () => { if (m.matches) setChat(false); }; m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []);
   useEffect(() => { const f = () => show(true); addEventListener('agent-open', f); return () => removeEventListener('agent-open', f); }, []);
@@ -115,6 +116,8 @@ function Root() {
   if (status === 'in' && me && route.page === 'invite' && letter.invite) return <Invite key={letter.invite} token={letter.invite} done={() => { letter.invite = ''; }} />;
   if (status !== 'in' || !me || (route.page === 'new-password' && letter.token)) return <Gate page={route.page} letter={letter} />;
   if (me.workspace.deleted_on) return <Closing />;
+  // A new business is set up by talking with Wayland first. Only its owner, only once, and only where the assistant is on.
+  if (me.workspace.onboarded === false && me.workspace.role === 'owner' && me.workspace.assistant !== false) return <Onboarding key={spaceOf(me)} />;
   return <StoreProvider key={spaceOf(me)} route={GATES.includes(route.page) ? { page: 'today' } : route}><div className="shell">
     <div className="withchat"><App />{chat && me.workspace.assistant !== false && <ChatPanel shut={() => show(false)} />}</div><Forms />
   </div></StoreProvider>;
