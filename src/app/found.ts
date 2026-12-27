@@ -73,11 +73,11 @@ async function begin(s: Search): Promise<{ id: string } | { problem: string }> {
   catch (e) { if (here === where) void loadSearches(); return { problem: said(e) }; }
 }
 /** What a new search starts from: the last one, with the place and work from Settings when those changed after it. */
-export function nextSearch(w: { services?: string[]; service_areas?: { city: string; radius_miles: number }[]; portfolio_url?: string | null; search_changed_at?: string | null }, runs: Run[]): Search | null {
+export function nextSearch(w: { services?: string[]; service_areas?: { city: string; radius_miles: number }[]; portfolio_url?: string | null; search_changed_at?: string | null; target_clients?: string[] }, runs: Run[]): Search | null {
   const run = runs.find((r) => r.search), last = run?.search ?? null, area = w.service_areas?.[0];
   if (last && !(w.search_changed_at && Date.parse(w.search_changed_at) > Date.parse(run!.created_at))) return last;
   if (!w.services?.length && !area) return last;
-  return { ...(last ?? { type: 'individual' }), city: area?.city ?? last?.city ?? '', radius_miles: area?.radius_miles ?? last?.radius_miles ?? 25, services: w.services?.length ? w.services : last?.services ?? [], portfolio_url: w.portfolio_url ?? null };
+  return { ...(last ?? { type: 'individual' }), city: area?.city ?? last?.city ?? '', radius_miles: area?.radius_miles ?? last?.radius_miles ?? 25, services: w.services?.length ? w.services : last?.services ?? [], portfolio_url: w.portfolio_url ?? null, ...(w.target_clients?.length && { target_clients: w.target_clients }) };
 }
 /** Puts newer suggestions into a form that stays open. What somebody typed stays: it differs from the suggestion before. */
 export function suggest(kept: Map<string, unknown>, values: Record<string, unknown>) {
