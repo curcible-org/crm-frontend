@@ -7,7 +7,7 @@ import { Forms } from './app/forms.tsx';
 import { Failsafe, Head, Mark, Seal, Toast, todayCount } from './app/parts.tsx';
 import { PausedNote } from './app/mail.tsx';
 import { Account } from './app/Account.tsx';
-import { quiet } from './app/alerts.tsx';
+import { mine, quiet } from './app/alerts.tsx';
 import { beforeLeaving, loadMe, spaceOf, useAgent, useMe, useSession } from './app/session.ts';
 import { StoreProvider, focusOn, useStore, type Route } from './app/store.tsx';
 import { inbox } from './core/crm.ts';
@@ -112,6 +112,7 @@ function Root() {
   useEffect(() => { const m = matchMedia('(max-width: 760px)'), f = () => { if (m.matches) setChat(false); }; m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []);
   useEffect(() => { const f = () => show(true); addEventListener('agent-open', f); return () => removeEventListener('agent-open', f); }, []);
   useEffect(() => { void loadMe(); }, []);
+  useEffect(() => { if (status === 'in' && me) void mine(); }, [status, me?.user.id]);
   useEffect(() => { if (status === 'in') { const t = setTimeout(() => Object.values(FILES).forEach((load) => void load().catch(() => undefined)), 1500); return () => clearTimeout(t); } }, [status]);
   if (status === 'in' && me && route.page === 'invite' && letter.invite) return <Invite key={letter.invite} token={letter.invite} done={() => { letter.invite = ''; }} />;
   if (status !== 'in' || !me || (route.page === 'new-password' && letter.token)) return <Gate page={route.page} letter={letter} />;
