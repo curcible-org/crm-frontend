@@ -4,7 +4,6 @@ import { labelOf } from '../core/rules.ts';
 import { contactBasis } from './basis.ts';
 import { Mark, Seg } from './parts.tsx';
 import { freshLeads, loadFound, useFound } from './found.ts';
-import { useMe } from './session.ts';
 import { useKept, useStore } from './store.tsx';
 import { sourceName, ask, begin, clients, decline, edit, full, loadChat, over, restart, service, useLeadChat, words, type FoundLead, type Item, type Run, type Search as Wanted } from './leadchat.ts';
 import { saidIt, town, web } from './reallead.ts';
@@ -103,7 +102,6 @@ function Edge({ width, set }: { width: number | null; set: (w: number | null) =>
 /** The assistant, beside every page. */
 export function ChatPanel({ shut }: { shut: () => void }) {
   const { items, thinking, offline: cut } = useLeadChat(), { leads, offline: unread } = useFound(), saved = leads?.length ?? null, offline = cut || unread, [text, type] = useKept('chat:draft', ''), log = useRef<HTMLDivElement>(null), last = items.at(-1), before = items.at(-2), asked = before?.kind === 'me' ? before.text : '';
-  const me = useMe();
   const [width, setWidth] = useState<number | null>(() => Number(localStorage.getItem(WIDTH)) || null);
   useEffect(() => { if (width) localStorage.setItem(WIDTH, String(width)); else localStorage.removeItem(WIDTH); }, [width]);
   const send = (t: string) => { if (thinking || !t.trim()) return; type(''); void ask(t); };
@@ -113,7 +111,7 @@ export function ChatPanel({ shut }: { shut: () => void }) {
     <Edge width={width} set={setWidth} />
     <header><span className="face"><Mark /></span><div><h2 tabIndex={-1}>Wayland</h2><p role="status" className={offline ? 'cut' : ''}>{offline ? 'Not connected' : saved === null ? 'Connecting…' : `${saved} ${saved === 1 ? 'lead' : 'leads'} saved`}</p></div>{offline && <button className="btn small" onClick={() => { loadFound(); void loadChat(); }}>Try again</button>}{items.length > 0 && <button className="btn icon" aria-label="New conversation" title="New conversation" disabled={thinking} onClick={() => void restart()}><SquarePen aria-hidden className="i" /></button>}<button className="btn icon" aria-label="Close Agent" title="Close" onClick={shut}><X aria-hidden className="i" /></button></header>
     <div className="chatlog" ref={log} role="log" aria-label="Conversation" tabIndex={0}>
-      {!items.length && <div className="hello"><h3>Who should we find today?</h3><p>{saved ? `Ask about your ${saved} saved leads, or describe who you want next.` : me.workspace.searches === false ? 'Ask about your enquiries, customers and bookings.' : 'Tell me what you do and where, and I’ll look for people who might hire you.'}</p>
+      {!items.length && <div className="hello"><h3>Who should we find today?</h3><p>{saved ? `Ask about your ${saved} saved leads, or describe who you want next.` : 'Tell me what you do and where, and I’ll look for people who might hire you.'}</p>
         <ul>{TIPS.map(([t, I]) => <li key={t}><button disabled={thinking} onClick={() => send(t)}><I aria-hidden className="i" /><strong>{t}</strong></button></li>)}</ul></div>}
       {items.map((x) => <Row key={x.id} x={x} busy={thinking} again={x === last && x.kind === 'bot' && x.bad && !x.paused && asked ? () => void ask(asked) : undefined} />)}
       {thinking && <p className="dots" role="status"><i /><i /><i /><span className="sr">Wayland is thinking</span></p>}
