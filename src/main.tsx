@@ -118,7 +118,9 @@ function Root() {
   if (me.workspace.deleted_on) return <Closing />;
   // A new business is set up by talking with Wayland first. Only its owner, only once, and only where the assistant is on.
   if (me.workspace.onboarded === false && me.workspace.role === 'owner' && me.workspace.assistant !== false) return <Onboarding key={spaceOf(me)} />;
-  return <StoreProvider key={spaceOf(me)} route={GATES.includes(route.page) ? { page: 'today' } : route}><div className="shell">
+  const gone = GATES.includes(route.page) || route.page === 'onboarding'; // set up already: that link opens Today
+  if (route.page === 'onboarding') history.replaceState(null, '', '#/today');
+  return <StoreProvider key={spaceOf(me)} route={gone ? { page: 'today' } : route}><div className="shell">
     <div className="withchat"><App />{chat && me.workspace.assistant !== false && <ChatPanel shut={() => show(false)} />}</div><Forms />
   </div></StoreProvider>;
 }
