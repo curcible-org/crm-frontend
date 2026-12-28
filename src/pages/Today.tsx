@@ -31,7 +31,7 @@ export function Today() {
     <Warnings />
     <div className="page today">
       <header className="dayhead">
-        <div><p className="date">{weekday(TODAY, true)}, {longDate(TODAY).split(', ')[1]}</p><h1 tabIndex={-1}>{known ? `${hello}${n ? ` ${n} ${n === 1 ? 'thing needs' : 'things need'} you today.` : ''}` : 'Today'}</h1>
+        <div><p className="date">{weekday(TODAY, true)}, {longDate(TODAY).split(', ')[1]}</p><h1 tabIndex={-1}>{known && !agent ? `${hello}${n ? ` ${n} ${n === 1 ? 'thing needs' : 'things need'} you today.` : ''}` : 'Today'}</h1>
           {known && <p role="status">{t.queue.length === 0 && !unpaid.length && !shot.length ? 'Nothing is due.' : <>{[waiting > 0 && `${waiting} to answer`, late > 0 && `${late} late`, unpaid.length > 0 && `${unpaid.length} late ${unpaid.length === 1 ? 'payment' : 'payments'}`, shot.length > 0 && `${shot.length} after a job`].filter(Boolean).join(', ')}</>}</p>}
         </div>
         <AgentOpen />

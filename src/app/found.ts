@@ -59,7 +59,7 @@ export async function loadSearches() {
 export const recentRuns = async () => { await loadSearches(); return found.searches?.runs ?? []; };
 export const loadFound = () => { readAt = Date.now(); void loadLeads(); void loadSearches(); };
 /** Pages that show found leads. While one is open, what colleagues and saved searches do arrives by itself. */
-export const SHOWS_FOUND = ['today', 'leads', 'finder'], EVERY = 30_000;
+export const SHOWS_FOUND = ['wayland', 'today', 'leads', 'finder'], EVERY = 30_000;
 /** Asks again in the background. Opening two pages quickly, or coming back to the window, asks once. */
 export const refreshFound = () => { if (Date.now() - readAt > 2000) loadFound(); };
 export const readLead = (id: string) => still(get<FoundLead>(`/leads/${encodeURIComponent(id)}`));

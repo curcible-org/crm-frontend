@@ -147,7 +147,7 @@ export function Onboarding() {
         if (extra.next) { setReview({ ...extra.next, then: r.then, was: r.known }); return setStep('review'); }
       }
       land(r.then);
-    } else if (step === 'goals') await finish(goals.includes(FIND) ? '#/finder' : '#/today');
+    } else if (step === 'goals') await finish(goals.includes(FIND) ? '#/finder' : '#/');
   };
   const at = step === 'you' || step === 'business' ? 0 : step === 'site' ? 1 : step === 'goals' ? 5 : step === 'review' && review ? AREA_OF[review.pages[review.at]] : q.step && q.step !== 'done' ? PART_AREA[q.step] : areaOf(q.setup);
   const where = step === 'ask' && at === 2 && !q.setup.city;
@@ -162,7 +162,7 @@ export function Onboarding() {
   return <main className="onb2">
     <header>
       <span className="ob-brand"><Mark size={20} /><b>Wayland</b>{name !== FIRST_STUDIO && <span className="ob-who">{name}</span>}</span>
-      <nav className="ob-top"><button className="onblink" disabled={!!busy} onClick={() => void finish('#/today')}>Skip setup</button><button className="onblink" onClick={() => void signOut()}>Sign out</button></nav>
+      <nav className="ob-top"><button className="onblink" disabled={!!busy} onClick={() => void finish('#/')}>Skip setup</button><button className="onblink" onClick={() => void signOut()}>Sign out</button></nav>
     </header>
     <div className="ob-bar" role="progressbar" aria-label="Setting up" aria-valuemin={1} aria-valuemax={AREAS.length} aria-valuenow={at + 1} aria-valuetext={`Step ${at + 1} of ${AREAS.length}, ${AREAS[at]}`}><i style={{ width: `${((at + 1) / AREAS.length) * 100}%` }} /></div>
     <section className="onbq" data-move={extraQ ? 'up' : 'side'} data-back={backward || undefined} key={`${step}${asked.length}${review?.at ?? ''}`}>

@@ -16,7 +16,7 @@ export function FoundRecord({ lead: l }: { lead: FoundLead }) {
   const [turn, setTurn] = useState(0), again = () => setTurn((n) => n + 1);
   useEffect(() => { let on = true; readLead(l.id).then((x) => on && setMore(x), () => undefined).finally(() => on && setAsked(true)); return () => { on = false; }; }, [l.id, turn]);
   useEffect(() => { if (l.good_new) send(`/leads/${encodeURIComponent(l.id)}/opened`, {}).then(loadLeads, () => undefined); }, [l.id, l.good_new]);
-  const from = kept.get('from') === 'finder' ? ['finder', 'Find customers'] : kept.get('from') === 'today' ? ['today', 'Today'] : ['leads', 'Enquiries'];
+  const from = kept.get('from') === 'finder' ? ['finder', 'Find customers'] : kept.get('from') === 'wayland' ? ['wayland', 'Wayland'] : kept.get('from') === 'today' ? ['today', 'Today'] : ['leads', 'Enquiries'];
   const name = nameOf(l), post = postOf(l), profile = web(l.social_url), company = l.name.split(' | ').slice(1).join(', '), gone = l.status === 'dismissed', words = more?.their_words || l.proof, said = words && saidIt(l), facts = more?.facts || (said ? '' : words);
   const out = (u: string, text: string, cls = 'link') => <a className={cls} href={u} target="_blank" rel="noopener noreferrer">{text}</a>;
   return <div className="page record"><nav className="queue" aria-label="Back"><a className="link" href={href(from[0])}><ArrowLeft aria-hidden className="i" />{from[1]}</a><AgentOpen /></nav>
