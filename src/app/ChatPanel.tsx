@@ -41,7 +41,7 @@ function Shown({ x, busy }: { x: Extract<Item, { kind: 'bot' }>; busy: boolean }
   return list.length ? <LeadCards leads={list} busy={busy} /> : null;
 }
 function Draft({ text, to, at, open }: { text: string; to?: string | null; at: string; open?: Open }) {
-  const [state, set] = useState(''), box = useRef<HTMLParagraphElement>(null), { state: studio, offline: cut, fresh, say, kept, go, route } = useStore(), { leads, offline: unread } = useFound();
+  const [state, set] = useState(''), box = useRef<HTMLParagraphElement>(null), { state: studio, offline: cut, fresh, say, kept, go } = useStore(), { leads, offline: unread } = useFound();
   // A draft for somebody is shown only while they are found and may be written to.
   const stands = (s: typeof studio, list: typeof leads) => {
     if (!to) return true;
@@ -70,8 +70,8 @@ function Draft({ text, to, at, open }: { text: string; to?: string | null; at: s
     say('The draft is in the reply. Nothing is sent.', false, back);
     if (open) { open.set(key); toWork(); } else { kept.set('from', 'wayland'); go('record', id); }
   };
-  // Somebody who was only found has no reply yet: the words go into the first message on their page. On that page they are there already.
-  const found = lead && !lead.event_id && !lead.outreach_state && lead.status !== 'dismissed' && route.id !== lead.id ? lead : undefined;
+  // Somebody who was only found has no reply yet: the words go into the first message on their page.
+  const found = lead && !lead.event_id && !lead.outreach_state && lead.status !== 'dismissed' ? lead : undefined;
   const write = async () => {
     if (!found || !(await sure())) return say('It could not be confirmed that they may be contacted.', true);
     kept.set(`${found.id}:write:text`, text); kept.set(`${found.id}:write:look`, false); kept.set('from', 'wayland');

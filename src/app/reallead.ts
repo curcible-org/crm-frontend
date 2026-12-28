@@ -3,7 +3,7 @@ import { formatCents } from '../core/money.ts';
 import { whenAt } from './session.ts';
 import { STUDIO, TODAY, TRADE, aTrade, longDate, shortDate, trades } from '../core/model.ts';
 import { type FoundLead } from './found.ts';
-import { sourceName, service, type Item } from './leadchat.ts';
+import { sourceName, service } from './leadchat.ts';
 
 const POSTS = ['Reddit', 'Facebook', 'Threads', 'Upwork'], TENDERS = ['SAM.gov', 'CanadaBuys'];
 export const nameOf = (l: FoundLead) => l.name.split(' | ')[0];
@@ -88,7 +88,5 @@ export const siteOf = (l: FoundLead) => {
   const name = host ? (/^i/i.test(host) ? 'Instagram' : 'Facebook') : by === 'Facebook' || by === 'Instagram' ? by : null;
   return { name, handle: name === 'Instagram' && first && !/^(p|reels?|explore|stories|tv)$/i.test(first) ? `@${first}` : '' };
 };
-/** What the assistant wrote last for this lead. A draft for nobody, or for somebody else, never counts. */
-export const aiDraft = (items: Item[], id: string) => { const x = items.findLast((i) => i.kind === 'bot' && !!i.draft && i.draftFor === id); return x?.kind === 'bot' ? x.draft ?? null : null; };
 /** A gap the assistant left for the user to fill, such as [your rate]. It must not go out like that. */
 export const gapIn = (text: string) => text.match(/\[[^\]\n]{1,40}\]/)?.[0] ?? '';
