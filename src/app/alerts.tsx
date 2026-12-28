@@ -27,3 +27,5 @@ export function PhoneAlerts() {
 }
 /** Before somebody signs out, so that a shared device goes quiet. */
 export async function quiet() { try { if (!able()) return; const sub = await device(); if (sub) { await post('/push/off', { endpoint: sub.endpoint }); await sub.unsubscribe(); } } catch { /* signing out matters more */ } }
+/** After signing in: this device stops alerting for whoever used it before and never signed out. */
+export async function mine() { try { if (!able()) return; const sub = await device(); if (sub) await post('/push/here', { endpoint: sub.endpoint }); } catch { /* the next sign-in tries again */ } }

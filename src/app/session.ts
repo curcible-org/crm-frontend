@@ -9,7 +9,7 @@ import { ApiError, get, onRefused, onSignedOut, post, setWorkspace } from './api
 export type Role = 'owner' | 'member';
 /** The least a studio works for. One for each currency and way of paying. */
 export interface Lowest { currency: 'CAD' | 'USD'; per: 'job' | 'hour' | 'day'; cents: number }
-export interface Workspace { id: string; name: string; role: Role; timezone: string; country: 'CA' | 'US'; currency: 'CAD' | 'USD'; allowance_usd: number; search_most_usd?: number | null; /** false: the server has the assistant and searches off */ assistant?: boolean; /** what they do, such as photographer */ trade?: string; /** false: searches do not work for this trade yet */ searches?: boolean; services?: string[]; service_areas?: { city: string; radius_miles: number }[]; portfolio_url?: string | null; lowest?: Lowest[]; /** it is being deleted: until this moment an owner can keep it */ deleted_on?: string | null; /** when the place, the kinds of work or the website last changed */ search_changed_at?: string | null }
+export interface Workspace { id: string; name: string; role: Role; timezone: string; country: 'CA' | 'US'; currency: 'CAD' | 'USD'; allowance_usd: number; search_most_usd?: number | null; /** false: the server has the assistant and searches off */ assistant?: boolean; /** what they do, such as photographer */ trade?: string; services?: string[]; service_areas?: { city: string; radius_miles: number }[]; portfolio_url?: string | null; lowest?: Lowest[]; /** it is being deleted: until this moment an owner can keep it */ deleted_on?: string | null; /** when the place, the kinds of work or the website last changed */ search_changed_at?: string | null; /** false: the owner has not set the business up with Wayland yet */ onboarded?: boolean; /** who they want to reach, said while setting up */ target_clients?: string[] }
 /** The studio of somebody who is in no other, while an owner can still bring it back. */
 export interface Deleted { said: string; name?: string; deleted_on?: string; owners?: string[] }
 export interface Me { user: { id: string; name: string; email: string }; workspace: Workspace; workspaces: { id: string; name: string; role: Role; deleted_on?: string | null }[] }
@@ -54,7 +54,7 @@ export async function signOut() {
 export const studioChanged = async () => { await loadMe(); tell(); };
 /** The account is gone. Nothing of this person stays in the page. */
 export function accountGone() { typed.clear(); openFound(''); openChat(''); set({ status: 'out', me: null, ended: false, left: 'Your account was deleted.' }); tell(); }
-export async function switchTo(id: string) { const me = await post<Me>('/workspace/switch', { id }); typed.clear(); location.hash = '#/today'; enter(me); tell(); }
+export async function switchTo(id: string) { const me = await post<Me>('/workspace/switch', { id }); typed.clear(); location.hash = '#/'; enter(me); tell(); }
 export const changeWorkspace = (workspace: Workspace) => enter({ ...session.me!, workspace, workspaces: session.me!.workspaces.map((w) => (w.id === workspace.id ? { ...w, name: workspace.name } : w)) });
 onSignedOut(() => { if (session.status === 'in') set({ status: 'out', me: null, ended: true }); });
 /** The server has another studio open: this person was removed from the old one, or changed studio in another tab. */
@@ -64,7 +64,7 @@ onRefused(() => {
   asking = true; const old = session.me!.workspace;
   void loadMe().finally(() => { asking = false; if (session.me && session.me.workspace.id !== old.id) {
     const still = session.me.workspaces.some((x) => x.id === old.id); if (!still) typed.delete(`${session.me.user.id}:${old.id}`);
-    location.hash = '#/today'; set({ left: still ? `You changed business in another tab. Nothing was saved in ${old.name} just now.` : `You can no longer open ${old.name}.` });
+    location.hash = '#/'; set({ left: still ? `You changed business in another tab. Nothing was saved in ${old.name} just now.` : `You can no longer open ${old.name}.` });
   } });
 });
 export const sawLeft = () => set({ left: '' });

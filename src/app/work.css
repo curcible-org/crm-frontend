@@ -143,13 +143,13 @@ section > .seg { display: flex; max-width: 100%; margin-bottom: 12px; } section 
 .toast > div { background: var(--ink); }
 @container stage (min-width: 720.02px) and (max-width: 1080px) { .side nav b, .side nav a[aria-current] b { background: var(--brand); color: var(--on-brand); } }
 /* Tabs for the pages inside one menu place, and the one thing to do first on Today. */
-.places { display: flex; gap: 6px; padding: 16px var(--gap) 0; overflow-x: auto; scrollbar-width: none; } .places + .page { padding-top: 16px; }
-.places a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border: 1.5px solid var(--border); border-radius: 20px; font-weight: 700; font-size: 15px; color: var(--ink-2); text-decoration: none; white-space: nowrap; }
-.places a:hover { background: var(--page); } .places a[aria-current] { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
+nav.places { display: flex; gap: 6px; padding: 16px var(--gap) 0; overflow-x: auto; scrollbar-width: none; } nav.places + .page { padding-top: 16px; }
+nav.places a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border: 1.5px solid var(--border); border-radius: 20px; font-weight: 700; font-size: 15px; color: var(--ink-2); text-decoration: none; white-space: nowrap; }
+nav.places a:hover { background: var(--page); } nav.places a[aria-current] { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
 .starthere { display: grid; gap: 4px; justify-items: start; background: var(--brand); color: var(--on-brand); border-radius: 18px; padding: 20px 22px; margin-bottom: 20px; max-width: 760px; }
 .starthere .lead { display: flex; justify-content: space-between; gap: 12px; width: 100%; font-size: 14px; font-weight: 700; } .starthere h2 { font-size: 22px; color: inherit; margin: 6px 0 0; } .starthere .why { font-weight: 600; }
 .starthere .btn { margin-top: 12px; background: var(--panel); border-color: var(--panel); color: var(--brand); font-weight: 700; min-height: 48px; padding-inline: 22px; } .starthere .btn:hover { background: var(--sel-bg); }
-@container stage (max-width: 720px) { .places { padding: 12px 16px 0; } .starthere { padding: 16px; } .starthere .btn { width: 100%; justify-content: center; } }
+@container stage (max-width: 720px) { nav.places { padding: 12px 16px 0; } .starthere { padding: 16px; } .starthere .btn { width: 100%; justify-content: center; } }
 /* Today: greeting, a box to ask the assistant, and on a phone the Ask button in the middle of the bar. */
 .dayhead { align-items: start; } .dayhead .date { font-size: 14px; font-weight: 600; margin: 0 0 4px; } .dayhead h1 { font-size: 30px; line-height: 1.15; max-width: 22ch; text-wrap: balance; }
 .askbox { display: flex; align-items: center; gap: 10px; max-width: 760px; min-height: 52px; padding: 0 6px 0 16px; border: 1.5px solid var(--ink); border-radius: 26px; background: var(--panel); margin-bottom: 10px; } .askbox:focus-within { outline: 3px solid var(--ring); outline-offset: 2px; }
@@ -157,9 +157,39 @@ section > .seg { display: flex; max-width: 100%; margin-bottom: 12px; } section 
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; } .chips button { min-height: 40px; padding: 0 14px; border: 1.5px solid var(--border); border-radius: 20px; background: var(--panel); font-weight: 600; font-size: 14.5px; } .chips button:hover { background: var(--sel-bg); }
 @container stage (max-width: 720px) {
   .dayhead h1 { font-size: 26px; } .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding-inline: 16px; } .chips button { white-space: nowrap; flex: none; }
-  .bottom .askbtn { color: var(--ink); font-weight: 700; overflow: visible; } .bottom .askbtn span { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--brand); color: var(--on-brand); margin-top: -24px; box-shadow: 0 0 0 5px var(--panel); }
 }
 /* Dark: the Start here card stays wine with white text. */
 :root[data-theme=dark] .starthere { background: #8a2a4a; color: #fff; } :root[data-theme=dark] .starthere .btn { background: #fff; border-color: #fff; color: #6e1f3a; } :root[data-theme=dark] .starthere .btn:hover { background: #f1e1e4; }
 
-@container stage (max-width: 720px) { .agentopen { display: none; } } /* the bar below has the Ask button there */
+/* ---- Wayland first: the menu, the conversation, and the open page beside it (main.tsx, Opening.tsx) ---- */
+.app.first.withpage { grid-template-columns: 228px auto minmax(0, 1fr); }
+.pane { container: stage / inline-size; position: relative; min-width: 0; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--panel); } .pane > main { grid-row: 2; min-height: 0; }
+.panebar { display: flex; align-items: center; gap: 8px; min-height: 63px; padding: 6px 10px 6px var(--gap); border-bottom: 1px solid var(--line); } .panebar .places { flex: 1; min-width: 0; padding: 0; } .panebar > .btn { margin-left: auto; }
+.chat .name { font-size: 18px; line-height: 1.15; } .chat.whole { width: auto; border: 0; }
+.chat.whole > header { border: 0; } .chat.whole .chatlog { grid-template-columns: minmax(0, 720px); justify-content: center; } .chat.whole .chatbox { width: min(720px, 100% - 32px); margin-inline: auto; }
+.talked { display: grid; gap: 20px; } .talked:empty { display: none; } .talked > * { min-width: 0; } .nexts .i { width: 16px; height: 16px; margin-right: 7px; vertical-align: -3px; }
+.opening { display: grid; gap: 14px; justify-items: start; } .opening > * { max-width: 100%; } .opening header p { color: var(--ink-3); } .opening header strong { color: var(--ink); font-weight: 600; } .chat.whole .opening { padding-top: 3vh; } .chat.whole .opening > header h2 { font-size: 28px; line-height: 1.2; }
+.opening > .due { width: 100%; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; } .due > li + li { border-top: 1px solid var(--line); }
+.row1 { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 12px 14px; text-decoration: none; width: 100%; text-align: left; } .row1:hover { background: var(--page-2); } .row1:is([aria-current], [aria-expanded=true]) { background: var(--sel-bg); } .row1:focus-visible { outline-offset: -3px; }
+.row1 .kind { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--sel-bg); color: var(--brand); } .row1:is([aria-current], [aria-expanded=true]) .kind { background: var(--panel); } .row1 .kind.late { background: var(--bad-soft); color: var(--bad); } .row1 .kind .i { width: 18px; height: 18px; }
+.row1 .body { display: grid; min-width: 0; overflow-wrap: anywhere; } .row1 .body strong { font-weight: 650; } .row1 .body span { font-size: 14.5px; line-height: 1.4; color: var(--ink-3); } .row1 .tag { font-size: 14px; font-weight: 600; color: var(--ink-2); white-space: nowrap; line-height: 1.6; } .row1 .tag.late { color: var(--bad); }
+.opening .more { display: flex; flex-wrap: wrap; gap: 8px; }
+/* What the conversation already shows is not said twice beside it. */
+.withchat:has(.chat) .today :is(.askbox, .chips, .starthere) { display: none; }
+@container stage (max-width: 1240px) { .panebar { padding-left: 24px; } }
+@container stage (max-width: 720px) { .panebar { padding-left: 16px; } }
+@container frame (max-width: 1080px) { .app.first.withpage { grid-template-columns: 92px auto minmax(0, 1fr); } }
+@media (max-width: 960px) { .app.first.withpage { grid-template-columns: 92px minmax(0, 1fr); } .app.first.withpage > .chat { grid-area: 1 / 2; width: auto; border: 0; z-index: 5; } .app.first.withpage > .pane { grid-area: 1 / 2; visibility: hidden; } .edge { display: none; } }
+@container frame (max-width: 720px) { .app.first.withpage { grid-template-columns: minmax(0, 1fr); } .app.first.withpage > :is(.chat, .pane) { grid-area: 1 / 1; } .chat.whole .opening { padding-top: 0; } .chat.whole .opening > header h2 { font-size: 25px; } .opening .more .main { width: 100%; justify-content: center; } }
+@container frame (min-width: 1080.02px) { .side nav a[aria-current] b { box-shadow: none; } }
+@container stage (min-width: 720.02px) { .pane > main { background: var(--page); } }
+/* A customer's next step, opened in the conversation (Work.tsx). The pieces look as they do on the record. */
+.work { display: grid; gap: 14px; width: 100%; padding: 14px; background: var(--page-2); } .work > * { min-width: 0; } .work > .link { justify-self: start; display: inline-flex; align-items: center; gap: 6px; } .bot .work { border: 1px solid var(--line); border-radius: var(--r); }
+.work .latest { display: grid; gap: 6px; } .work .latest h2 { font-size: 16px; } .work > .facts { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; } .work .latetag { display: block; }
+.lead1 > .decide { grid-column: 2 / -1; display: flex; gap: 8px; margin-top: 11px; } .draft header { flex-wrap: wrap; gap: 6px; } .draft header > .main { margin-left: auto; }
+.due > li, .work { scroll-margin-top: 14px; } .work:focus-visible { outline: none; box-shadow: none; }
+.lead1 > .btn { grid-column: 2 / -1; justify-self: start; margin-top: 11px; }
+/* An action that Wayland prepared */
+.doing .about { font-weight: 600; } .doing .about small { display: block; font-weight: 400; color: var(--ink-3); } .doing .field { display: grid; gap: 6px; } .doing .field > span { font-weight: 600; } .doing input[type=date] { max-width: 220px; }
+.picks { display: flex; flex-wrap: wrap; gap: 8px; } .picks [aria-pressed=true] { background: var(--sel-bg); border-color: var(--brand); color: var(--brand-2); }
+.didit { display: flex; align-items: baseline; gap: 8px; font-weight: 500; } .didit .i { flex: none; align-self: center; } .didit:focus { outline: none; }

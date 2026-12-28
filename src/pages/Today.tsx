@@ -31,13 +31,13 @@ export function Today() {
     <Warnings />
     <div className="page today">
       <header className="dayhead">
-        <div><p className="date">{weekday(TODAY, true)}, {longDate(TODAY).split(', ')[1]}</p><h1 tabIndex={-1}>{known ? `${hello}${n ? ` ${n} ${n === 1 ? 'thing needs' : 'things need'} you today.` : ''}` : 'Today'}</h1>
+        <div><p className="date">{weekday(TODAY, true)}, {longDate(TODAY).split(', ')[1]}</p><h1 tabIndex={-1}>{known && !agent ? `${hello}${n ? ` ${n} ${n === 1 ? 'thing needs' : 'things need'} you today.` : ''}` : 'Today'}</h1>
           {known && <p role="status">{t.queue.length === 0 && !unpaid.length && !shot.length ? 'Nothing is due.' : <>{[waiting > 0 && `${waiting} to answer`, late > 0 && `${late} late`, unpaid.length > 0 && `${unpaid.length} late ${unpaid.length === 1 ? 'payment' : 'payments'}`, shot.length > 0 && `${shot.length} after a job`].filter(Boolean).join(', ')}</>}</p>}
         </div>
         <AgentOpen />
       </header>
       {agent && <><form className="askbox" onSubmit={(e) => { e.preventDefault(); put(q); }}><Mark size={20} /><input aria-label="Ask Wayland" placeholder="Ask Wayland anything about your business" maxLength={4000} value={q} onChange={(e) => setQ(e.target.value)} /><button aria-label="Send" title="Send" disabled={!q.trim()}><ArrowUp aria-hidden className="i" /></button></form>
-        <div className="chips">{TIPS.filter(([tip]) => !tip.startsWith('Draft') && (me.workspace.searches !== false || !tip.startsWith('Find'))).map(([tip]) => <button key={tip} onClick={() => put(tip)}>{tip}</button>)}</div></>}
+        <div className="chips">{TIPS.filter(([tip]) => !tip.startsWith('Draft')).map(([tip]) => <button key={tip} onClick={() => put(tip)}>{tip}</button>)}</div></>}
       {known && start && <section className="starthere" aria-label="Start here">
         <p className="lead"><span>Start here</span>{start.owed.small === 'waiting' && <span>Waiting {start.owed.big}</span>}</p>
         <h2>{start.who}</h2>

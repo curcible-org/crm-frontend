@@ -1,0 +1,14 @@
+/* The loader that shows while Wayland starts, before the app's own styles arrive. The colours follow the app's once they are there. */
+.boot { min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 18px; color: var(--brand, #6e1f3a); font-family: system-ui, sans-serif; }
+.boot svg { display: block; width: 44px; height: 44px; }
+.boot-dots { display: flex; gap: 6px; }
+.boot-dots i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .25; }
+.boot-off { margin: 40vh auto 0; max-width: 32ch; text-align: center; color: #655d5f; font-family: system-ui, sans-serif; }
+@media (prefers-reduced-motion: no-preference) {
+  .boot svg { animation: boot-breathe 1.6s ease-in-out infinite; }
+  .boot-dots i { animation: boot-dot 1.2s ease-in-out infinite; }
+  .boot-dots i:nth-child(2) { animation-delay: .15s; }
+  .boot-dots i:nth-child(3) { animation-delay: .3s; }
+  @keyframes boot-breathe { 50% { transform: scale(.92); opacity: .75; } }
+  @keyframes boot-dot { 40% { opacity: 1; transform: translateY(-3px); } }
+}

@@ -2,11 +2,17 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ArrowUp, Check, ChevronDown, CircleAlert, Copy, ExternalLink, Globe, LoaderCircle, Mail, Minus, PenLine, Phone, Search, SquarePen, Star, User, X, type LucideIcon } from 'lucide-react';
 import { labelOf } from '../core/rules.ts';
 import { contactBasis } from './basis.ts';
-import { Mark, Seg } from './parts.tsx';
-import { freshLeads, loadFound, useFound } from './found.ts';
+import { Decide } from './Opportunities.tsx';
+import { Doing } from './Doing.tsx';
+import { Opening } from './Opening.tsx';
+import { Work, canWork, toWork, type Open } from './Work.tsx';
+import { rowFor } from '../core/studio.ts';
+import { nextSearch } from './found.ts';
 import { useMe } from './session.ts';
-import { useKept, useStore } from './store.tsx';
-import { sourceName, ask, begin, clients, decline, edit, full, loadChat, over, restart, service, useLeadChat, words, type FoundLead, type Item, type Run, type Search as Wanted } from './leadchat.ts';
+import { Mark, Seg, Warnings } from './parts.tsx';
+import { freshLeads, loadFound, useFound } from './found.ts';
+import { fillWords, useKept, useStore } from './store.tsx';
+import { sourceName, ask, begin, clients, decline, edit, full, loadChat, over, propose, restart, service, useLeadChat, words, type FoundLead, type Item, type Run, type Search as Wanted } from './leadchat.ts';
 import { saidIt, town, web } from './reallead.ts';
 
 export const TIPS: [string, LucideIcon][] = [['What needs me today?', Star], ['Which leads should I call first?', Phone], ['Draft a message to my top lead', PenLine], ['Find new clients for me', Search]];
@@ -23,9 +29,9 @@ function LeadCard({ l, busy }: { l: FoundLead; busy: boolean }) {
     <div className={`need ${l.intent ?? 'unknown'}`}><strong>{l.intent === 'asked' ? 'Asked for this' : l.intent === 'likely' ? 'May need this' : l.intent === 'cold' ? 'Hasn’t asked' : 'Not checked'}</strong>{l.proof && saidIt(l) && !l.name.includes(l.proof) && <q>{l.proof}</q>}</div>
     {l.reason && <p>{l.reason}</p>}
     {more && <dl>{rest.length > 0 && <div><dt>Company</dt><dd>{rest.join(', ')}</dd></div>}{l.location && <div><dt>Address</dt><dd>{l.location}</dd></div>}{l.email && <div><dt>Email</dt><dd>{l.email}</dd></div>}<div><dt>Match</dt><dd>{meaning}, {score} out of {of}</dd></div><div><dt>Found on</dt><dd>{sourceName(l.source)}</dd></div></dl>}
-    <div className="ways">{!l.blocked && phone && <a href={`tel:${phone}`}><Phone aria-hidden className="i" />{l.phone}</a>}{!l.blocked && l.email && <a href={`mailto:${encodeURIComponent(l.email)}`} title={l.email}><Mail aria-hidden className="i" />Email</a>}{!l.blocked && <button disabled={busy} onClick={() => ask(`Draft a message to ${name}`)}><PenLine aria-hidden className="i" />Draft</button>}<a href={`#/record/${l.event_id ?? l.id}`}><User aria-hidden className="i" />Open</a>{links.map(([u, t, I]) => <a key={t} className="only" href={u!} title={t} aria-label={`${t} of ${name}`} target="_blank" rel="noopener noreferrer"><I aria-hidden className="i" /></a>)}</div></li>;
+    <div className="ways">{!l.blocked && phone && <a href={`tel:${phone}`}><Phone aria-hidden className="i" />{l.phone}</a>}{!l.blocked && l.email && <a href={`mailto:${encodeURIComponent(l.email)}`} title={l.email}><Mail aria-hidden className="i" />Email</a>}{!l.blocked && <button disabled={busy} onClick={() => ask(`Draft a message to ${name}`)}><PenLine aria-hidden className="i" />Draft</button>}<a href={`#/record/${l.event_id ?? l.id}`}><User aria-hidden className="i" />Open</a>{links.map(([u, t, I]) => <a key={t} className="only" href={u!} title={t} aria-label={`${t} of ${name}`} target="_blank" rel="noopener noreferrer"><I aria-hidden className="i" /></a>)}</div>{l.status !== 'taken' && <Decide lead={l} />}</li>;
 }
-function LeadCards({ leads, busy }: { leads: FoundLead[]; busy: boolean }) {
+export function LeadCards({ leads, busy }: { leads: FoundLead[]; busy: boolean }) {
   const [all, setAll] = useState(leads.length <= 5);
   return <><ol className="leadlist">{(all ? leads : leads.slice(0, 4)).map((l) => <LeadCard key={l.id} l={l} busy={busy} />)}</ol>{!all && <button className="btn small" onClick={() => setAll(true)}>Show all {leads.length}</button>}</>;
 }
@@ -34,8 +40,8 @@ function Shown({ x, busy }: { x: Extract<Item, { kind: 'bot' }>; busy: boolean }
   const { leads } = useFound(), list = x.leads?.length ? x.leads.map((l) => leads?.find((y) => y.id === l.id) ?? l) : (x.show ?? []).flatMap((id) => leads?.find((l) => l.id === id) ?? []);
   return list.length ? <LeadCards leads={list} busy={busy} /> : null;
 }
-function Draft({ text, to }: { text: string; to?: string | null }) {
-  const [state, set] = useState(''), box = useRef<HTMLParagraphElement>(null), { state: studio, offline: cut, fresh, say } = useStore(), { leads, offline: unread } = useFound();
+function Draft({ text, to, at, open }: { text: string; to?: string | null; at: string; open?: Open }) {
+  const [state, set] = useState(''), box = useRef<HTMLParagraphElement>(null), { state: studio, offline: cut, fresh, say, kept, go } = useStore(), { leads, offline: unread } = useFound();
   // A draft for somebody is shown only while they are found and may be written to.
   const stands = (s: typeof studio, list: typeof leads) => {
     if (!to) return true;
@@ -56,14 +62,23 @@ function Draft({ text, to }: { text: string; to?: string | null }) {
     if (hand && box.current) getSelection()?.selectAllChildren(box.current);
     set(hand ? 'Press Ctrl+C or ⌘C' : 'Copied');
   };
+  // The words go into the reply to that customer. Copying or approving them there is still up to a person.
+  const lead = to ? leads?.find((l) => l.id === to) : undefined, id = (lead ? lead.event_id : to) ?? '', row = id ? rowFor(studio, id) : undefined, key = `${at}:draft`;
+  const use = async () => {
+    if (!row?.event || !(await sure())) return say('It could not be confirmed that they may be contacted.', true);
+    const back = fillWords(kept, studio, row, text);
+    say('The draft is in the reply. Nothing is sent.', false, back);
+    if (open) { open.set(key); toWork(); } else { kept.set('from', 'wayland'); go('record', id); }
+  };
   if (barred) return <p className="problem"><CircleAlert aria-hidden className="i" />This draft is withheld: it can't be confirmed that they may be contacted.</p>;
-  return <section className="draft" aria-label="Drafted message"><header><span><PenLine aria-hidden className="i" />Draft, not sent</span><button className="btn small" onClick={copy}>{state === 'Copied' ? <Check aria-hidden className="i" /> : <Copy aria-hidden className="i" />}<span role="status">{state || 'Copy'}</span></button></header><p ref={box}>{text}</p></section>;
+  return <><section className="draft" aria-label="Drafted message"><header><span><PenLine aria-hidden className="i" />Draft, not sent</span>{row?.event && !row.blocked && row.event.channel !== 'phone' && open?.at !== key && <button className="btn small main" onClick={() => void use()}>Use in the reply</button>}<button className="btn small" onClick={copy}>{state === 'Copied' ? <Check aria-hidden className="i" /> : <Copy aria-hidden className="i" />}<span role="status">{state || 'Copy'}</span></button></header><p ref={box}>{text}</p></section>{open?.at === key && <Work id={id} />}</>;
 }
 /** Links to the customers an answer is about. */
-function Opens({ ids }: { ids: string[] }) {
+function Opens({ ids, at, open }: { ids: string[]; at: string; open?: Open }) {
   const { state, href } = useStore(), { leads } = useFound();
   const list = [...new Set(ids)].flatMap((id) => { const e = state.events.find((x) => x.id === id), name = e ? labelOf(state, e) : state.archive.find((a) => a.id === id)?.name ?? leads?.find((l) => l.id === id)?.name.split(' | ')[0]; return name ? [{ id, name, what: e?.title }] : []; });
-  return list.length ? <ul className="opens" aria-label="Open a record">{list.map((x) => <li key={x.id}><a className="btn small" href={href('record', x.id)}><span>{x.name}{x.what && <small>, {x.what.toLowerCase()}</small>}</span></a></li>)}</ul> : null;
+  const now = list.find((x) => open?.at === `${at}:${x.id}`);
+  return list.length ? <><ul className="opens" aria-label="Open a record">{list.map((x) => <li key={x.id}>{open && canWork(state, x.id) ? <button className="btn small" aria-expanded={x === now} onClick={() => open.set(x === now ? '' : `${at}:${x.id}`)}><span>{x.name}{x.what && <small>, {x.what.toLowerCase()}</small>}</span></button> : <a className="btn small" href={href('record', x.id)}><span>{x.name}{x.what && <small>, {x.what.toLowerCase()}</small>}</span></a>}</li>)}</ul>{now && <Work id={now.id} />}</> : null;
 }
 function Offer({ id, search, busy }: { id: number; search: Wanted; busy?: boolean }) {
   return <section className="chatcard" aria-label="Proposed search"><h2>Start this search?</h2><p>{words(search)}</p>
@@ -85,43 +100,49 @@ export function Progress({ search, run }: { search: Wanted; run: Run }) {
       return <li key={node} className={state}><I aria-hidden className={`i ${going ? 'spin' : ''}`} /><div>{title}<span className="sr">, {state}</span>{note && <small>{note}</small>}{node === 'collect' && some.some((x) => x.summary) && <ul>{some.filter((x) => x.summary).map((x) => <li key={x.id}><small>{x.source ? `${sourceName(x.source)}: ` : ''}{x.summary}</small></li>)}</ul>}</div></li>;
     })}</ul>{run.status === 'failed' ? <p className="err">{run.errors[0] ?? 'The search stopped.'}</p> : run.errors.map((x) => <p key={x} className="hint">{x}</p>)}</section>;
 }
-const Row = ({ x, busy, again }: { x: Item; busy: boolean; again?: () => void }) => x.kind === 'me' ? <p className="me">{x.text}</p> : x.kind === 'bot' ? <div className="bot">{x.bad ? <p className="problem"><CircleAlert aria-hidden className="i" />{x.text}</p> : x.text && <p>{x.text}</p>}{again && <p><button className="btn small" disabled={busy} onClick={again}>Try again</button></p>}{x.draft && <Draft text={x.draft} to={x.draftFor} />}{!!x.open?.length && <Opens ids={x.open} />}<Shown x={x} busy={busy} /></div> : x.kind === 'offer' ? <Offer {...x} /> : x.kind === 'run' ? <Progress {...x} /> : null;
+const Row = ({ x, busy, again, open }: { x: Item; busy: boolean; again?: () => void; open?: Open }) => x.kind === 'me' ? <p className="me">{x.text}</p> : x.kind === 'bot' ? <div className="bot">{x.bad ? <p className="problem"><CircleAlert aria-hidden className="i" />{x.text}</p> : x.text && <p>{x.text}</p>}{again && <p><button className="btn small" disabled={busy} onClick={again}>Try again</button></p>}{x.actions?.map((a) => <Doing key={a.id} a={a} item={x.id} />)}{x.draft && <Draft text={x.draft} to={x.draftFor} at={`said:${x.id}`} open={open} />}{!!x.open?.length && <Opens ids={x.open} at={`said:${x.id}`} open={open} />}<Shown x={x} busy={busy} /></div> : x.kind === 'offer' ? <Offer {...x} /> : x.kind === 'run' ? <Progress {...x} /> : null;
 
 // The panel is never too narrow to read, and always leaves room for the page beside it.
 const MIN = 320, PAGE = 480, WIDTH = 'leadchat.width';
 const fit = (w: number) => Math.round(Math.max(MIN, Math.min(w, innerWidth - PAGE)));
-/** The panel's left edge: drag it, use the arrow keys, or double-click for the normal width. */
+/** The panel's right edge: drag it, use the arrow keys, or double-click for the normal width. */
 function Edge({ width, set }: { width: number | null; set: (w: number | null) => void }) {
   const now = (el: HTMLElement) => el.parentElement!.getBoundingClientRect();
-  return <div className="edge" role="separator" aria-orientation="vertical" aria-label="Resize Wayland" aria-valuenow={width ?? 390} aria-valuemin={MIN} aria-valuemax={Math.max(MIN, innerWidth - PAGE)} tabIndex={0} title="Drag to resize. Double-click to reset."
+  return <div className="edge" role="separator" aria-orientation="vertical" aria-label="Resize Wayland" aria-valuenow={width ?? 420} aria-valuemin={MIN} aria-valuemax={Math.max(MIN, innerWidth - PAGE)} tabIndex={0} title="Drag to resize. Double-click to reset."
     onPointerDown={(e) => { if (e.button) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); }}
-    onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) set(fit(now(e.currentTarget).right - e.clientX)); }}
+    onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) set(fit(e.clientX - now(e.currentTarget).left)); }}
     onDoubleClick={() => set(null)}
-    onKeyDown={(e) => { const by = { ArrowLeft: 24, ArrowRight: -24 }[e.key]; if (by) { e.preventDefault(); set(fit(now(e.currentTarget).width + by)); } }} />;
+    onKeyDown={(e) => { const by = { ArrowLeft: -24, ArrowRight: 24 }[e.key]; if (by) { e.preventDefault(); set(fit(now(e.currentTarget).width + by)); } }} />;
 }
 
-/** The assistant, beside every page. */
-export function ChatPanel({ shut }: { shut: () => void }) {
+/** The assistant. It is the whole first page, and stays beside every other one. */
+export function ChatPanel({ home, shut }: { home: boolean; shut: () => void }) {
   const { items, thinking, offline: cut } = useLeadChat(), { leads, offline: unread } = useFound(), saved = leads?.length ?? null, offline = cut || unread, [text, type] = useKept('chat:draft', ''), log = useRef<HTMLDivElement>(null), last = items.at(-1), before = items.at(-2), asked = before?.kind === 'me' ? before.text : '';
-  const me = useMe();
   const [width, setWidth] = useState<number | null>(() => Number(localStorage.getItem(WIDTH)) || null);
   useEffect(() => { if (width) localStorage.setItem(WIDTH, String(width)); else localStorage.removeItem(WIDTH); }, [width]);
   const send = (t: string) => { if (thinking || !t.trim()) return; type(''); void ask(t); };
-  // New things come into view. A long answer is shown from its start.
-  useEffect(() => { const el = log.current!; const b = last?.kind === 'bot' && !thinking ? [...el.querySelectorAll<HTMLElement>('.bot')].at(-1) : null; el.scrollTop = b ? Math.max(0, b.offsetTop - 60) : el.scrollHeight; }, [items.length, thinking]);
-  return <aside className="chat" aria-label="Wayland, your assistant" style={width ? { '--chat': `${width}px` } as CSSProperties : undefined} onKeyDown={(e) => { if (e.key === 'Escape') shut(); }}>
-    <Edge width={width} set={setWidth} />
-    <header><span className="face"><Mark /></span><div><h2 tabIndex={-1}>Wayland</h2><p role="status" className={offline ? 'cut' : ''}>{offline ? 'Not connected' : saved === null ? 'Connecting…' : `${saved} ${saved === 1 ? 'lead' : 'leads'} saved`}</p></div>{offline && <button className="btn small" onClick={() => { loadFound(); void loadChat(); }}>Try again</button>}{items.length > 0 && <button className="btn icon" aria-label="New conversation" title="New conversation" disabled={thinking} onClick={() => void restart()}><SquarePen aria-hidden className="i" /></button>}<button className="btn icon" aria-label="Close Agent" title="Close" onClick={shut}><X aria-hidden className="i" /></button></header>
-    <div className="chatlog" ref={log} role="log" aria-label="Conversation" tabIndex={0}>
-      {!items.length && <div className="hello"><h3>Who should we find today?</h3><p>{saved ? `Ask about your ${saved} saved leads, or describe who you want next.` : me.workspace.searches === false ? 'Ask about your enquiries, customers and bookings.' : 'Tell me what you do and where, and I’ll look for people who might hire you.'}</p>
-        <ul>{TIPS.map(([t, I]) => <li key={t}><button disabled={thinking} onClick={() => send(t)}><I aria-hidden className="i" /><strong>{t}</strong></button></li>)}</ul></div>}
-      {items.map((x) => <Row key={x.id} x={x} busy={thinking} again={x === last && x.kind === 'bot' && x.bad && !x.paused && asked ? () => void ask(asked) : undefined} />)}
+  // It opens on today's list. Once somebody has asked something, new things come into view, and a long answer is shown from its start.
+  const { kept } = useStore(), Name = home ? 'h1' : 'h2', [working, setWorking] = useKept('w:open', ''), open = home ? { at: working, set: setWorking } : undefined;
+  // The last search once more. Nothing is asked of the assistant, and it starts only after a yes.
+  const { searches } = useFound(), w = useMe().workspace, usual = searches && !searches.paused && searches.runs.every(over) ? nextSearch(w, searches.runs) : null, again = usual?.city && usual.services.length && !items.some((x) => x.kind === 'offer') ? usual : null, repeat = again && <button onClick={() => { kept.set('chat:began', true); propose(again); }}><Search aria-hidden className="i" />Search {again.city} for new leads</button>;
+  if (thinking) kept.set('chat:began', true); if (!items.length) kept.delete('chat:began');
+  useEffect(() => { const el = log.current!; if (!kept.has('chat:began')) return; const b = last?.kind === 'bot' && !thinking ? [...el.querySelectorAll<HTMLElement>('.bot')].at(-1) : null; el.scrollTop = b ? Math.max(0, b.offsetTop - 60) : el.scrollHeight; }, [items.length, thinking]);
+  return <section className={`chat ${home ? 'whole' : ''}`} role={home ? 'main' : 'complementary'} aria-label="Wayland, your assistant" style={width ? { '--chat': `${width}px` } as CSSProperties : undefined} onKeyDown={(e) => { if (e.key === 'Escape' && !home) shut(); }}>
+    {!home && <Edge width={width} set={setWidth} />}
+    <header><span className="face"><Mark /></span><div><Name className="name" tabIndex={-1}>Wayland</Name><p role="status" className={offline ? 'cut' : ''}>{offline ? 'Not connected' : saved === null ? 'Connecting…' : `${saved} ${saved === 1 ? 'lead' : 'leads'} saved`}</p></div>{offline && <button className="btn small" onClick={() => { loadFound(); void loadChat(); }}>Try again</button>}{items.length > 0 && <button className="btn icon" aria-label="New conversation" title="New conversation" disabled={thinking} onClick={() => void restart()}><SquarePen aria-hidden className="i" /></button>}{!home && <button className="btn icon" aria-label="Close Wayland" title="Close Wayland" onClick={shut}><X aria-hidden className="i" /></button>}</header>
+    {home && <Warnings />}
+    <div className="chatlog" ref={log} tabIndex={0} role="group" aria-label="Today and the conversation">
+      <Opening home={home} open={open} />
+      <div className="talked" role="log" aria-label="Conversation">
+      {!items.length && !thinking && <div className="nexts">{TIPS.slice(1).filter(([t]) => !repeat || !t.startsWith('Find')).map(([t, I]) => <button key={t} onClick={() => send(t)}><I aria-hidden className="i" />{t}</button>)}{repeat}</div>}
+      {items.map((x) => <Row key={x.id} x={x} busy={thinking} open={open} again={x === last && x.kind === 'bot' && x.bad && !x.paused && asked ? () => void ask(asked) : undefined} />)}
       {thinking && <p className="dots" role="status"><i /><i /><i /><span className="sr">Wayland is thinking</span></p>}
-      {!thinking && last?.kind === 'bot' && <div className="nexts">{TIPS.filter(([t]) => !items.some((x) => x.kind === 'me' && x.text === t)).slice(0, 2).map(([t]) => <button key={t} onClick={() => send(t)}>{t}</button>)}</div>}
+      {!thinking && last?.kind === 'bot' && <div className="nexts">{TIPS.filter(([t]) => !items.some((x) => x.kind === 'me' && x.text === t)).slice(0, 2).map(([t]) => <button key={t} onClick={() => send(t)}>{t}</button>)}{repeat}</div>}
+      </div>
     </div>
     <form className="chatbox" onSubmit={(e) => { e.preventDefault(); send(text); }}>
-      <textarea autoFocus={matchMedia('(min-width: 761px)').matches} aria-label="Message" rows={1} maxLength={4000} placeholder="Message Wayland" value={text} onChange={(e) => type(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(text); } }} />
+      <textarea autoFocus={matchMedia('(min-width: 961px)').matches} aria-label="Message" rows={1} maxLength={4000} placeholder="Ask, or say what you did" value={text} onChange={(e) => type(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(text); } }} />
       <button aria-label="Send" title="Send" disabled={thinking || !text.trim()}><ArrowUp aria-hidden className="i" /></button>
     </form>
-  </aside>;
+  </section>;
 }

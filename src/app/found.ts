@@ -59,7 +59,7 @@ export async function loadSearches() {
 export const recentRuns = async () => { await loadSearches(); return found.searches?.runs ?? []; };
 export const loadFound = () => { readAt = Date.now(); void loadLeads(); void loadSearches(); };
 /** Pages that show found leads. While one is open, what colleagues and saved searches do arrives by itself. */
-export const SHOWS_FOUND = ['today', 'leads', 'finder'], EVERY = 30_000;
+export const SHOWS_FOUND = ['wayland', 'today', 'leads', 'finder'], EVERY = 30_000;
 /** Asks again in the background. Opening two pages quickly, or coming back to the window, asks once. */
 export const refreshFound = () => { if (Date.now() - readAt > 2000) loadFound(); };
 export const readLead = (id: string) => still(get<FoundLead>(`/leads/${encodeURIComponent(id)}`));
@@ -73,11 +73,11 @@ async function begin(s: Search): Promise<{ id: string } | { problem: string }> {
   catch (e) { if (here === where) void loadSearches(); return { problem: said(e) }; }
 }
 /** What a new search starts from: the last one, with the place and work from Settings when those changed after it. */
-export function nextSearch(w: { services?: string[]; service_areas?: { city: string; radius_miles: number }[]; portfolio_url?: string | null; search_changed_at?: string | null }, runs: Run[]): Search | null {
+export function nextSearch(w: { services?: string[]; service_areas?: { city: string; radius_miles: number }[]; portfolio_url?: string | null; search_changed_at?: string | null; target_clients?: string[] }, runs: Run[]): Search | null {
   const run = runs.find((r) => r.search), last = run?.search ?? null, area = w.service_areas?.[0];
   if (last && !(w.search_changed_at && Date.parse(w.search_changed_at) > Date.parse(run!.created_at))) return last;
   if (!w.services?.length && !area) return last;
-  return { ...(last ?? { type: 'individual' }), city: area?.city ?? last?.city ?? '', radius_miles: area?.radius_miles ?? last?.radius_miles ?? 25, services: w.services?.length ? w.services : last?.services ?? [], portfolio_url: w.portfolio_url ?? null };
+  return { ...(last ?? { type: 'individual' }), city: area?.city ?? last?.city ?? '', radius_miles: area?.radius_miles ?? last?.radius_miles ?? 25, services: w.services?.length ? w.services : last?.services ?? [], portfolio_url: w.portfolio_url ?? null, ...(w.target_clients?.length && { target_clients: w.target_clients }) };
 }
 /** Puts newer suggestions into a form that stays open. What somebody typed stays: it differs from the suggestion before. */
 export function suggest(kept: Map<string, unknown>, values: Record<string, unknown>) {
