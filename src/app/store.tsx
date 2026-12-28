@@ -70,13 +70,13 @@ export type Errors = Record<string, string> | undefined;
 export function useForm(prefix: string, onDone: (subjectId?: string) => void) {
   const { run, kept, newKey } = useStore(), [key] = useKept(`${prefix}:key`, newKey), [errors, setErrors] = useState<Errors>(), [busy, setBusy] = useState(false), going = useRef(false), [matches, setMatches] = useState<Same[] | undefined>(kept.get(`${prefix}found`) as Same[] | undefined);
   const forget = () => { for (const k of [...kept.keys()]) if (k.startsWith(prefix)) kept.delete(k); };
-  const send = async (c: AnyCommand, sent?: string) => {
+  const send = async (c: AnyCommand, sent?: string, told?: (message: string) => void) => {
     if (going.current) return false;
     going.current = true; setBusy(true);
     const r = await run(c, true, sent);
     going.current = false; setBusy(false); setMatches(r.matches);
     if (!r.ok) { setErrors({ ...(r.errors ?? { form: r.message }) }); return false; }
-    setErrors(undefined); forget(); onDone(r.subjectId); return true;
+    told?.(r.message); setErrors(undefined); forget(); onDone(r.subjectId); return true;
   };
   return { key, errors, setErrors, busy, matches, send };
 }
@@ -94,6 +94,13 @@ interface Words { text: string; from: string }
 const wordsFor = (kept: Map<string, unknown>, s: Studio, row: Row): Words => { const w = kept.get(`${row.id}:words`) as Words | undefined; if (w && w.text !== w.from) return w; const from = openingFor(s, row); return { text: from, from }; };
 /** True when someone changed the prepared words and has not recorded them as sent. */
 export const hasDraft = (kept: Map<string, unknown>, s: Studio, row: Row) => { const w = wordsFor(kept, s, row); return w.text !== w.from; };
+
+/** Puts the assistant's draft into the reply to this customer, where a person reads it before anything is copied or sent. Gives back what restores the words that were there. */
+export function fillWords(kept: Map<string, unknown>, s: Studio, row: Row, text: string) {
+  const e = row.event!, step = `${row.id}:${row.task?.id}:step`, now = { [`${row.id}:words`]: { ...wordsFor(kept, s, row), text }, [`${row.id}:tpl`]: text, [`${row.id}:to`]: JSON.stringify([e.channel, e.address, row.who]), [step]: 1 }, was = Object.keys(now).map((k) => [k, kept.get(k)] as const);
+  for (const [k, v] of Object.entries(now)) kept.set(k, v);
+  return () => { for (const [k, v] of was) if (v === undefined) kept.delete(k); else kept.set(k, v); };
+}
 
 export function useWrite(row: Row) {
   const { state, say, kept, fresh, offline } = useStore(), e = row.event!, box = useRef<HTMLTextAreaElement>(null), [, again] = useState(0), subjectBox = useRef<HTMLInputElement>(null), at = (k: string) => `${row.id}:${k}`, put = (k: string, v: unknown) => { if (v === undefined) kept.delete(at(k)); else kept.set(at(k), v); };

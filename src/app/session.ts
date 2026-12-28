@@ -54,7 +54,7 @@ export async function signOut() {
 export const studioChanged = async () => { await loadMe(); tell(); };
 /** The account is gone. Nothing of this person stays in the page. */
 export function accountGone() { typed.clear(); openFound(''); openChat(''); set({ status: 'out', me: null, ended: false, left: 'Your account was deleted.' }); tell(); }
-export async function switchTo(id: string) { const me = await post<Me>('/workspace/switch', { id }); typed.clear(); location.hash = '#/today'; enter(me); tell(); }
+export async function switchTo(id: string) { const me = await post<Me>('/workspace/switch', { id }); typed.clear(); location.hash = '#/'; enter(me); tell(); }
 export const changeWorkspace = (workspace: Workspace) => enter({ ...session.me!, workspace, workspaces: session.me!.workspaces.map((w) => (w.id === workspace.id ? { ...w, name: workspace.name } : w)) });
 onSignedOut(() => { if (session.status === 'in') set({ status: 'out', me: null, ended: true }); });
 /** The server has another studio open: this person was removed from the old one, or changed studio in another tab. */
@@ -64,7 +64,7 @@ onRefused(() => {
   asking = true; const old = session.me!.workspace;
   void loadMe().finally(() => { asking = false; if (session.me && session.me.workspace.id !== old.id) {
     const still = session.me.workspaces.some((x) => x.id === old.id); if (!still) typed.delete(`${session.me.user.id}:${old.id}`);
-    location.hash = '#/today'; set({ left: still ? `You changed business in another tab. Nothing was saved in ${old.name} just now.` : `You can no longer open ${old.name}.` });
+    location.hash = '#/'; set({ left: still ? `You changed business in another tab. Nothing was saved in ${old.name} just now.` : `You can no longer open ${old.name}.` });
   } });
 });
 export const sawLeft = () => set({ left: '' });
