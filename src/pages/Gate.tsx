@@ -32,7 +32,7 @@ const Text = ({ label, error, hint, value, set, type = 'text', auto }: { label: 
 /** Only the part of the app a signed-out person may see. A pasted link opens its page after signing in. */
 export function Gate({ page, letter }: { page: string; letter: { token: string; invite: string; note: string } }) {
   const { status, ended, left } = useSession();
-  if (status === 'loading') return <main className="gate"><p role="status">Opening</p></main>;
+  if (status === 'loading') return <main className="boot" role="status" aria-label="Opening Wayland"><Mark size={44} /><span className="boot-dots"><i /><i /><i /></span></main>;
   if (status === 'offline') return <Card title="The server is not answering"><p>Check your connection, then try again. Nothing was changed.</p><p className="acts"><button className="btn main" onClick={() => void loadMe()}>Try again</button></p></Card>;
   if (status === 'none' && page !== 'invite') return <NoStudio />;
   if (page === 'sign-up') return <SignUp />;
@@ -89,17 +89,20 @@ function SignIn({ note, to, email: known = '' }: { note?: string; to?: () => Pro
       {(e) => <><Text label="Email" type="email" auto="username" value={email} set={setEmail} error={e?.email} /><Text label="Password" type="password" auto="current-password" value={password} set={setPassword} error={e?.password} /></>}</Form>
     <p className="other"><a className="link" href="#/reset">Forgot your password?</a>{!to && <a className="link" href="#/sign-up">Make an account for your business</a>}</p></Card>;
 }
+// The owner's name and the business name are asked first thing in setting up (Onboarding.tsx); until then the account holds these.
+export const FIRST_STUDIO = 'My business';
+export const FIRST_NAME = (email: string) => email.trim().split('@')[0].slice(0, 60) || 'Owner';
 function SignUp({ invite }: { invite?: { token: string; studio: string; email: string } }) {
-  const [name, setName] = useState(''), [email, setEmail] = useState(invite?.email ?? ''), [password, setPassword] = useState(''), [studio, setStudio] = useState(''), [sent, setSent] = useState(false), [known, setKnown] = useState(false), [closed, setClosed] = useState(false);
+  const [name, setName] = useState(''), [email, setEmail] = useState(invite?.email ?? ''), [password, setPassword] = useState(''), [sent, setSent] = useState(false), [known, setKnown] = useState(false), [closed, setClosed] = useState(false);
   // Where only invited people may join, say so before anybody fills in a form. An older server does not know this question.
   useEffect(() => { if (!invite) get<{ invited: boolean }>('/auth/sign-up').then((x) => setClosed(x.invited), () => undefined); }, []);
   if (closed) return <Card title="You need an invitation"><p>New businesses can join only with an invitation for now. If you have one, open the link you were sent.</p><p className="other"><a className="link" href="#/sign-in">I already have an account</a></p></Card>;
   if (known && invite) return <SignIn email={invite.email} note={`Sign in to join ${invite.studio}.`} to={() => join(invite.token)} />;
   if (sent) return <Card title="Check your email"><p>We sent a link to {email.trim()}. Open it to finish.{invite && ' Then open your invitation link again to join.'}</p><p className="other"><a className="link" href="#/sign-in">Back to sign in</a></p></Card>;
   return <Card title={invite ? `Join ${invite.studio}` : 'Make an account for your business'}>{invite && <p>You were invited as {invite.email}.</p>}
-    <Form button={invite ? 'Join the business' : 'Make the account'} check={() => ({ name: name.trim().length < 2 && 'Enter your name.', studio: !invite && studio.trim().length < 2 && 'Enter the name customers know.', email: !mail(email) && 'Enter your email address.', password: password.length < LEAST && LONG })}
-      send={async () => { const r = await post<{ status: string }>('/auth/sign-up', { name: name.trim(), email: email.trim(), password, ...(invite ? { invite: invite.token } : { studio: studio.trim() }) }).catch((e) => { if (!invite && e instanceof ApiError && e.status === 403) setClosed(true); throw e; }); if (r.status === 'confirm_email') setSent(true); else { location.hash = '#/today'; await signedIn(); } }}>
-      {(e) => <><Text label="Your name" auto="name" value={name} set={setName} error={e?.name} />{!invite && <Text label="Business name" auto="organization" value={studio} set={setStudio} error={e?.studio} hint="It is used in the messages you write to customers." />}{!invite && <Text label="Email" type="email" auto="username" value={email} set={setEmail} error={e?.email} />}<Text label="Password" type="password" auto="new-password" value={password} set={setPassword} error={e?.password} hint={LONG} /></>}</Form>
+    <Form button={invite ? 'Join the business' : 'Make the account'} check={() => ({ name: !!invite && name.trim().length < 2 && 'Enter your name.', email: !mail(email) && 'Enter your email address.', password: password.length < LEAST && LONG })}
+      send={async () => { const r = await post<{ status: string }>('/auth/sign-up', { name: invite ? name.trim() : FIRST_NAME(email), email: email.trim(), password, ...(invite ? { invite: invite.token } : { studio: FIRST_STUDIO }) }).catch((e) => { if (!invite && e instanceof ApiError && e.status === 403) setClosed(true); throw e; }); if (r.status === 'confirm_email') setSent(true); else { location.hash = '#/today'; await signedIn(); } }}>
+      {(e) => <>{invite && <Text label="Your name" auto="name" value={name} set={setName} error={e?.name} />}{!invite && <Text label="Email" type="email" auto="username" value={email} set={setEmail} error={e?.email} />}<Text label="Password" type="password" auto="new-password" value={password} set={setPassword} error={e?.password} hint={LONG} /></>}</Form>
     <p className="other">{invite ? <button className="link" onClick={() => setKnown(true)}>I already have an account</button> : <a className="link" href="#/sign-in">I already have an account</a>}</p></Card>;
 }
 function Reset() {
