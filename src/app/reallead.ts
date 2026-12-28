@@ -3,7 +3,7 @@ import { formatCents } from '../core/money.ts';
 import { whenAt } from './session.ts';
 import { STUDIO, TODAY, TRADE, aTrade, longDate, shortDate, trades } from '../core/model.ts';
 import { type FoundLead } from './found.ts';
-import { sourceName, service } from './leadchat.ts';
+import { sourceName, service, type Item } from './leadchat.ts';
 
 const POSTS = ['Reddit', 'Facebook', 'Threads', 'Upwork'], TENDERS = ['SAM.gov', 'CanadaBuys'];
 export const nameOf = (l: FoundLead) => l.name.split(' | ')[0];
@@ -82,3 +82,13 @@ export function draftTo(l: FoundLead, studio: string, ending = ''): string {
 export const subjectTo = (l: FoundLead) => (l.intent !== 'asked' ? `An introduction from ${STUDIO}` : kindIn(l) ? `${TRADE[0].toUpperCase()}${TRADE.slice(1)} for your ${kindIn(l)}` : `Your search for ${aTrade()}`);
 /** An email address and a phone number in what somebody wrote. */
 export const foundIn = (text: string) => ({ email: text.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/i)?.[0] ?? '', phone: text.match(/(?<!\d)(?:\+?1[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]?\d{3}[\s.-]?\d{4}(?!\d)/)?.[0].trim() ?? '' });
+/** Facebook or Instagram, where no app may write to somebody first, so a person sends it. With their name there, when the link has it. */
+export const siteOf = (l: FoundLead) => {
+  const [, host = '', first = ''] = (l.social_url ?? '').match(/^https:\/\/(?:[\w-]+\.)?(facebook|instagram)\.com\/([\w.]*)/i) ?? [], by = sourceOf(l);
+  const name = host ? (/^i/i.test(host) ? 'Instagram' : 'Facebook') : by === 'Facebook' || by === 'Instagram' ? by : null;
+  return { name, handle: name === 'Instagram' && first && !/^(p|reels?|explore|stories|tv)$/i.test(first) ? `@${first}` : '' };
+};
+/** What the assistant wrote last for this lead. A draft for nobody, or for somebody else, never counts. */
+export const aiDraft = (items: Item[], id: string) => { const x = items.findLast((i) => i.kind === 'bot' && !!i.draft && i.draftFor === id); return x?.kind === 'bot' ? x.draft ?? null : null; };
+/** A gap the assistant left for the user to fill, such as [your rate]. It must not go out like that. */
+export const gapIn = (text: string) => text.match(/\[[^\]\n]{1,40}\]/)?.[0] ?? '';

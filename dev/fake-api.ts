@@ -163,10 +163,10 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
       case 'GET /conversation': return { messages: s.talk[user.id] ?? [] };
       case 'DELETE /conversation': s.talk[user.id] = []; return {};
       case 'POST /chat': {
-        const t = (s.talk[user.id] ??= []), text: string = body.messages.at(-1).text, at = new Date().toISOString(), search = /find|search/i.test(text) ? { ...ask, city: 'Oakville' } : null, open = body.record_id ? [body.record_id] : s.state.events.slice(0, 1).map((e) => e.id), draft = /draft|write/i.test(text) ? 'Hello, I photograph events near you. Could I send you some pictures?' : null, leads = /lead/i.test(text) ? s.leads.slice(0, 2).map(shown) : [];
+        const t = (s.talk[user.id] ??= []), text: string = body.messages.at(-1).text, at = new Date().toISOString(), search = /find|search/i.test(text) ? { ...ask, city: 'Oakville' } : null, open = body.record_id ? [body.record_id] : s.state.events.slice(0, 1).map((e) => e.id), draft = /draft|write/i.test(text) ? 'Hello, I photograph events near you. Could I send you some pictures?' : null, draft_for = draft && s.leads.some((l: Any) => l.id === body.record_id) ? body.record_id : null, leads = /lead/i.test(text) ? s.leads.slice(0, 2).map(shown) : [];
         // Practice words for each action: "answered e2", "payment e6 1200".
         const [, kind, on, rest = ''] = /^(answered|replied|remind|note|done|step|payment|close) (e\d+) ?(.*)$/.exec(text) ?? [], actions = kind ? [{ id: id('do'), kind, record_id: on, text: kind === 'payment' ? '' : rest, happened_on: null, remind_on: null, own: false, amount: kind === 'payment' ? rest : '', how: '', ...(kind === 'step' && { step_id: rest }) }] : [];
-        t.push(...body.messages.map((m: Any) => ({ id: id('q'), at, ...m })), { id: id('q'), at, role: 'assistant', text: 'This is a practice answer.', show: leads.map((l) => l.id), open, search, draft, actions }); return { reply: 'This is a practice answer.', leads, open, search, draft, actions };
+        t.push(...body.messages.map((m: Any) => ({ id: id('q'), at, ...m })), { id: id('q'), at, role: 'assistant', text: 'This is a practice answer.', show: leads.map((l) => l.id), open, search, draft, draft_for, actions }); return { reply: 'This is a practice answer.', leads, open, search, draft, draft_for, actions };
       }
     }
     return refuse(404, 'Not found.');

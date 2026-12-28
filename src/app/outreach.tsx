@@ -1,15 +1,17 @@
 // Writing to somebody who was found: who they are, the draft, and the approval. An email goes out only after a person approved exactly what is on the screen.
 import { useState, type ReactNode } from 'react';
-import { ArrowLeft, Copy, Mail } from 'lucide-react';
+import { ArrowLeft, Copy, Mail, PenLine } from 'lucide-react';
 import { STUDIO } from '../core/model.ts';
 import { digits } from '../core/rules.ts';
 import { stamp } from '../core/studio.ts';
 import { post } from './api.ts';
 import { loadLeads, type FoundLead } from './found.ts';
 import { Field, FormError } from './forms.tsx';
+import { ask, useLeadChat } from './leadchat.ts';
 import { Seg } from './parts.tsx';
-import { askedIn, draftTo, foundIn, postOf, sourceOf, subjectTo, web } from './reallead.ts';
+import { aiDraft, askedIn, draftTo, foundIn, gapIn, nameOf, postOf, siteOf, sourceOf, subjectTo, web } from './reallead.ts';
 import { useSave } from './save.ts';
+import { useAgent } from './session.ts';
 import { focusOn, useKept, useStore } from './store.tsx';
 
 const path = (l: FoundLead, x: string) => `/leads/${encodeURIComponent(l.id)}/${x}`;
@@ -26,7 +28,7 @@ export function Contact({ lead: l, again }: P) {
     <dl>{l.contact?.name && <div><dt>Name</dt><dd>{l.contact.name}{from('name')}</dd></div>}
       {l.phone && <div><dt>Phone</dt><dd><a className="link" href={`tel:${l.phone.replace(/[^\d+]/g, '')}`}>{l.phone}</a>{from('phone')}</dd></div>}
       {l.email && <div><dt>Email</dt><dd>{l.email}{from('email')}</dd></div>}
-      {profile && <div><dt>Profile</dt><dd><Out to={profile}>Open their profile</Out>{from('profile')}</dd></div>}</dl>
+      {profile && <div><dt>Profile</dt><dd><Out to={profile}>{siteOf(l).handle ? `${siteOf(l).handle} on Instagram` : 'Open their profile'}</Out>{from('profile')}</dd></div>}</dl>
     {none && <p className="hint">No email or phone number is known.{askedIn(l) && at && ` Open the ${askedIn(l)}, and add what they wrote about themselves.`}</p>}
     <p className="acts">{askedIn(l) && at ? <Out to={at} cls="btn">Open the {askedIn(l)}</Out> : site && <Out to={site} cls="btn">Open their website</Out>}<button className="btn" onClick={() => setOpen(true)}>{none ? 'Add contact details' : 'Change'}</button></p></section>;
 }
@@ -46,9 +48,9 @@ function Edit({ lead: l, p, shut, again }: P & { p: string; shut: () => void }) 
 
 /** The one message to them: written, looked over, approved. Afterwards, what was sent. */
 export function Write({ lead: l, again }: P) {
-  const p = `${l.id}:write:`, f = useSave(p), { state } = useStore(), mail = l.mail, canMail = !!l.email && !!mail, there = web(l.social_url) ?? postOf(l), app = sourceOf(l) === 'Facebook' || /^https:\/\/([\w-]+\.)?facebook\.com\//i.test(l.social_url ?? '') ? 'Facebook' : web(l.social_url) ? 'their profile' : `the ${askedIn(l) ?? 'listing'}`;
+  const p = `${l.id}:write:`, f = useSave(p), { state } = useStore(), mail = l.mail, canMail = !!l.email && !!mail, there = web(l.social_url) ?? postOf(l), site = siteOf(l), app = site.name ?? (web(l.social_url) ? 'their profile' : `the ${askedIn(l) ?? 'listing'}`), agent = useAgent(), { items, thinking } = useLeadChat(), ai = aiDraft(items, l.id);
   const [way, setWay] = useKept<'email' | 'by_hand' | ''>(`${p}way`, ''), [typed, setText] = useKept<string | null>(`${p}text`, null), [about, setAbout] = useKept<string | null>(`${p}subject`, null), [look, setLook] = useKept(`${p}look`, false), [byHand, setByHand] = useState(false);
-  const email = canMail && way !== 'by_hand', text = typed ?? draftTo(l, STUDIO, state.signOff), subject = about ?? subjectTo(l), whole = email ? text.trim() + mail!.footer : text.trim(), sent = l.outreach, x = f.errors;
+  const email = canMail && way !== 'by_hand', usual = draftTo(l, STUDIO, state.signOff), text = typed ?? ai ?? usual, gap = gapIn(text), subject = about ?? subjectTo(l), whole = email ? text.trim() + mail!.footer : text.trim(), sent = l.outreach, x = f.errors;
   const turn = (on: boolean) => { setLook(on); focusOn('.writeto h2'); }, done = () => { again(); void loadLeads(); focusOn('.writeto h2'); };
   const settle = (yes: boolean) => void f.save({}, async () => { await post(path(l, 'message/settle'), { sent: yes }); return yes ? 'Saved as sent.' : 'Saved as not sent.'; }).then(done);
   if (sent && l.outreach_state) return <section className="facts writeto preview"><h2 tabIndex={-1}>{l.outreach_state === 'sent' ? 'Message sent' : 'Was this email sent?'}</h2><FormError text={x?.form} />
@@ -61,11 +63,12 @@ export function Write({ lead: l, again }: P) {
   const copy = async () => { try { await navigator.clipboard.writeText(whole); setByHand(false); } catch { setByHand(true); } turn(true); };
   return <section className="facts writeto preview"><h2 tabIndex={-1}>{!look ? 'Write to them' : email ? 'Approve this email' : 'Now send it yourself'}</h2><FormError text={x?.form ?? x?.to} />
     {!look ? <>
-      {canMail && there && <Seg label="Send it by" value={email ? 'email' : 'by_hand'} set={setWay} options={[['email', 'Email'], ['by_hand', app === 'Facebook' ? 'Facebook' : 'Their page']]} />}
+      {canMail && there && <Seg label="Send it by" value={email ? 'email' : 'by_hand'} set={setWay} options={[['email', 'Email'], ['by_hand', site.name ?? 'Their page']]} />}
       {email && <Field label="Subject" error={x?.subject}>{(a) => <input {...a} type="text" maxLength={150} value={subject} onChange={(e) => setAbout(e.target.value)} />}</Field>}
-      <Field label="Message" hint="The app wrote this from what it knows about them. Read it, and change what isn’t right.">{(a) => <textarea {...a} rows={7} maxLength={4500} value={text} onChange={(e) => setText(e.target.value)} />}</Field>
+      <Field label="Message" hint={`${typed === null && ai ? 'The assistant wrote this.' : 'The app wrote this from what it knows about them.'} Read it, and change what isn’t right.`}>{(a) => <textarea {...a} rows={7} maxLength={4500} value={text} onChange={(e) => setText(e.target.value)} />}</Field>
       {l.email && !mail && <p className="hint">No mailbox is connected yet. An owner can do that in Settings, under Email. Copy the message, or <a className="link" href={`mailto:${encodeURIComponent(l.email)}`}>write from your own mailbox</a>.</p>}
-      <p className="acts">{email ? <button className="btn" disabled={!text.trim() || !subject.trim()} onClick={() => turn(true)}><Mail aria-hidden className="i" />Look it over</button> : <button className="btn" disabled={!text.trim()} onClick={() => void copy()}><Copy aria-hidden className="i" />Copy the message</button>}</p>
+      <p className="acts">{email ? <button className="btn" disabled={!text.trim() || !subject.trim() || !!gap} onClick={() => turn(true)}><Mail aria-hidden className="i" />Look it over</button> : <button className="btn" disabled={!text.trim() || !!gap} onClick={() => void copy()}><Copy aria-hidden className="i" />Copy the message</button>}{agent && <button className="btn" disabled={thinking} onClick={() => { setText(null); void ask(`Draft ${email ? 'an email' : site.name ? `a short ${site.name}` : 'a'} message to ${nameOf(l)}`); }}><PenLine aria-hidden className="i" />{thinking ? 'The assistant is writing' : 'Ask the assistant for a draft'}</button>}{typed === null && ai && <button className="btn quiet" onClick={() => setText(usual)}>Use the usual message</button>}</p>
+      {gap && <p className="hint" role="status">Fill in {gap} before you go on.</p>}
       {!l.form_link && <p className="hint">An owner can open the website form in Settings. New drafts then have a link to it, and what people send there arrives in your Inbox.</p>}
       <p className="hint">Nothing is sent yet.</p></>
     : email ? <>
@@ -74,6 +77,6 @@ export function Write({ lead: l, again }: P) {
       <p className="acts"><button className="btn main" disabled={f.busy} onClick={() => void send(mail!.test ? 'Sent to the test mailbox. Nobody received it.' : `Sent to ${l.email}.`)}>{f.busy ? 'Sending' : 'Approve and send'}</button><button className="btn" disabled={f.busy} onClick={() => turn(false)}><ArrowLeft aria-hidden className="i" />Change the words</button></p></>
     : <>
       {byHand ? <Field label="Copy these words" hint="Copying is blocked here. Press in the box, then Ctrl+C or ⌘C.">{(a) => <textarea {...a} rows={6} readOnly value={whole} onFocus={(e) => e.target.select()} />}</Field> : <p role="status">The message is copied.</p>}
-      <p>{app === 'Facebook' ? (web(l.social_url) ? 'Open their profile, press Message, paste it and send it.' : 'Open the post, press their name, then Message. If the post has no name, write a comment under it.') : `Open ${app}, paste it and send it.`} {app === 'Facebook' && 'Facebook does not let an app write to somebody who has not written to you first.'}</p>
-      <p className="acts">{there && <Out to={there} cls="btn">{app === 'Facebook' ? 'Open Facebook' : `Open ${app}`}</Out>}<button className="btn main" disabled={f.busy} onClick={() => void send('Saved as sent by you.')}>I sent it</button><button className="btn" onClick={() => turn(false)}><ArrowLeft aria-hidden className="i" />Change the words</button></p></>}</section>;
+      <p>{site.name ? (web(l.social_url) ? `Open ${site.handle ? `${site.handle} on Instagram` : 'their profile'}, press Message, paste it and send it.` : 'Open the post, press their name, then Message. If the post has no name, write a comment under it.') : `Open ${app}, paste it and send it.`} {site.name && `${site.name} does not let an app write to somebody who has not written to you first.`}</p>
+      <p className="acts">{there && <Out to={there} cls="btn">Open {app}</Out>}<button className="btn main" disabled={f.busy} onClick={() => void send('Saved as sent by you.')}>I sent it</button><button className="btn" onClick={() => turn(false)}><ArrowLeft aria-hidden className="i" />Change the words</button></p></>}</section>;
 }
