@@ -88,5 +88,10 @@ export const siteOf = (l: FoundLead) => {
   const name = host ? (/^i/i.test(host) ? 'Instagram' : 'Facebook') : by === 'Facebook' || by === 'Instagram' ? by : null;
   return { name, handle: name === 'Instagram' && first && !/^(p|reels?|explore|stories|tv)$/i.test(first) ? `@${first}` : '' };
 };
+/** The address that opens the chat with them, where their profile gives a name for it. It carries no words: Instagram and Messenger take none. A post, a group or a page made of several parts gives no name. */
+export const chatOf = (l: FoundLead) => {
+  const ig = siteOf(l).handle.slice(1), [, fb = ''] = (l.social_url ?? '').match(/^https:\/\/(?:[\w-]+\.)?facebook\.com\/([\w.]+)\/?(?:\?.*)?$/i) ?? [];
+  return ig ? `https://ig.me/m/${ig}` : fb && !/\.php$|^(groups|pages|people|events|watch|marketplace|share|reel|photo|stories|login|help)$/i.test(fb) ? `https://m.me/${fb}` : null;
+};
 /** A gap the assistant left for the user to fill, such as [your rate]. It must not go out like that. */
 export const gapIn = (text: string) => text.match(/\[[^\]\n]{1,40}\]/)?.[0] ?? '';

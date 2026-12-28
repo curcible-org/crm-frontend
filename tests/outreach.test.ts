@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { FoundLead } from '../src/app/found.ts';
-import { draftTo, foundIn, gapIn, siteOf, stageOf, subjectTo } from '../src/app/reallead.ts';
+import { chatOf, draftTo, foundIn, gapIn, siteOf, stageOf, subjectTo } from '../src/app/reallead.ts';
 
 const lead = (x: Partial<FoundLead> = {}) => ({ id: 'l', name: 'Looking for a wedding photographer', source: 'facebook', source_ref: 'https://www.facebook.com/groups/1/posts/2', matched_service: 'wedding', intent: 'asked', location: null, score: 8, reason: null, phone: null, email: null, website: null, social_url: null, ...x }) as FoundLead;
 
@@ -31,6 +31,12 @@ test('Instagram and Facebook are named, and an Instagram account by its handle',
   assert.deepEqual(siteOf(lead({ social_url: 'https://www.facebook.com/nia.fictional' })), { name: 'Facebook', handle: '' });
   assert.deepEqual(siteOf(lead()), { name: 'Facebook', handle: '' }); // found in a Facebook post, no profile known
   assert.deepEqual(siteOf(lead({ source: 'reddit', social_url: 'https://notinstagram.com/x' })), { name: null, handle: '' });
+});
+test('a profile with a name gives the address of the chat, and nothing else does', () => {
+  const chat = (social_url: string | null) => chatOf(lead({ social_url }));
+  assert.equal(chat('https://www.instagram.com/nia.shoots/'), 'https://ig.me/m/nia.shoots'); assert.equal(chat('https://www.instagram.com/p/Cabc/'), null);
+  assert.equal(chat('https://www.facebook.com/nia.cole?ref=x'), 'https://m.me/nia.cole'); assert.equal(chat('https://m.facebook.com/nia.cole/'), 'https://m.me/nia.cole');
+  for (const no of ['https://www.facebook.com/groups/1/posts/2', 'https://www.facebook.com/profile.php?id=7', 'https://www.facebook.com/groups', 'https://notfacebook.com/nia', 'http://www.facebook.com/nia', null]) assert.equal(chat(no), null);
 });
 test('a gap the assistant left is found, so the message waits for it', () => {
   assert.equal(gapIn('Our rate is [your rate] a day.'), '[your rate]'); assert.equal(gapIn('Hello Nia, are you still looking?'), ''); assert.equal(gapIn('[]'), '');
