@@ -37,7 +37,7 @@ export function Today() {
         <AgentOpen />
       </header>
       {agent && <><form className="askbox" onSubmit={(e) => { e.preventDefault(); put(q); }}><Mark size={20} /><input aria-label="Ask Wayland" placeholder="Ask Wayland anything about your business" maxLength={4000} value={q} onChange={(e) => setQ(e.target.value)} /><button aria-label="Send" title="Send" disabled={!q.trim()}><ArrowUp aria-hidden className="i" /></button></form>
-        <div className="chips">{TIPS.filter(([tip]) => !tip.startsWith('Draft') && (me.workspace.searches !== false || !tip.startsWith('Find'))).map(([tip]) => <button key={tip} onClick={() => put(tip)}>{tip}</button>)}</div></>}
+        <div className="chips">{TIPS.filter(([tip]) => !tip.startsWith('Draft')).map(([tip]) => <button key={tip} onClick={() => put(tip)}>{tip}</button>)}</div></>}
       {known && start && <section className="starthere" aria-label="Start here">
         <p className="lead"><span>Start here</span>{start.owed.small === 'waiting' && <span>Waiting {start.owed.big}</span>}</p>
         <h2>{start.who}</h2>
