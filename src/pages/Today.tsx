@@ -17,6 +17,7 @@ import { allDue } from '../core/after.ts';
 import { SetupLine } from '../app/setup.tsx';
 import { BestNew } from '../app/Opportunities.tsx';
 import { useKept, useStore } from '../app/store.tsx';
+import { del, said } from '../app/api.ts';
 
 const SHOWN = 6;
 export function Today() {
@@ -52,6 +53,7 @@ export function Today() {
       <Ready what="today’s plan"><SetupLine /><div className="split">
         <div className="plan">
           {!t.queue.length && !unpaid.length && !shot.length && <Nothing />}
+          <Prepared />
           <Group id="answer" title="To answer" rows={get('answer')} when={(r) => [r.owed.big, r.owed.small]} />
           <BestNew leads={leads ?? []} />
           <Group id="late" title="Late" rows={get('overdue')} when={(r) => [r.owed.big, r.owed.small]} bad />
@@ -68,6 +70,17 @@ export function Today() {
       </div></Ready>
     </div>
   </>;
+}
+
+/** What the app did by itself, to be read before anything goes out. Today: answers written when a message came in. */
+function Prepared() {
+  const { state, href, say, again } = useStore(), [busy, setBusy] = useState('');
+  const made = Object.entries(state.drafts ?? {}).flatMap(([id, d]) => { const e = state.events.find((x) => x.id === id); return e ? [{ e, d }] : []; });
+  if (!made.length) return null;
+  const drop = async (id: string) => { setBusy(id); try { await del(`/records/${encodeURIComponent(id)}/draft`); say('The draft is gone. Their message is still to answer.'); again(); } catch (x) { say(said(x), true); } finally { setBusy(''); } };
+  return <section className="made" aria-label="Wayland prepared"><h2>Wayland prepared <span className="n">{made.length}</span></h2><p className="hint">Answers written when their message came in. Nothing is sent until you have read and approved it.</p><ol>
+    {made.map(({ e, d }) => <li key={e.id}><a href={href('record', e.id)}><strong>Answer to {nameOf(state, e)}</strong><span>{d.text.replace(/\s+/g, ' ')}</span></a><button type="button" className="btn quiet small" disabled={busy === e.id} aria-label={`Discard the draft for ${nameOf(state, e)}`} onClick={() => void drop(e.id)}>Discard</button></li>)}
+  </ol></section>;
 }
 
 /** One block of the plan. Long blocks show the first few, because the order already says which come first. */

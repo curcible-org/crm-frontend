@@ -36,6 +36,7 @@ export function mail(s: Any, me: Any, method: string, path: string, body: Any, n
   const m = /^\/records\/([^/]+)\/(email|draft|follow-ups\/stop)(?:\/([^/]+)\/settle)?$/.exec(path); if (!m) return undefined;
   const st = s.state, id = decodeURIComponent(m[1]), e = st.events.find((x: Any) => x.id === id) ?? refuse(404, 'This record is no longer here.'), all: Any[] = ((st.mails ??= {})[id] ??= []), talk = (st.threads[id] ??= []);
   const end = talk.some((x: Any) => x.from === 'customer' && x.channel !== 'public') ? '' : `\n\n--\n${s.w.name}\n${b.postal}\nReply “stop” and we will not write to you again.`;
+  if (m[2] === 'draft' && method === 'DELETE') { delete st.drafts?.[id]; s.version++; return {}; }
   if (m[2] === 'draft') return { text: `Hello ${st.contacts.find((c: Any) => c.id === e.contactId)?.name.split(' ')[0] ?? 'there'},\n\nThank you for your message. We will check it and write to you again.` };
   if (m[2] === 'follow-ups/stop') { for (const x of all) x.follow = false; return {}; }
   const finish = (x: Any) => {
