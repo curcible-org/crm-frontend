@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-// One customer’s event: its dates and messages in one column, the next step beside it.
+// One customer’s event: its dates and messages in one column, the next step beside it. The Inbox shows the same screen for the conversation that is open.
 import { ArrowLeft, ArrowRight, Ban, Bell, CalendarCheck2, CalendarCog, CalendarX2, ChevronDown, Contact, MessageSquarePlus, MessageSquareReply, NotebookPen, PencilLine, ReceiptText, Trash2, Undo2, XCircle } from 'lucide-react';
 import { TODAY, dayNum, month, shortDate } from '../core/model.ts';
 import { owesAnswer, placed, startWith, type Row } from '../core/rules.ts';
@@ -15,26 +15,34 @@ import { isDone } from '../core/after.ts';
 import { CallTime } from '../app/calls.tsx';
 import { Quotes } from '../app/quotes.tsx';
 import { web } from '../app/reallead.ts';
-import { useAgent, useMe } from '../app/session.ts';
+import { useMe } from '../app/session.ts';
 import { BY, focusOn, useStore } from '../app/store.tsx';
 import { FoundRecord } from './FoundRecord.tsx';
 
 const PLACES: { [page: string]: string } = { wayland: 'Wayland', today: 'Today', inbox: 'Inbox', followups: 'Coming up', pipeline: 'Board', calendar: 'Calendar', bookings: 'Booked jobs', finder: 'Find customers', reports: 'Reports', leads: 'Leads', customers: 'Customers' };
 export function Record() {
-  const owner = useMe().workspace.role === 'owner', agent = useAgent(), { state, route, href, open, kept, load } = useStore(), row = rowFor(state, route.id ?? ''), queue = buildToday(state).queue, { leads, offline: unread } = useFound(), mark = useDone(), lost = leads?.find((l) => l.id === route.id), moved = lost?.status === 'taken' ? lost.event_id : undefined;
+  const { state, route, href, kept, load } = useStore(), row = rowFor(state, route.id ?? ''), queue = buildToday(state).queue, { leads, offline: unread } = useFound(), lost = leads?.find((l) => l.id === route.id), moved = lost?.status === 'taken' ? lost.event_id : undefined;
   useEffect(() => { if (!row && moved) location.replace(href('record', moved)); }, [moved, !!row]);
   if (!row) { const gone = state.archive.find((a) => a.id === route.id); return gone ? <Closed a={gone} /> : lost ? <FoundRecord key={lost.id} lead={lost} /> : load !== 'ready' || (!leads && !unread) ? <div className="page record"><h1 className="sr" tabIndex={-1}>Customer record</h1><Ready what="this record"><div className="reading" role="status"><span className="sr">Reading this record</span><i /><i /><i /></div></Ready></div> : <div className="page"><h1 tabIndex={-1}>This record is no longer here</h1><Empty title="It may have been removed, or it belongs to another business." action={<a className="btn" href={href('leads')}>Go to Leads</a>} /></div>; }
-  const e = row.event!, i = queue.findIndex((r) => r.id === row.id), name = (r: Row) => r.who, lead = e.stage !== 'booked', quoted = e.stage === 'quoted', unanswered = owesAnswer(row.task), mine = lead && e.owner, days = daysOf(state, e), from = kept.get('from') as string, person = from === 'customers' ? state.contacts.find((c) => c.id === kept.get('fromId')) : undefined;
+  const i = queue.findIndex((r) => r.id === row.id), name = (r: Row) => r.who, from = kept.get('from') as string, person = from === 'customers' ? state.contacts.find((c) => c.id === kept.get('fromId')) : undefined;
   // Whoever was opened from today’s list keeps their place in it, so the next person is one press away after saving.
   if (i >= 0) kept.set('run', { id: row.id, at: i });
-  const run = kept.get('run') as { id: string; at: number } | undefined, finished = i < 0 && run?.id === row.id, next = finished ? startWith(queue, run.at) ?? startWith(queue) : i >= 0 ? startWith(queue, i + 1) : undefined, back = PLACES[from] ? from : i >= 0 ? (agent ? 'wayland' : 'today') : 'leads', top = back === 'today' || back === 'wayland' ? topRow(i, queue.length, finished) : 'back'; // the way back leads to where they came from
+  const run = kept.get('run') as { id: string; at: number } | undefined, finished = i < 0 && run?.id === row.id, next = finished ? startWith(queue, run.at) ?? startWith(queue) : i >= 0 ? startWith(queue, i + 1) : undefined, back = PLACES[from] ? from : i >= 0 ? 'today' : 'leads', top = back === 'today' || back === 'wayland' ? topRow(i, queue.length, finished) : 'back'; // the way back leads to where they came from
   return <div className="page record">
     {top === 'list' && <nav className="queue" aria-label="Today’s list"><a className="link" href={href(back)}><ArrowLeft aria-hidden className="i" />{PLACES[back]}</a><span>{i + 1} of {queue.length}</span>{i > 0 && <a className="btn quiet" href={href('record', queue[i - 1].id)}><ArrowLeft aria-hidden className="i" /><span>Back to {name(queue[i - 1])}</span></a>}{next && <a className="btn quiet fwd" href={href('record', next.id)}><span>Next, {name(next)}</span><ArrowRight aria-hidden className="i" /></a>}<AgentOpen /></nav>}
     {top === 'finished' && <nav className="queue" aria-label="Today’s list"><a className="link" href={href(back)}><ArrowLeft aria-hidden className="i" />{PLACES[back]}</a><span>{queue.length > 0 ? `${queue.length} left` : 'That was the last one for today'}</span>{next && <a className="btn quiet fwd" href={href('record', next.id)}><span>Next, {name(next)}</span><ArrowRight aria-hidden className="i" /></a>}<AgentOpen /></nav>}
     {top === 'back' && <nav className="queue" aria-label="Back"><a className="link" href={href(back, person?.id)}><ArrowLeft aria-hidden className="i" />{person?.name ?? PLACES[back]}</a><AgentOpen /></nav>}
+    <Person row={row} />
+  </div>;
+}
+
+/** One person on one screen: who they are, what was said and when, the next step, money and details. The record page and the Inbox both show this, so there is one place to learn. */
+export function Person({ row, Name = 'h1' }: { row: Row; /** the Inbox has its own first heading */ Name?: 'h1' | 'h2' }) {
+  const owner = useMe().workspace.role === 'owner', { state, href, open, kept } = useStore(), mark = useDone(), e = row.event!, lead = e.stage !== 'booked', quoted = e.stage === 'quoted', unanswered = owesAnswer(row.task), mine = lead && e.owner, days = daysOf(state, e);
+  return <>
     <header className="who">
       <Tile day={row.day} note={row.date} size="big" />
-      <div><h1 tabIndex={-1}>{e.contactId ? <a href={href('customers', e.contactId)}>{name(row)}</a> : name(row)}</h1><p>{placed(row.title, row.place, ' in ')}{row.day && `, ${daysLeft(row.day)}`}</p>{e.headline && <p className="headline">{e.contactId ? `Their post: ${e.headline}` : 'Name not known yet'}</p>}{days.length > 1 && <p>{days.length} days: {days.map(shortDate).join(' and ')}</p>}<Flag row={row} /></div>
+      <div><Name tabIndex={-1}>{e.contactId ? <a href={href('customers', e.contactId)}>{row.who}</a> : row.who}</Name><p>{placed(row.title, row.place, ' in ')}{row.day && `, ${daysLeft(row.day)}`}</p>{e.headline && <p className="headline">{e.contactId ? `Their post: ${e.headline}` : 'Name not known yet'}</p>}{days.length > 1 && <p>{days.length} days: {days.map(shortDate).join(' and ')}</p>}<Flag row={row} /></div>
       {<div className="whoacts"><Owner row={row} />
         {mine && (quoted || row.blocked ? <button className="btn" onClick={() => open('book', row)}>Confirm a booking</button> : !unanswered && e.channel !== 'public' && <button className="btn" onClick={() => open('quote', row)}>Prepare a quote</button>)}
         {!lead && <Menu label={<>More<ChevronDown aria-hidden className="i" /></>}>
@@ -58,7 +66,7 @@ export function Record() {
       </div>
       <div className="beside"><Latest row={row} /><NextStep row={row} /><CallTime key={`call${e.id}`} event={e} /><AfterShoot event={e} /><Money id={e.id} /><Quotes event={e} /><Facts row={row} /></div>
     </div></Ready>
-  </div>;
+  </>;
 }
 
 /** A closed enquiry keeps its words and can be opened again, because people change their minds and people make mistakes. */

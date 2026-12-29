@@ -1,29 +1,31 @@
 // Found leads, the best earning opportunities first. The same list is used in Leads, in Lead Finder and, shorter, on Today.
 import { useEffect, useRef, useState } from 'react';
 import { Ban } from 'lucide-react';
+import { TODAY, addDays } from '../core/model.ts';
 import { Pager } from './parts.tsx';
 import { type FoundLead } from './found.ts';
 import { ORDERS, first, goodNew, nameOf, needOf, pays, seen, settle, sourceOf, toCheck, town, wantedOn, titleOf, againstOf, type Order as By } from './reallead.ts';
 import { useKept, useStore } from './store.tsx';
 
 const PER_PAGE = 25;
-/** One click each. Both can be taken back from the message at the bottom. */
-export function Decide({ lead: l }: { lead: FoundLead }) {
+/** One click each. All can be taken back: from the message at the bottom, or with Bring back. `later` adds the button that sets it aside for a week. */
+export function Decide({ lead: l, later }: { lead: FoundLead; later?: boolean }) {
   const { run, newKey, open, href, kept } = useStore(), [busy, setBusy] = useState(false), going = useRef(false), name = nameOf(l);
   if (l.status === 'taken') return l.event_id ? <a className="btn small" href={href('record', l.event_id)}>Open enquiry</a> : null;
-  const go = async (type: 'takeLead' | 'dismissLead' | 'restoreLead', from: HTMLElement) => {
+  const go = async (type: 'takeLead' | 'dismissLead' | 'restoreLead' | 'deferLead', from: HTMLElement) => {
     if (going.current) return;
     going.current = true;
     const row = from.closest('tr, li'), near = row?.nextElementSibling ?? row?.previousElementSibling;
     setBusy(true);
-    const r = await run(type === 'dismissLead' ? { type, key: newKey(), leadId: l.id, reason: '' } : { type, key: newKey(), leadId: l.id }, type === 'takeLead');
+    // The server wants a reason for putting a lead off. One press gives this one; the form on the lead's own page asks for a day and a reason.
+    const r = await run(type === 'dismissLead' ? { type, key: newKey(), leadId: l.id, reason: '' } : type === 'deferLead' ? { type, key: newKey(), leadId: l.id, on: addDays(TODAY, 7), reason: 'Later' } : { type, key: newKey(), leadId: l.id }, type === 'takeLead');
     going.current = false; setBusy(false);
     // The row goes away, so the keyboard moves to the next lead instead of back to the top.
     if (r.ok) setTimeout(() => { if (document.activeElement === document.body) (near?.isConnected ? near.querySelector<HTMLElement>('a') : document.querySelector<HTMLElement>('.stage h1'))?.focus(); }, 60);
     if (type === 'takeLead' && !r.ok) { kept.set(`${l.id}:take:found`, r.matches); open('take', undefined, l.id); } // somebody on file may be the same person, and only a person can tell
   };
-  if (l.status === 'dismissed') return <button className="btn small" disabled={busy} onClick={(e) => void go('restoreLead', e.currentTarget)} aria-label={`Bring back ${name}`}>Bring back</button>;
-  return <span className="decide">{!l.blocked && <button className="btn small main" disabled={busy} onClick={(e) => void go('takeLead', e.currentTarget)} aria-label={`Take ${name}`}>Take</button>}<button className="btn small" disabled={busy} onClick={(e) => void go('dismissLead', e.currentTarget)} aria-label={`Dismiss ${name}`}>Dismiss</button></span>;
+  if (l.status === 'dismissed' || (l.status === 'deferred' && !toCheck(l))) return <button className="btn small" disabled={busy} onClick={(e) => void go('restoreLead', e.currentTarget)} aria-label={`Bring back ${name}`}>Bring back</button>;
+  return <span className="decide">{!l.blocked && <button className="btn small main" disabled={busy} onClick={(e) => void go('takeLead', e.currentTarget)} aria-label={`Take ${name}`}>Take</button>}{later && <button className="btn small" disabled={busy} onClick={(e) => void go('deferLead', e.currentTarget)} aria-label={`Later: ${name}`} title="Set aside for a week">Later</button>}<button className="btn small" disabled={busy} onClick={(e) => void go('dismissLead', e.currentTarget)} aria-label={`Not a fit: ${name}`}>Not a fit</button></span>;
 }
 /** Somebody who asked, or a business that never did. In words, so it does not depend on colour. */
 const Need = ({ l }: { l: FoundLead }) => <b className={`need ${l.intent ?? ''}`} title={needOf(l)}>{l.intent === 'asked' ? 'Asked' : l.intent === 'likely' ? 'May need one' : l.intent === 'cold' ? 'Not asked' : 'Not checked'}</b>;
@@ -36,6 +38,8 @@ const None = () => <><span aria-hidden>–</span><span className="sr">Not known<
 
 /** The order belongs to the page, so its box can stand beside the page's own filters. */
 export const useOrder = (kept: string) => useKept<By>(`${kept}:order`, 'best');
+/** Shared with the small cards on Find customers. */
+export const Brief = ({ l }: { l: FoundLead }) => <p><Need l={l} /> {[pays(l) && `${guessed(l) ? 'About ' : ''}${pays(l)}`, town(l.location), wantedOn(l)].filter(Boolean).join(', ')}</p>;
 export const Order = ({ of: [order, set] }: { of: [By, (o: By) => void] }) => <label className="sorter">Sort by<select value={order} onChange={(e) => set(e.target.value as By)}>{ORDERS.map(([id, text]) => <option key={id} value={id}>{text}</option>)}</select></label>;
 export function Opportunities({ leads, kept, label, order }: { leads: FoundLead[]; kept: string; label: string; order: By }) {
   const { href, go } = useStore(), [page, setPage] = useKept(`${kept}:page`, 0), top = useRef<HTMLDivElement>(null);

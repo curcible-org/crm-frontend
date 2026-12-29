@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ArrowUp, Check, ChevronDown, CircleAlert, Copy, ExternalLink, Globe, LoaderCircle, Mail, Minus, PenLine, Phone, Search, SquarePen, Star, User, X, type LucideIcon } from 'lucide-react';
+import { ArrowUp, Check, ChevronDown, CircleAlert, Copy, ExternalLink, Globe, LoaderCircle, Mail, Maximize2, Minimize2, Minus, PenLine, Phone, Search, SquarePen, Star, User, X, type LucideIcon } from 'lucide-react';
 import { labelOf } from '../core/rules.ts';
 import { contactBasis } from './basis.ts';
 import { Decide } from './Opportunities.tsx';
 import { Doing } from './Doing.tsx';
 import { Opening } from './Opening.tsx';
+import { DidList } from './Did.tsx';
 import { Work, canWork, toWork, type Open } from './Work.tsx';
 import { rowFor } from '../core/studio.ts';
 import { nextSearch } from './found.ts';
@@ -68,13 +69,13 @@ function Draft({ text, to, at, open }: { text: string; to?: string | null; at: s
     if (!row?.event || !(await sure())) return say('It could not be confirmed that they may be contacted.', true);
     const back = fillWords(kept, studio, row, text);
     say('The draft is in the reply. Nothing is sent.', false, back);
-    if (open) { open.set(key); toWork(); } else { kept.set('from', 'wayland'); go('record', id); }
+    if (open) { open.set(key); toWork(); } else go('record', id);
   };
   // Somebody who was only found has no reply yet: the words go into the first message on their page.
   const found = lead && !lead.event_id && !lead.outreach_state && lead.status !== 'dismissed' ? lead : undefined;
   const write = async () => {
     if (!found || !(await sure())) return say('It could not be confirmed that they may be contacted.', true);
-    kept.set(`${found.id}:write:text`, text); kept.set(`${found.id}:write:look`, false); kept.set('from', 'wayland');
+    kept.set(`${found.id}:write:text`, text); kept.set(`${found.id}:write:look`, false); if (open) kept.set('from', 'wayland');
     say('The draft is in the message to them. Nothing is sent.'); go('record', found.id);
   };
   if (barred) return <p className="problem"><CircleAlert aria-hidden className="i" />This draft is withheld: it can't be confirmed that they may be contacted.</p>;
@@ -109,37 +110,44 @@ export function Progress({ search, run }: { search: Wanted; run: Run }) {
 }
 const Row = ({ x, busy, again, open }: { x: Item; busy: boolean; again?: () => void; open?: Open }) => x.kind === 'me' ? <p className="me">{x.text}</p> : x.kind === 'bot' ? <div className="bot">{x.bad ? <p className="problem"><CircleAlert aria-hidden className="i" />{x.text}</p> : x.text && <p>{x.text}</p>}{again && <p><button className="btn small" disabled={busy} onClick={again}>Try again</button></p>}{x.actions?.map((a) => <Doing key={a.id} a={a} item={x.id} />)}{x.draft && <Draft text={x.draft} to={x.draftFor} at={`said:${x.id}`} open={open} />}{!!x.open?.length && <Opens ids={x.open} at={`said:${x.id}`} open={open} />}<Shown x={x} busy={busy} /></div> : x.kind === 'offer' ? <Offer {...x} /> : x.kind === 'run' ? <Progress {...x} /> : null;
 
-// The panel is never too narrow to read, and always leaves room for the page beside it.
-const MIN = 320, PAGE = 480, WIDTH = 'leadchat.width';
+// The panel is never too narrow to read, and always leaves the menu and a full page beside it (the same number is in app.css).
+const MIN = 320, PAGE = 960, WIDTH = 'leadchat.width';
 const fit = (w: number) => Math.round(Math.max(MIN, Math.min(w, innerWidth - PAGE)));
-/** The panel's right edge: drag it, use the arrow keys, or double-click for the normal width. */
+/** The panel's left edge: drag it, use the arrow keys, or double-click for the normal width. */
 function Edge({ width, set }: { width: number | null; set: (w: number | null) => void }) {
   const now = (el: HTMLElement) => el.parentElement!.getBoundingClientRect();
   return <div className="edge" role="separator" aria-orientation="vertical" aria-label="Resize Wayland" aria-valuenow={width ?? 420} aria-valuemin={MIN} aria-valuemax={Math.max(MIN, innerWidth - PAGE)} tabIndex={0} title="Drag to resize. Double-click to reset."
     onPointerDown={(e) => { if (e.button) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); }}
-    onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) set(fit(e.clientX - now(e.currentTarget).left)); }}
+    onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) set(fit(now(e.currentTarget).right - e.clientX)); }}
     onDoubleClick={() => set(null)}
-    onKeyDown={(e) => { const by = { ArrowLeft: -24, ArrowRight: 24 }[e.key]; if (by) { e.preventDefault(); set(fit(now(e.currentTarget).width + by)); } }} />;
+    onKeyDown={(e) => { const by = { ArrowLeft: 24, ArrowRight: -24 }[e.key]; if (by) { e.preventDefault(); set(fit(now(e.currentTarget).width + by)); } }} />;
 }
 
-/** The assistant. It is the whole first page, and stays beside every other one. */
+/** The assistant. It sits to the right of the open page, and can be opened as a whole page of its own. */
 export function ChatPanel({ home, shut }: { home: boolean; shut: () => void }) {
   const { items, thinking, offline: cut } = useLeadChat(), { leads, offline: unread } = useFound(), saved = leads?.length ?? null, offline = cut || unread, [text, type] = useKept('chat:draft', ''), log = useRef<HTMLDivElement>(null), last = items.at(-1), before = items.at(-2), asked = before?.kind === 'me' ? before.text : '';
   const [width, setWidth] = useState<number | null>(() => Number(localStorage.getItem(WIDTH)) || null);
   useEffect(() => { if (width) localStorage.setItem(WIDTH, String(width)); else localStorage.removeItem(WIDTH); }, [width]);
   const send = (t: string) => { if (thinking || !t.trim()) return; type(''); void ask(t); };
+  // A question, from here or from a page, brings the conversation back into view.
+  const [tab, setTab] = useKept<'ask' | 'did'>('chat:tab', 'ask');
+  useEffect(() => { const f = () => setTab('did'); addEventListener('agent-did', f); return () => removeEventListener('agent-did', f); }, []);
+  useEffect(() => { if (thinking) setTab('ask'); }, [thinking]);
   // It opens on today's list. Once somebody has asked something, new things come into view, and a long answer is shown from its start.
-  const { kept } = useStore(), Name = home ? 'h1' : 'h2', [working, setWorking] = useKept('w:open', ''), open = home ? { at: working, set: setWorking } : undefined;
+  const { kept, href } = useStore(), Name = home ? 'h1' : 'h2', [working, setWorking] = useKept('w:open', ''), open = home ? { at: working, set: setWorking } : undefined;
   // The last search once more. Nothing is asked of the assistant, and it starts only after a yes.
   const { searches } = useFound(), w = useMe().workspace, usual = searches && !searches.paused && searches.runs.every(over) ? nextSearch(w, searches.runs) : null, again = usual?.city && usual.services.length && !items.some((x) => x.kind === 'offer') ? usual : null, repeat = again && <button onClick={() => { kept.set('chat:began', true); propose(again); }}><Search aria-hidden className="i" />Search {again.city} for new leads</button>;
   if (thinking) kept.set('chat:began', true); if (!items.length) kept.delete('chat:began');
   useEffect(() => { const el = log.current!; if (!kept.has('chat:began')) return; const b = last?.kind === 'bot' && !thinking ? [...el.querySelectorAll<HTMLElement>('.bot')].at(-1) : null; el.scrollTop = b ? Math.max(0, b.offsetTop - 60) : el.scrollHeight; }, [items.length, thinking]);
   return <section className={`chat ${home ? 'whole' : ''}`} role={home ? 'main' : 'complementary'} aria-label="Wayland, your assistant" style={width ? { '--chat': `${width}px` } as CSSProperties : undefined} onKeyDown={(e) => { if (e.key === 'Escape' && !home) shut(); }}>
     {!home && <Edge width={width} set={setWidth} />}
-    <header><span className="face"><Mark /></span><div><Name className="name" tabIndex={-1}>Wayland</Name><p role="status" className={offline ? 'cut' : ''}>{offline ? 'Not connected' : saved === null ? 'Connecting…' : `${saved} ${saved === 1 ? 'lead' : 'leads'} saved`}</p></div>{offline && <button className="btn small" onClick={() => { loadFound(); void loadChat(); }}>Try again</button>}{items.length > 0 && <button className="btn icon" aria-label="New conversation" title="New conversation" disabled={thinking} onClick={() => void restart()}><SquarePen aria-hidden className="i" /></button>}{!home && <button className="btn icon" aria-label="Close Wayland" title="Close Wayland" onClick={shut}><X aria-hidden className="i" /></button>}</header>
+    <header><span className="face"><Mark /></span><div><Name className="name" tabIndex={-1}>Wayland</Name><p role="status" className={offline ? 'cut' : ''}>{offline ? 'Not connected' : saved === null ? 'Connecting…' : `${saved} ${saved === 1 ? 'lead' : 'leads'} saved`}</p></div>{offline && <button className="btn small" onClick={() => { loadFound(); void loadChat(); }}>Try again</button>}{items.length > 0 && <button className="btn icon" aria-label="New conversation" title="New conversation" disabled={thinking} onClick={() => void restart()}><SquarePen aria-hidden className="i" /></button>}{home ? <a className="btn icon grow" href={(kept.get('wayland:last') as string) || href('today')} aria-label="Put Wayland beside the page" title="Put Wayland beside the page"><Minimize2 aria-hidden className="i" /></a> : <a className="btn icon grow" href={href('wayland')} aria-label="Open Wayland as a whole page" title="Open Wayland as a whole page"><Maximize2 aria-hidden className="i" /></a>}{!home && <button className="btn icon" aria-label="Close Wayland" title="Close Wayland" onClick={shut}><X aria-hidden className="i" /></button>}</header>
     {home && <Warnings />}
-    <div className="chatlog" ref={log} tabIndex={0} role="group" aria-label="Today and the conversation">
-      <Opening home={home} open={open} />
+    <Seg label="Ask Wayland, or see what it did" value={tab} set={setTab} options={[['ask', 'Ask'], ['did', 'What it did']]} />
+    {tab === 'did' && <DidList />}
+    <div className="chatlog" hidden={tab === 'did'} ref={log} tabIndex={0} role="group" aria-label="Today and the conversation">
+      {/* The day's list is the page Today. Beside a page, Wayland opens ready for a question. */}
+      {home ? <Opening home open={open} /> : !items.length && <p className="hint">Ask anything about your business, or say what you did.</p>}
       <div className="talked" role="log" aria-label="Conversation">
       {!items.length && !thinking && <div className="nexts">{TIPS.slice(1).filter(([t]) => !repeat || !t.startsWith('Find')).map(([t, I]) => <button key={t} onClick={() => send(t)}><I aria-hidden className="i" />{t}</button>)}{repeat}</div>}
       {items.map((x) => <Row key={x.id} x={x} busy={thinking} open={open} again={x === last && x.kind === 'bot' && x.bad && !x.paused && asked ? () => void ask(asked) : undefined} />)}
@@ -147,7 +155,7 @@ export function ChatPanel({ home, shut }: { home: boolean; shut: () => void }) {
       {!thinking && last?.kind === 'bot' && <div className="nexts">{TIPS.filter(([t]) => !items.some((x) => x.kind === 'me' && x.text === t)).slice(0, 2).map(([t]) => <button key={t} onClick={() => send(t)}>{t}</button>)}{repeat}</div>}
       </div>
     </div>
-    <form className="chatbox" onSubmit={(e) => { e.preventDefault(); send(text); }}>
+    <form className="chatbox" hidden={tab === 'did'} onSubmit={(e) => { e.preventDefault(); send(text); }}>
       <textarea autoFocus={matchMedia('(min-width: 961px)').matches} aria-label="Message" rows={1} maxLength={4000} placeholder="Ask, or say what you did" value={text} onChange={(e) => type(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(text); } }} />
       <button aria-label="Send" title="Send" disabled={thinking || !text.trim()}><ArrowUp aria-hidden className="i" /></button>
     </form>

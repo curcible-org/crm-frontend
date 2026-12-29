@@ -5,11 +5,25 @@ import './sample.ts';
 import type { FoundLead, Opportunity } from '../src/app/found.ts';
 import { emptyText, leftOut, missing, type Run } from '../src/app/found.ts';
 import { savedAnswer, sourceName, type Said } from '../src/app/leadchat.ts';
-import { age, askedIn, first, goodNew, paidBy, pays, seen, settle, stepOf, titleOf, town, whyOf } from '../src/app/reallead.ts';
+import { age, askedIn, first, goodNew, listOf, paidBy, pays, seen, settle, stepOf, titleOf, town, whyOf } from '../src/app/reallead.ts';
 
 const worth = (x: Partial<Opportunity>): Opportunity => ({ score: 50, value_low: null, value_high: null, currency: null, basis: 'unknown', reasons: [], ...x });
 const lead = (id: string, x: Partial<FoundLead> = {}): FoundLead => ({ id, name: id, score: 5, reason: null, matched_service: null, source: 'x', source_ref: '', location: null, phone: null, email: null, website: null, social_url: null, created_at: '2026-12-14T10:00:00Z', ...x });
 const ids = (l: FoundLead[]) => l.map((x) => x.id).join('');
+
+test('every found lead is in exactly one list on Find customers', () => {
+  const now = Date.parse('2026-12-20T10:00:00Z'), of = (x: Partial<FoundLead>) => listOf(lead('a', x), now);
+  assert.equal(of({}), 'New');
+  assert.equal(of({ status: 'deferred', revisit_on: '2999-01-01' }), 'Set aside');
+  assert.equal(of({ status: 'deferred', revisit_on: '2000-01-01' }), 'New', 'its day has come, so it is to check again');
+  assert.equal(of({ outreach_state: 'sent' }), 'Contacted');
+  assert.equal(of({ status: 'taken', outreach_state: 'sent' }), 'Taken');
+  assert.equal(of({ status: 'dismissed' }), 'Not a fit');
+  assert.equal(of({ created_at: '2026-11-01T10:00:00Z' }), 'Too old', 'found more than 30 days ago and never looked at');
+  assert.equal(of({ created_at: '2026-11-01T10:00:00Z', outreach_state: 'sent' }), 'Contacted', 'written to, so it is not forgotten');
+  assert.equal(of({ blocked: true }), 'Do not contact');
+  assert.equal(of({ blocked: true, created_at: '2026-11-01T10:00:00Z' }), 'Do not contact');
+});
 
 test('the server’s order counts, and a lead without one comes after, people who asked first', () => {
   const list = [lead('a', { intent: 'cold', score: 10 }), lead('b', { intent: 'asked', score: 1 }), lead('c', { opportunity: worth({ score: 20 }) }), lead('d', { opportunity: worth({ score: 90 }) })];

@@ -160,9 +160,9 @@ function FollowUps({ box, set }: { box: Box; set: (b: Box) => void }) {
 
 interface Problem { what: string; detail?: string; where?: string; at?: string | null; event_id?: string }
 interface Costs { searches_usd: number; assistant_usd: number }
-interface System { problems: Problem[]; costs: Costs; allowance_usd: number; operator: boolean }
+export interface System { problems: Problem[]; costs: Costs; allowance_usd: number; operator: boolean }
 interface Platform { studios: { name: string; problems: string[]; costs: Costs | null }[]; used: Costs; limits: Costs }
-const usd = (x: number) => `US$${x.toFixed(2)}`;
+export const usd = (x: number) => `US$${x.toFixed(2)}`;
 export function Problems() {
   const { href } = useStore(), [data, setData] = useState<System | null>(null), [failed, setFailed] = useState(false), [all, setAll] = useState<Platform | null>(null);
   const load = () => { setFailed(false); get<System>('/system').then((x) => { setData(x); if (x.operator) get<Platform>('/platform').then(setAll, () => undefined); }, () => setFailed(true)); };

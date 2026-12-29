@@ -2,10 +2,9 @@ import { Suspense, lazy, useEffect, useRef, useState, type ComponentType } from 
 import { createRoot } from 'react-dom/client';
 import { CalendarDays, ChartNoAxesColumn, Inbox as InboxIcon, Menu as MenuIcon, Plus, Search, Settings as SettingsIcon, Sun, Telescope, Users, X, type LucideIcon } from 'lucide-react';
 import { ChatPanel } from './app/ChatPanel.tsx';
-import { dayLines } from './app/Opening.tsx';
 import { Find } from './app/Find.tsx';
 import { Forms } from './app/forms.tsx';
-import { Failsafe, Head, Mark, Seal, Toast, todayCount } from './app/parts.tsx';
+import { Failsafe, Head, Seal, Toast, todayCount } from './app/parts.tsx';
 import { PausedNote } from './app/mail.tsx';
 import { Account } from './app/Account.tsx';
 import { mine, quiet } from './app/alerts.tsx';
@@ -25,8 +24,8 @@ const NAV: [string, string, LucideIcon][][] = [
   [['today', 'Today', Sun], ['inbox', 'Inbox', InboxIcon], ['leads', 'People', Users], ['calendar', 'Calendar', CalendarDays], ['finder', 'Find customers', Telescope], ['reports', 'Reports', ChartNoAxesColumn]],
   [['settings', 'Settings', SettingsIcon]],
 ];
-/** Where the assistant is on, the day opens as a conversation. Today is then one click further, from its list. */
-const WAYLAND = 'wayland';
+/** Every menu item opens its own page, and the day starts on Today. Wayland sits beside the page; this is the same conversation as a whole page. */
+const WAYLAND = 'wayland', START = 'today';
 const SUB: Record<string, [string, string][]> = { today: [['today', 'Today'], ['followups', 'Coming up']], leads: [['leads', 'Enquiries'], ['pipeline', 'Board'], ['customers', 'Customers']], calendar: [['calendar', 'Calendar'], ['bookings', 'Booked jobs']] };
 /** The menu place each tab belongs to. */
 const HOME: Record<string, string> = { ...Object.fromEntries(Object.entries(SUB).flatMap(([place, tabs]) => tabs.map(([id]) => [id, place]))), import: 'settings' };
@@ -41,38 +40,39 @@ const PAGES: Record<string, ComponentType> = Object.fromEntries(Object.entries(F
 const Loading = ({ title }: { title: string }) => <div className="page"><Head title={title} /><div className="reading" role="status"><span className="sr">Opening {title}</span><i /><i /><i /><i /></div></div>;
 /** The ones at the bottom of a phone. */
 const SHORT = ['today', 'inbox', 'leads', 'calendar'].map((id) => NAV.flat().find((x) => x[0] === id)!);
-const WaylandIcon = (() => <Mark size={21} />) as unknown as LucideIcon, FIRST: [string, string, LucideIcon] = [WAYLAND, 'Wayland', WaylandIcon];
-/** On a narrow window the chat covers the page, so it comes only when it is asked for. */
-const NARROW = '(max-width: 960px)', BESIDE = 'wayland.beside';
+/** On a narrow window the chat covers the page, so it comes only when it is asked for. `LAST` is the page it was opened beside. */
+const NARROW = '(max-width: 960px)', BESIDE = 'wayland.beside', LAST = 'wayland:last';
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
 const TITLES: Record<string, string> = { [WAYLAND]: 'Wayland', record: 'Customer record', import: 'Import customers', ...Object.fromEntries([...NAV.flat(), ...Object.values(SUB).flat()].map(([id, label]) => [id, label])) };
 
 function App({ chat, show }: { chat: boolean; show: (on: boolean) => void }) {
-  const { route, href, state, open, load, kept } = useStore(), [menu, setMenu] = useState(false), [finding, setFinding] = useState(false), Page = PAGES[route.page], me = useMe(), agent = useAgent(), start = agent ? WAYLAND : 'today', home = route.page === WAYLAND, beside = agent && !home && chat;
+  const { route, href, state, open, load, kept } = useStore(), [menu, setMenu] = useState(false), [finding, setFinding] = useState(false), Page = PAGES[route.page], me = useMe(), agent = useAgent(), home = route.page === WAYLAND, beside = agent && !home && chat;
   // A record belongs to the page it was opened from, in the menu and in its way back.
-  if (route.page !== 'record') { kept.set('from', ['settings', 'import'].includes(route.page) ? start : route.page); kept.set('fromId', route.page === 'customers' ? route.id : undefined); }
-  const at = route.page === 'record' ? (kept.get('from') as string) ?? start : route.page, here = HOME[at] ?? at, tabs = route.page === 'record' ? undefined : SUB[here], place = agent && here === 'today' ? WAYLAND : here, swap = (x: (typeof SHORT)[number]) => (agent && x[0] === 'today' ? FIRST : x);
-  const counts: Record<string, number> = load === 'ready' ? { ...(agent ? { [WAYLAND]: dayLines(state).length } : { today: todayCount(state) }), inbox: inbox(state).filter((t) => t.needs).length + state.strays.length } : {};
+  if (route.page !== 'record') { kept.set('from', ['settings', 'import'].includes(route.page) ? START : route.page); kept.set('fromId', route.page === 'customers' ? route.id : undefined); }
+  if (!home) kept.set(LAST, location.hash);
+  const at = route.page === 'record' ? (kept.get('from') as string) ?? START : route.page, here = HOME[at] ?? at, tabs = route.page === 'record' ? undefined : SUB[here];
+  const counts: Record<string, number> = load === 'ready' ? { today: todayCount(state), inbox: inbox(state).filter((t) => t.needs).length + state.strays.length } : {};
   const find = () => { setMenu(false); setFinding(true); };
   useEffect(() => {
     const f = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!document.querySelector('dialog[open]')) find(); } if (e.key === 'Escape') setMenu(false); };
     document.addEventListener('keydown', f); return () => document.removeEventListener('keydown', f);
   }, []);
-  const link = ([id, label, I]: [string, string, LucideIcon]) => <a key={id} href={href(id)} aria-current={place === id ? 'page' : undefined} onClick={() => { setMenu(false); if (route.page === id && !route.id) focusOn('h1'); if (id === WAYLAND) document.querySelector('.chatlog')?.scrollTo(0, 0); }}><I aria-hidden className="i" /><span>{label}</span>{counts[id] > 0 && <b aria-label={`${counts[id]} waiting`}>{counts[id]}</b>}</a>;
+  const link = ([id, label, I]: [string, string, LucideIcon]) => <a key={id} href={href(id)} aria-current={here === id ? 'page' : undefined} onClick={() => { setMenu(false); if (route.page === id && !route.id) focusOn('h1'); }}><I aria-hidden className="i" /><span>{label}</span>{counts[id] > 0 && <b aria-label={`${counts[id]} waiting`}>{counts[id]}</b>}</a>;
   const places = tabs && <nav className="places" aria-label={`In ${NAV.flat().find((x) => x[0] === here)![1]}`}>{tabs.map(([id, label]) => <a key={id} href={href(id)} aria-current={route.page === id ? 'page' : undefined}>{label}</a>)}</nav>;
-  const page = <main key={`${route.page}/${['inbox', 'settings'].includes(route.page) ? '' : route.id ?? ''}`}><PausedNote page={route.page} />{!beside && places}{Page ? <Suspense fallback={<Loading title={TITLES[route.page]} />}><Page /></Suspense> : <div className="page"><h1 tabIndex={-1}>There is no page here</h1><a className="btn" href={href(start)}>Go to {TITLES[start]}</a></div>}</main>;
+  const page = <main key={`${route.page}/${['inbox', 'settings'].includes(route.page) ? '' : route.id ?? ''}`}><PausedNote page={route.page} />{places}{Page ? <Suspense fallback={<Loading title={TITLES[route.page]} />}><Page /></Suspense> : <div className="page"><h1 tabIndex={-1}>There is no page here</h1><a className="btn" href={href(START)}>Go to {TITLES[START]}</a></div>}</main>;
   return <div className="stage">
     <button className="skip" onClick={() => focusOn('h1')}>Skip to the page</button>
     <div className={`app ${agent ? `first ${beside ? 'withpage' : ''}` : ''}`}>
       <aside className={`side ${menu ? 'on' : ''}`} id="menu">
-        <a className="home" href={href(start)} onClick={() => setMenu(false)}><Seal name={me.workspace.name} /><span>{me.workspace.name}</span></a>
+        <a className="home" href={href(START)} onClick={() => setMenu(false)}><Seal name={me.workspace.name} /><span>{me.workspace.name}</span></a>
         <div className="sidetop"><button className="btn add" onClick={() => { setMenu(false); open('add'); }}><Plus aria-hidden className="i" /><span>New enquiry</span></button><button className="finder1" onClick={find}><Search aria-hidden className="i" /><span>Find someone</span><kbd aria-hidden>{MAC ? '⌘' : 'Ctrl'} K</kbd></button></div>
-        <nav aria-label="Main">{NAV.map((g, i) => <div key={i}>{g.map(swap).map(link)}</div>)}</nav>
+        <nav aria-label="Main">{NAV.map((g, i) => <div key={i}>{g.map(link)}</div>)}</nav>
         <Account />
       </aside>
+      {/* The page has its own frame, so it lays itself out for the room Wayland leaves it. */}
+      {!agent ? page : !home && <div className="pane">{page}</div>}
       {(home || beside) && <ChatPanel home={home} shut={() => show(false)} />}
-      {!agent ? page : !home && <div className="pane">{beside && <div className="panebar">{places}<a className="btn icon" href={href(WAYLAND)} aria-label="Close this page" title="Close this page"><X aria-hidden className="i" /></a></div>}{page}</div>}
-      <nav className="bottom" aria-label="Main, short">{SHORT.map(swap).map(link)}<button aria-expanded={menu} aria-controls="menu" onClick={() => setMenu(!menu)}>{menu ? <X aria-hidden className="i" /> : <MenuIcon aria-hidden className="i" />}<span>{menu ? 'Close' : 'More'}</span></button></nav>
+      <nav className="bottom" aria-label="Main, short">{SHORT.map(link)}<button aria-expanded={menu} aria-controls="menu" onClick={() => setMenu(!menu)}>{menu ? <X aria-hidden className="i" /> : <MenuIcon aria-hidden className="i" />}<span>{menu ? 'Close' : 'More'}</span></button></nav>
     </div>
     <Toast />{finding && <Find shut={() => setFinding(false)} />}
   </div>;
@@ -97,12 +97,11 @@ const read = (): Route => { take(); const [page, id] = location.hash.replace(/^#
 function Root() {
   const { status, me } = useSession();
   const [route, set] = useState(read), trail = useRef<{ hash: string; top: number; link: string }[]>([]), first = useRef(true);
-  // The chat stays beside the page until somebody closes it there. Without it, a page has the whole width.
-  const wants = () => !matchMedia(NARROW).matches && localStorage.getItem(BESIDE) !== 'no', [chat, setChat] = useState(wants), start = me?.workspace.assistant === false ? 'today' : WAYLAND, begin = useRef(start);
-  begin.current = start;
+  // A page has the whole width until somebody asks Wayland. Then the chat stays beside every page until it is closed.
+  const wants = () => !matchMedia(NARROW).matches && localStorage.getItem(BESIDE) === 'yes', [chat, setChat] = useState(wants);
   const show = (on: boolean) => { setChat(on); if (!matchMedia(NARROW).matches) localStorage.setItem(BESIDE, on ? 'yes' : 'no'); if (on) setTimeout(() => document.querySelector<HTMLElement>('.chat header h2')?.focus(), 40); else focusOn('.agentopen'); };
   useEffect(() => {
-    const at = () => (location.hash.length > 2 ? location.hash : ''), named = (hash: string) => hash || `#/${begin.current}`, main = () => document.querySelector<HTMLElement>('.stage main');
+    const at = () => (location.hash.length > 2 ? location.hash : ''), named = (hash: string) => hash || `#/${START}`, main = () => document.querySelector<HTMLElement>('.stage main');
     let now = at(), top = 0, link = '', back: { top: number; link: string } | null = null;
     const scrolled = (e: Event) => { if (e.target === main()) top = main()!.scrollTop; }, clicked = (e: Event) => { link = (e.target as HTMLElement).closest?.('.stage main a[href^="#"]')?.getAttribute('href') ?? ''; };
     const f = () => {
@@ -117,7 +116,7 @@ function Root() {
     return () => { removeEventListener('hashchange', f); document.removeEventListener('scroll', scrolled, true); document.removeEventListener('click', clicked, true); };
   }, []);
   // A new page puts the cursor on its heading, except while someone is typing in a search box.
-  useEffect(() => { if (!me || me.workspace.deleted_on || me.workspace.onboarded === false || route.page === 'invite' || route.page === 'new-password') return; document.title = `${TITLES[route.page || start] ?? 'Not found'}${me ? `, ${me.workspace.name}` : ''}`; if (first.current) first.current = false; else if ((document.activeElement as HTMLInputElement)?.type !== 'search') focusOn(route.page === 'inbox' && route.id ? '.thread h2' : 'h1'); }, [route.page, route.id, me?.workspace.name, me?.workspace.deleted_on]);
+  useEffect(() => { if (!me || me.workspace.deleted_on || me.workspace.onboarded === false || route.page === 'invite' || route.page === 'new-password') return; document.title = `${TITLES[route.page || START] ?? 'Not found'}${me ? `, ${me.workspace.name}` : ''}`; if (first.current) first.current = false; else if ((document.activeElement as HTMLInputElement)?.type !== 'search') focusOn(route.page === 'inbox' && route.id ? '.inbox > :not(.talks) h2' : 'h1'); }, [route.page, route.id, me?.workspace.name, me?.workspace.deleted_on]);
   // A window that is made narrow must not end up with the chat covering the page.
   useEffect(() => { const m = matchMedia(NARROW), f = () => setChat(wants()); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []);
   useEffect(() => { const f = () => { if (!document.querySelector('.chat')) show(true); }; addEventListener('agent-open', f); return () => removeEventListener('agent-open', f); }, []);
@@ -130,7 +129,7 @@ function Root() {
   // A new business is set up by talking with Wayland first. Only its owner, only once, and only where the assistant is on.
   if (me.workspace.onboarded === false && me.workspace.role === 'owner' && me.workspace.assistant !== false) return <Onboarding key={spaceOf(me)} />;
   // Nothing in the address, a page for signing in, or one that is not for this business: all open the first page.
-  const page = !route.page || GATES.includes(route.page) || route.page === 'onboarding' || (route.page === WAYLAND && start !== WAYLAND) ? start : route.page;
+  const page = !route.page || GATES.includes(route.page) || route.page === 'onboarding' || (route.page === WAYLAND && me.workspace.assistant === false) ? START : route.page;
   if (route.page === 'onboarding') history.replaceState(null, '', '#/');
   return <StoreProvider key={spaceOf(me)} route={page === route.page ? route : { page }}><div className="shell">
     <div className="withchat"><App chat={chat} show={show} /></div><Forms />

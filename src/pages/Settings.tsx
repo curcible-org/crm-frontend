@@ -23,51 +23,51 @@ import { Files } from '../app/files.tsx';
 import { Website } from '../app/website.tsx';
 import { PhoneAlerts } from '../app/alerts.tsx';
 import { Alone, EmailSettings, Problems } from '../app/mail.tsx';
-import { LeadKey, Setup } from '../app/setup.tsx';
-import { CalendarLink } from '../app/calendarlink.tsx';
+import { LeadKey, Setup, SetupLine } from '../app/setup.tsx';
 import { useForm, useKept, useStore } from '../app/store.tsx';
 
-/** In the order of the page. */
+/** Six places. Each is one page with its sections under one another; a section's own address opens its place with that section in sight. */
 const GROUPS = [
-  ['You and team', [['setup', 'Getting started'], ['alone', 'What Wayland does alone'], ['you', 'Your account'], ['alerts', 'Phone alerts'], ['team', 'Team']]],
-  ['Business', [['studio', 'Business'], ['booking', 'Jobs per day'], ['days', 'Special days'], ['calendar', 'Calendar link']]],
-  ['Selling', [['prices', 'Price list'], ['messages', 'Messages'], ['email', 'Email'], ['website', 'Website form'], ['leadkey', 'Lead finder']]],
-  ['Customers', [['partners', 'Partners'], ['after', 'After a job'], ['blocked', 'Do not contact']]],
-  ['Data', [['problems', 'Problems and costs'], ['activity', 'Activity'], ['files', 'Import and export'], ['connected', 'Connections'], ['delete', 'Delete the business']]],
+  ['business', 'Your business', 'Details, prices, working days', ['setup', 'studio', 'prices', 'booking', 'days']],
+  ['wayland', 'Wayland', 'What it does alone, costs, activity', ['alone', 'problems', 'activity']],
+  ['messages', 'Messages', 'Email, wording, after a job', ['email', 'messages', 'after']],
+  ['customers', 'Getting customers', 'Website form, lead finder, partners', ['website', 'leadkey', 'partners']],
+  ['team', 'You and your team', 'Account, alerts, who can sign in', ['you', 'alerts', 'team']],
+  ['data', 'Data and privacy', 'Do not contact, import, export, delete', ['blocked', 'files', 'connected', 'delete']],
 ] as const;
+/** The place a place's or a section's address opens, if there is one. */
+const placeOf = (id?: string) => GROUPS.find(([place, , , list]) => place === id || (list as readonly string[]).includes(id!))?.[0];
 export function Settings() {
-  const { state, kept, route, href } = useStore(), owner = useMe().workspace.role === 'owner', may = (id: string) => owner || !['setup', 'leadkey', 'problems', 'activity', 'website', 'files', 'delete'].includes(id), known = (id?: string) => GROUPS.some(([, l]) => l.some(([x]) => x === id)) && may(id!);
-  // One section at a time, each with its own address. The others stay in the page, so what was typed or shown once in them is still there.
-  // On a wide screen the last one is open at first. On a phone the list comes first.
-  const at = known(route.id) ? route.id! : known(kept.get('s:at') as string) ? (kept.get('s:at') as string) : 'you';
-  useEffect(() => { if (!known(route.id)) return; kept.set('s:at', route.id); const t = setTimeout(() => { document.querySelector<HTMLElement>(`#set-${route.id} h2`)?.focus({ preventScroll: true }); document.querySelector('main')?.scrollTo(0, 0); }, 60); return () => clearTimeout(t); }, [route.id]);
-  // In a low window the list scrolls by itself, so the open section is brought into sight in it.
-  useEffect(() => { const nav = document.querySelector<HTMLElement>('.setgrid > nav'), on = nav?.querySelector<HTMLElement>('[aria-current]'); if (!nav || !on) return; const n = nav.getBoundingClientRect(), o = on.getBoundingClientRect(); if (o.bottom > n.bottom) nav.scrollTop += o.bottom - n.bottom + 40; else if (o.top < n.top) nav.scrollTop -= n.top - o.top + 40; }, [at]);
+  const { state, kept, route, href, go } = useStore(), owner = useMe().workspace.role === 'owner', may = (id: string) => owner || !['setup', 'leadkey', 'problems', 'activity', 'website', 'files', 'delete'].includes(id), known = (id?: string) => !!placeOf(id) && may(id!);
+  // One place at a time. On a wide screen the last one is open at first. On a phone the list comes first.
+  const at = placeOf(known(route.id) ? route.id : known(kept.get('s:at') as string) ? (kept.get('s:at') as string) : undefined) ?? 'business';
+  useEffect(() => { if (!known(route.id)) return; kept.set('s:at', route.id); const t = setTimeout(() => { const h = document.querySelector<HTMLElement>(`#set-${route.id} h2`); (h ?? document.querySelector<HTMLElement>('.sets > section:not([hidden]) h2'))?.focus({ preventScroll: true }); if (h) h.scrollIntoView(); else document.querySelector('main')?.scrollTo(0, 0); }, 60); return () => clearTimeout(t); }, [route.id]);
+  useEffect(() => { if (route.id === 'calendar') go('calendar'); }, [route.id]); // the link for a phone's calendar is on the Calendar page now
   return <div className={`page settings ${route.id ? 'one' : ''}`}><Head title="Settings" sub={owner ? undefined : 'Only an owner can change the business, team and prices'} />
     <a className="link backset" href={href('settings')}><ArrowLeft aria-hidden className="i" />Settings</a>
-    <Ready what="settings"><div className="setgrid"><nav aria-label="Settings sections">{GROUPS.map(([name, list]) => <div key={name} role="group" aria-label={name}><p aria-hidden>{name}</p>{list.filter(([id]) => may(id)).map(([id, label]) => <a key={id} href={href('settings', id)} aria-current={id === at ? 'page' : undefined}>{label}<ChevronRight aria-hidden className="i" /></a>)}</div>)}</nav><div className="sets">
-      {owner && <section id="set-setup" hidden={at !== 'setup'}><h2 tabIndex={-1}>Getting started</h2>{at === 'setup' && <Setup />}</section>}
-      <section id="set-alone" hidden={at !== 'alone'}><h2 tabIndex={-1}>What Wayland does alone</h2>{at === 'alone' && <Alone owner={owner} />}</section>
-      <section id="set-you" hidden={at !== 'you'}><h2 tabIndex={-1}>Your account</h2><Account button="btn" /><DeleteAccount /></section>
-      <section id="set-alerts" hidden={at !== 'alerts'}><h2 tabIndex={-1}>Phone alerts</h2><PhoneAlerts /></section>
-      <section id="set-team" hidden={at !== 'team'}><h2 tabIndex={-1}>Team</h2><Team owner={owner} /></section>
-      <section id="set-studio" hidden={at !== 'studio'}><h2 tabIndex={-1}>Business</h2><StudioForm owner={owner} /></section>
-      <section id="set-booking" hidden={at !== 'booking'}><h2 tabIndex={-1}>Jobs per day</h2>{owner ? <Numbers /> : <p>A usual day takes {state.capacity.usual}, and never more than {state.capacity.most}.</p>}</section>
-      <section id="set-days" hidden={at !== 'days'}><h2 tabIndex={-1}>Special days</h2><p>{owner ? 'Close a day, or change how many jobs it takes.' : 'Only an owner can close a day or change how many jobs it takes.'}</p><Days owner={owner} /></section>
-      <section id="set-calendar" hidden={at !== 'calendar'}><h2 tabIndex={-1}>Calendar link</h2><CalendarLink /></section>
-      <section id="set-prices" hidden={at !== 'prices'}><h2 tabIndex={-1}>Price list</h2><Prices owner={owner} /></section>
+    {route.id !== 'setup' && <SetupLine />}
+    <Ready what="settings"><div className="setgrid"><nav aria-label="Settings"><div>{GROUPS.map(([id, name, sub]) => <a key={id} href={href('settings', id)} aria-current={id === at ? 'page' : undefined}><span>{name}<small>{sub}</small></span><ChevronRight aria-hidden className="i" /></a>)}</div></nav><div className="sets">
+      {owner && <section id="set-setup" hidden={route.id !== 'setup'}><h2 tabIndex={-1}>Getting started</h2>{route.id === 'setup' && <Setup />}</section>}
+      <section id="set-studio" hidden={at !== 'business'}><h2 tabIndex={-1}>Business</h2><StudioForm owner={owner} /></section>
+      <section id="set-prices" hidden={at !== 'business'}><h2 tabIndex={-1}>Price list</h2><Prices owner={owner} /></section>
+      <section id="set-booking" hidden={at !== 'business'}><h2 tabIndex={-1}>Jobs per day</h2>{owner ? <Numbers /> : <p>A usual day takes {state.capacity.usual}, and never more than {state.capacity.most}.</p>}</section>
+      <section id="set-days" hidden={at !== 'business'}><h2 tabIndex={-1}>Special days</h2><p>{owner ? 'Close a day, or change how many jobs it takes.' : 'Only an owner can close a day or change how many jobs it takes.'}</p><Days owner={owner} /></section>
+      <section id="set-alone" hidden={at !== 'wayland'}><h2 tabIndex={-1}>What Wayland does alone</h2>{at === 'wayland' && <Alone owner={owner} />}</section>
+      {owner && <section id="set-problems" hidden={at !== 'wayland'}><h2 tabIndex={-1}>Problems and costs</h2>{at === 'wayland' && <Problems />}</section>}
+      {owner && <section id="set-activity" hidden={at !== 'wayland'}><h2 tabIndex={-1}>Activity</h2><Activity /></section>}
+      <section id="set-email" hidden={at !== 'messages'}><h2 tabIndex={-1}>Email</h2><EmailSettings owner={owner} /></section>
       <section id="set-messages" hidden={at !== 'messages'}><h2 tabIndex={-1}>Messages</h2><Templates /><h3 className="endhead">Sign-off</h3><Ending /></section>
-      <section id="set-email" hidden={at !== 'email'}><h2 tabIndex={-1}>Email</h2><EmailSettings owner={owner} /></section>
-      {owner && <section id="set-website" hidden={at !== 'website'}><h2 tabIndex={-1}>Website form</h2><Website /></section>}
-      {owner && <section id="set-leadkey" hidden={at !== 'leadkey'}><h2 tabIndex={-1}>Lead finder</h2><LeadKey /></section>}
-      <section id="set-partners" hidden={at !== 'partners'}><h2 tabIndex={-1}>Partners</h2><p>People who send you customers.</p><Partners /></section>
-      <section id="set-after" hidden={at !== 'after'}><h2 tabIndex={-1}>After a job</h2><p>Steps for every finished job, and how many days later.</p><Checklist owner={owner} /></section>
-      <section id="set-blocked" hidden={at !== 'blocked'}><h2 tabIndex={-1}>Do not contact</h2><Blocked owner={owner} /></section>
-      {owner && <section id="set-problems" hidden={at !== 'problems'}><h2 tabIndex={-1}>Problems and costs</h2>{at === 'problems' && <Problems />}</section>}
-      {owner && <section id="set-activity" hidden={at !== 'activity'}><h2 tabIndex={-1}>Activity</h2><Activity /></section>}
-      {owner && <section id="set-files" hidden={at !== 'files'}><h2 tabIndex={-1}>Import and export</h2><Files /></section>}
-      <section id="set-connected" hidden={at !== 'connected'}><h2 tabIndex={-1}>Connections</h2><Connections /></section>
-      {owner && <section id="set-delete" hidden={at !== 'delete'}><h2 tabIndex={-1}>Delete the business</h2><DeleteStudio also=", the website form and calendar links too" /></section>}
+      <section id="set-after" hidden={at !== 'messages'}><h2 tabIndex={-1}>After a job</h2><p>Steps for every finished job, and how many days later.</p><Checklist owner={owner} /></section>
+      {owner && <section id="set-website" hidden={at !== 'customers'}><h2 tabIndex={-1}>Website form</h2><Website /></section>}
+      {owner && <section id="set-leadkey" hidden={at !== 'customers'}><h2 tabIndex={-1}>Lead finder</h2><LeadKey /></section>}
+      <section id="set-partners" hidden={at !== 'customers'}><h2 tabIndex={-1}>Partners</h2><p>People who send you customers.</p><Partners /></section>
+      <section id="set-you" hidden={at !== 'team'}><h2 tabIndex={-1}>Your account</h2><Account button="btn" /><DeleteAccount /></section>
+      <section id="set-alerts" hidden={at !== 'team'}><h2 tabIndex={-1}>Phone alerts</h2><PhoneAlerts /></section>
+      <section id="set-team" hidden={at !== 'team'}><h2 tabIndex={-1}>Team</h2><Team owner={owner} /></section>
+      <section id="set-blocked" hidden={at !== 'data'}><h2 tabIndex={-1}>Do not contact</h2><Blocked owner={owner} /></section>
+      {owner && <section id="set-files" hidden={at !== 'data'}><h2 tabIndex={-1}>Import and export</h2><Files /></section>}
+      <section id="set-connected" hidden={at !== 'data'}><h2 tabIndex={-1}>Connections</h2><Connections /></section>
+      {owner && <section id="set-delete" hidden={at !== 'data'}><h2 tabIndex={-1}>Delete the business</h2><DeleteStudio also=", the website form and calendar links too" /></section>}
     </div></div></Ready>
   </div>;
 }
