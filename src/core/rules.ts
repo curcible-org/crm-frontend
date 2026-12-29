@@ -19,6 +19,8 @@ export interface Today { groups: { id: GroupId; label: string; rows: Row[] }[]; 
 export const GROUP_LABEL: Record<GroupId, string> = { answer: 'Answer first', overdue: 'Overdue', today: 'Due today', verify: 'Check the post' };
 
 export const digits = (s: string) => s.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+/** Opens the phone's own texting app with the number and the words filled in. The person still presses Send. Empty for a number that cannot be dialled. */
+export const smsLink = (address: string, text: string) => { const d = digits(address), to = d.length === 10 ? `+1${d}` : address.trim().startsWith('+') && d.length > 7 ? `+${d}` : ''; return to && `sms:${to}?&body=${encodeURIComponent(text)}`; };
 const sameAddress = (channel: Channel, a: string, b: string) => (channel === 'email' ? a.trim().toLowerCase() === b.trim().toLowerCase() : digits(a) === digits(b));
 export const restrictionFor = (s: State, channel: Channel, address: string | null) =>
   (address && s.restrictions.find((r) => r.channel === channel && sameAddress(channel, r.address, address))) || null;

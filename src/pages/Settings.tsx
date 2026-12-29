@@ -22,14 +22,14 @@ import { useSave } from '../app/save.ts';
 import { Files } from '../app/files.tsx';
 import { Website } from '../app/website.tsx';
 import { PhoneAlerts } from '../app/alerts.tsx';
-import { EmailSettings, Problems } from '../app/mail.tsx';
+import { Alone, EmailSettings, Problems } from '../app/mail.tsx';
 import { LeadKey, Setup } from '../app/setup.tsx';
 import { CalendarLink } from '../app/calendarlink.tsx';
 import { useForm, useKept, useStore } from '../app/store.tsx';
 
 /** In the order of the page. */
 const GROUPS = [
-  ['You and team', [['setup', 'Getting started'], ['you', 'Your account'], ['alerts', 'Phone alerts'], ['team', 'Team']]],
+  ['You and team', [['setup', 'Getting started'], ['alone', 'What Wayland does alone'], ['you', 'Your account'], ['alerts', 'Phone alerts'], ['team', 'Team']]],
   ['Business', [['studio', 'Business'], ['booking', 'Jobs per day'], ['days', 'Special days'], ['calendar', 'Calendar link']]],
   ['Selling', [['prices', 'Price list'], ['messages', 'Messages'], ['email', 'Email'], ['website', 'Website form'], ['leadkey', 'Lead finder']]],
   ['Customers', [['partners', 'Partners'], ['after', 'After a job'], ['blocked', 'Do not contact']]],
@@ -47,6 +47,7 @@ export function Settings() {
     <a className="link backset" href={href('settings')}><ArrowLeft aria-hidden className="i" />Settings</a>
     <Ready what="settings"><div className="setgrid"><nav aria-label="Settings sections">{GROUPS.map(([name, list]) => <div key={name} role="group" aria-label={name}><p aria-hidden>{name}</p>{list.filter(([id]) => may(id)).map(([id, label]) => <a key={id} href={href('settings', id)} aria-current={id === at ? 'page' : undefined}>{label}<ChevronRight aria-hidden className="i" /></a>)}</div>)}</nav><div className="sets">
       {owner && <section id="set-setup" hidden={at !== 'setup'}><h2 tabIndex={-1}>Getting started</h2>{at === 'setup' && <Setup />}</section>}
+      <section id="set-alone" hidden={at !== 'alone'}><h2 tabIndex={-1}>What Wayland does alone</h2>{at === 'alone' && <Alone owner={owner} />}</section>
       <section id="set-you" hidden={at !== 'you'}><h2 tabIndex={-1}>Your account</h2><Account button="btn" /><DeleteAccount /></section>
       <section id="set-alerts" hidden={at !== 'alerts'}><h2 tabIndex={-1}>Phone alerts</h2><PhoneAlerts /></section>
       <section id="set-team" hidden={at !== 'team'}><h2 tabIndex={-1}>Team</h2><Team owner={owner} /></section>

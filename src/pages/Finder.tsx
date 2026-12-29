@@ -35,6 +35,7 @@ export function Finder() {
     {agent && searches?.paused && <p className="note care" role="status">{searches.paused}{searches.saved?.some((s) => s.every !== 'off') && ' Saved searches wait until then too.'}</p>}
     {!agent ? null : searches ? <Ask last={nextSearch(w, runs)} busy={!!running} paused={!!searches.paused} /> : !offline && <div className="reading" role="status"><span className="sr">Reading your searches</span><i /></div>}
     {agent && searches && <p className="meter"><strong>{usd(searches.spent_usd)} of {usd(searches.allowance_usd)}</strong> used this month.{searches.unknown_cost_runs > 0 && ` ${searches.unknown_cost_runs} ${searches.unknown_cost_runs === 1 ? 'search' : 'searches'} did not report a cost, so the most ${searches.unknown_cost_runs === 1 ? 'it' : 'they'} could have cost is set aside.`}{searches.allowance_usd < me.workspace.allowance_usd && running && ' Some is set aside for the search that is running.'}{searches.allowance_usd < me.workspace.allowance_usd && !running && (!searches.unknown_cost_runs || me.workspaces.filter((x) => x.role === 'owner').length > 1) && ` Your setting is ${usd(me.workspace.allowance_usd)}, but the owner’s businesses together have less left this month.`}{me.workspace.role === 'owner' && <> <a className="link" href={href('settings', 'studio')} aria-label="Change the allowance">Change</a></>}</p>}
+    {agent && searches && w.role === 'owner' && w.allowance_usd > 0 && <Weekly saved={searches.saved ?? []} search={nextSearch(w, runs)} most={w.allowance_usd} />}
     {/* One line in one place, so nothing below it moves when a search starts, works or ends. */}
     {(runs[0] || !!searches?.saved?.length) && <div className={`lastrun ${running ? 'running' : runs[0] && bad(runs[0]) ? 'note care' : 'note'}`}>{runs[0] && <p role="status">{running ? <><LoaderCircle aria-hidden className="i spin" />Looking{running.search && ` in ${running.search.city}`}. Leads appear below.</> : <>{bad(runs[0]) && <TriangleAlert aria-hidden className="i" />}Last search{runs[0].search && `, ${runs[0].search.city}`}: {result(runs[0])}. {gaps(runs[0])[0] ? `${gaps(runs[0])[0]} ` : runs[0].new_leads === 0 && all.length > 0 && !bad(runs[0]) ? `${emptyText(runs)[1]} ` : ''}{bad(runs[0]) && <button className="link" onClick={() => setTab('runs')}>See searches</button>}</>}</p>}{!running && runs[0]?.search && bad(runs[0]) && <p className="acts"><Again search={runs[0].search} /></p>}
       {runs[0]?.search && runs[0].steps.length > 0 && <details className="plainopen"><summary>Steps</summary><Progress search={runs[0].search} run={runs[0]} /></details>}
@@ -50,6 +51,15 @@ export function Finder() {
   </div>;
 }
 
+/** One press, and the search of this business runs every week by itself. What it finds waits on Today, and the month's allowance is its limit. */
+function Weekly({ saved, search, most }: { saved: Saved[]; search: Search | null; most: number }) {
+  const { say, href } = useStore(), [busy, setBusy] = useState(false), on = saved.filter((s) => s.every !== 'off');
+  if (on.length) return <p className="note weekly" role="status"><span><strong>Wayland looks by itself.</strong> {on.map((s) => `${words(s.search)}, every ${s.every}${s.next_at ? `, next ${whenAt(s.next_at)}` : ''}`).join('. ')}. New leads wait on Today. It stays within {usd(most)} a month. <a className="link" href={href('settings', 'alone')}>Change</a></span></p>;
+  if (!search?.city || !search.services.length) return null;
+  const same = saved.find((s) => words(s.search) === words(search));
+  const start = async () => { setBusy(true); try { await (same ? patch(`/saved-searches/${encodeURIComponent(same.id)}`, { every: 'week' }) : post('/saved-searches', { search, every: 'week' })); await loadSearches(); say('Saved. Wayland looks every week, within the allowance.'); } catch (e) { say(said(e), true); } finally { setBusy(false); } };
+  return <p className="note weekly"><span>Wayland can look for <strong>{words(search)}</strong> every week by itself. New leads wait on Today. It stays within {usd(most)} a month.</span><button className="btn small" disabled={busy} onClick={() => void start()}>Look every week</button></p>;
+}
 const LEVELS = [['', 'Not said'], ['beginner', 'Starting out'], ['intermediate', 'Some experience'], ['expert', 'Very experienced']] as const;
 const EVERY = [['off', 'Only when I ask'], ['day', 'Every day'], ['week', 'Every week']] as const;
 /** Searches that can run by themselves. They are off until an owner turns one on, and stay within the allowance. */
