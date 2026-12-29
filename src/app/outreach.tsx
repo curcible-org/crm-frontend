@@ -44,11 +44,16 @@ function Edit({ lead: l, p, shut, again }: P & { p: string; shut: () => void }) 
     <p className="acts"><button className="btn" type="submit" disabled={f.busy}>{f.busy ? 'Saving' : 'Save details'}</button><button className="btn" type="button" onClick={shut}>Back</button></p></form></section>;
 }
 
+const hostOf = (url: string) => { try { return new URL(url).hostname; } catch { return ''; } };
+/** Only a page that is really there may be called Facebook: people sign in where a button says so. */
+export const onFacebook = (url: string | null | undefined) => !!url && /^https:/i.test(url) && /(^|\.)facebook\.com$/i.test(hostOf(url));
 /** The one message to them: written, looked over, approved. Afterwards, what was sent. */
 export function Write({ lead: l, again }: P) {
-  const p = `${l.id}:write:`, f = useSave(p), { state } = useStore(), mail = l.mail, canMail = !!l.email && !!mail, there = web(l.social_url) ?? postOf(l), app = sourceOf(l) === 'Facebook' || /^https:\/\/([\w-]+\.)?facebook\.com\//i.test(l.social_url ?? '') ? 'Facebook' : web(l.social_url) ? 'their profile' : `the ${askedIn(l) ?? 'listing'}`;
-  const [way, setWay] = useKept<'email' | 'by_hand' | ''>(`${p}way`, ''), [typed, setText] = useKept<string | null>(`${p}text`, null), [about, setAbout] = useKept<string | null>(`${p}subject`, null), [look, setLook] = useKept(`${p}look`, false), [byHand, setByHand] = useState(false);
+  const p = `${l.id}:write:`, f = useSave(p), { state } = useStore(), mail = l.mail, canMail = !!l.email && !!mail, there = web(l.social_url) ?? postOf(l), app = onFacebook(there) ? 'Facebook' : there && sourceOf(l) === 'Facebook' ? hostOf(there) : web(l.social_url) ? 'their profile' : `the ${askedIn(l) ?? 'listing'}`;
+  const [way, setWay] = useKept<'email' | 'by_hand' | ''>(`${p}way`, ''), [typed, setText] = useKept<string | null>(`${p}text`, null), [about, setAbout] = useKept<string | null>(`${p}subject`, null), [looked, setLook] = useKept(`${p}look`, false), [byHand, setByHand] = useState(false);
   const email = canMail && way !== 'by_hand', text = typed ?? draftTo(l, STUDIO, state.signOff), subject = about ?? subjectTo(l), whole = email ? text.trim() + mail!.footer : text.trim(), sent = l.outreach, x = f.errors;
+  // Words that somebody typed are for the name and address of that moment.
+  const who = JSON.stringify([l.name, l.email]), [meant, setMeant] = useKept(`${p}to`, who), moved = meant !== who && (typed !== null || about !== null), look = looked && !(email && moved);
   const turn = (on: boolean) => { setLook(on); focusOn('.writeto h2'); }, done = () => { again(); void loadLeads(); focusOn('.writeto h2'); };
   const settle = (yes: boolean) => void f.save({}, async () => { await post(path(l, 'message/settle'), { sent: yes }); return yes ? 'Saved as sent.' : 'Saved as not sent.'; }).then(done);
   if (sent && l.outreach_state) return <section className="facts writeto preview"><h2 tabIndex={-1}>{l.outreach_state === 'sent' ? 'Message sent' : 'Was this email sent?'}</h2><FormError text={x?.form} />
@@ -62,10 +67,11 @@ export function Write({ lead: l, again }: P) {
   return <section className="facts writeto preview"><h2 tabIndex={-1}>{!look ? 'Write to them' : email ? 'Approve this email' : 'Now send it yourself'}</h2><FormError text={x?.form ?? x?.to} />
     {!look ? <>
       {canMail && there && <Seg label="Send it by" value={email ? 'email' : 'by_hand'} set={setWay} options={[['email', 'Email'], ['by_hand', app === 'Facebook' ? 'Facebook' : 'Their page']]} />}
-      {email && <Field label="Subject" error={x?.subject}>{(a) => <input {...a} type="text" maxLength={150} value={subject} onChange={(e) => setAbout(e.target.value)} />}</Field>}
-      <Field label="Message" hint="The app wrote this from what it knows about them. Read it, and change what isn’t right.">{(a) => <textarea {...a} rows={7} maxLength={4500} value={text} onChange={(e) => setText(e.target.value)} />}</Field>
+      {email && <Field label="Subject" error={x?.subject}>{(a) => <input {...a} type="text" maxLength={150} value={subject} onChange={(e) => { if (!moved) setMeant(who); setAbout(e.target.value); }} />}</Field>}
+      <Field label="Message" hint="The app wrote this from what it knows about them. Read it, and change what isn’t right.">{(a) => <textarea {...a} rows={7} maxLength={4500} value={text} onChange={(e) => { if (!moved) setMeant(who); setText(e.target.value); }} />}</Field>
       {l.email && !mail && <p className="hint">No mailbox is connected yet. An owner can do that in Settings, under Email. Copy the message, or <a className="link" href={`mailto:${encodeURIComponent(l.email)}`}>write from your own mailbox</a>.</p>}
-      <p className="acts">{email ? <button className="btn" disabled={!text.trim() || !subject.trim()} onClick={() => turn(true)}><Mail aria-hidden className="i" />Look it over</button> : <button className="btn" disabled={!text.trim()} onClick={() => void copy()}><Copy aria-hidden className="i" />Copy the message</button>}</p>
+      {email && moved && <div role="status"><p>The name or address changed after these words were written. Read them before you send them to {l.email}.</p><p className="acts"><button type="button" className="btn" onClick={() => setMeant(who)}>Use these words</button></p></div>}
+      <p className="acts">{email ? <button className="btn" disabled={!text.trim() || !subject.trim() || moved} onClick={() => turn(true)}><Mail aria-hidden className="i" />Look it over</button> : <button className="btn" disabled={!text.trim()} onClick={() => void copy()}><Copy aria-hidden className="i" />Copy the message</button>}</p>
       {!l.form_link && <p className="hint">An owner can open the website form in Settings. New drafts then have a link to it, and what people send there arrives in your Inbox.</p>}
       <p className="hint">Nothing is sent yet.</p></>
     : email ? <>

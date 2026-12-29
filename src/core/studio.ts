@@ -89,7 +89,7 @@ export function act(prev: Studio, cmd: StudioCommand, sent = ''): StudioResult {
   const add = (id: string, m: Msg) => { (r.state.threads[id] ??= []).push(m); };
   if (cmd.type === 'logContact') add(cmd.eventId, { at: cmd.at, from: 'studio', by: 'you', channel: cmd.channel, text: sent.trim() || (cmd.channel === 'phone' ? 'Phone call' : 'Sent outside the app. The words were not kept') });
   if (cmd.type === 'recordReply' && cmd.note.trim()) add(cmd.eventId, { at: cmd.at, from: 'customer', channel: prev.events.find((e) => e.id === cmd.eventId)!.channel, text: cmd.note.trim() });
-  if (cmd.type === 'addEnquiry' && cmd.words.trim()) add(r.subjectId!, { at: NOW, from: 'customer', channel: cmd.via, text: cmd.words.trim() });
+  if (cmd.type === 'addEnquiry' && cmd.words.trim()) add(r.subjectId!, { at: NOW, from: 'customer', channel: cmd.via, text: cmd.words.trim(), ...(cmd.strayId && prev.strays.find((x) => x.id === cmd.strayId)?.doubt && { doubt: true }) });
   if (cmd.type === 'verify') { const e = r.state.events.find((x) => x.id === r.subjectId)!; add(e.id, { at: e.receivedAt, from: 'customer', channel: 'public', text: e.words ?? '' }); }
   return { ...r, message: said(prev, cmd, r) };
 }

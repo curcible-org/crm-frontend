@@ -139,7 +139,13 @@ const ADDRESS = [/\b\d{1,5}\s+(?:[\p{L}.'’]+\s+){1,2}(?:street|st|avenue|ave|r
 const MONTHS = /^(?:january|february|march|april|may|june|july|august|september|october|november|december)$/i;
 /** One part of a name counts only with its capital, as a whole word, and not when it is also a month or in the studio's own name. */
 const BUSINESS = /\b(?:the|and|hall|studios?|club|events?|company|co|inc|ltd|llc|church|school|hotel|venue|weddings?|planning|photo\w*|park|cent(?:re|er)|realty)\b|&/i;
-const named = (text: string, name: string) => !BUSINESS.test(name) && name.split(/\s+/).some((n) => n.length > 2 && !MONTHS.test(n) && !STUDIO.split(/\s+/).includes(n) && new RegExp(`(?<![\\p{L}])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}])`, 'u').test(text));
+const named = (text: string, name: string) => !BUSINESS.test(name) && name.split(/\s+/).map((n) => n.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')).some((n) => n.length > 2 && !PLAIN.has(n.toLowerCase()) && !MONTHS.test(n) && !STUDIO.split(/\s+/).includes(n) && new RegExp(`(?<![\\p{L}])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}])`, 'u').test(text));
+/** The whole name as words of its own. Anybody can choose a name on the website form: two letters, or a word that every reply has, would stop all of them. */
+const PLAIN = new Set('a about address all also an and any are as at back be been best but by call can check city come contact could date day days do does email event family find for free from full get give glad good great happy have hello help here hey hi hope hour hours how i if in into is it its just know let like location look looking love make many me message more much my near need new next no not now number of ok on one or other our out people phone photo photographer photographers photos pictures place please post price prices private quote ready reply see send share shoot so some soon sure take team tell text thank thanks that the their them then there they this time to today us use very want was we wedding what when where which who will with work would write year yes you your'.split(' '));
+const plain = (name: string) => name.toLowerCase().split(/\s+/).every((w) => PLAIN.has(w.replace(/[^\p{L}\p{N}’']/gu, '')) || !/[\p{L}\p{N}]/u.test(w));
+/** Every reply says who we are, so our own name gives nobody away. */
+const ours = (name: string) => STUDIO.toLowerCase().includes(name.trim().toLowerCase());
+const whole = (text: string, name: string) => name.length > 2 && !plain(name) && !ours(name) && new RegExp(`(?<![\\p{L}\\d])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\d])`, 'iu').test(text);
 /** A public reply must not carry private details. Returns the reasons it cannot be copied yet. */
 export function publicTextProblems(s: State, text: string): string[] {
   const out: string[] = [];
@@ -147,7 +153,7 @@ export function publicTextProblems(s: State, text: string): string[] {
   if (/(?:\d[\s().-]*){7,}/.test(text)) out.push('a phone number');
   if (PRICE.some((p) => p.test(text))) out.push('a price');
   if (ADDRESS.some((p) => p.test(text))) out.push('an address');
-  if (s.contacts.some((c) => text.toLowerCase().includes(c.name.toLowerCase()) || named(text, c.name))) out.push('a customer’s name');
+  const who = s.contacts.find((c) => whole(text, c.name) || named(text, c.name)); if (who) out.push(`a customer’s name (${who.name})`);
   return out;
 }
 

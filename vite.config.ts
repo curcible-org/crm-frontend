@@ -7,7 +7,7 @@ import { defineConfig, type Plugin } from 'vite';
 const backend = process.env.BACKEND_URL ?? 'http://127.0.0.1:8100';
 const proxy = { '/api': { target: backend, rewrite: (path: string) => path.replace(/^\/api/, '') } };
 // The policy the pages are made for: everything comes from our own address. The real web server should send the same.
-const rest = "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors", policy = `${rest} 'none'`;
+const rest = "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors", policy = `${rest} 'none'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com`; // the captcha
 
 /** The public form lives at /f/<id>. Only the websites that the studio listed may show it in a frame. */
 const publicForm = (): Plugin => {

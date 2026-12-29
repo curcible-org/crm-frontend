@@ -12,7 +12,7 @@ import { useMe } from './session.ts';
 import { Mark, Seg, Warnings } from './parts.tsx';
 import { freshLeads, loadFound, useFound } from './found.ts';
 import { fillWords, useKept, useStore } from './store.tsx';
-import { sourceName, ask, begin, clients, decline, edit, full, loadChat, over, propose, restart, service, useLeadChat, words, type FoundLead, type Item, type Run, type Search as Wanted } from './leadchat.ts';
+import { sourceName, ask, askAgain, draftTo, begin, clients, decline, edit, full, loadChat, over, propose, restart, service, useLeadChat, words, type FoundLead, type Item, type Run, type Search as Wanted } from './leadchat.ts';
 import { saidIt, town, web } from './reallead.ts';
 
 export const TIPS: [string, LucideIcon][] = [['What needs me today?', Star], ['Which leads should I call first?', Phone], ['Draft a message to my top lead', PenLine], ['Find new clients for me', Search]];
@@ -29,7 +29,7 @@ function LeadCard({ l, busy }: { l: FoundLead; busy: boolean }) {
     <div className={`need ${l.intent ?? 'unknown'}`}><strong>{l.intent === 'asked' ? 'Asked for this' : l.intent === 'likely' ? 'May need this' : l.intent === 'cold' ? 'Hasn’t asked' : 'Not checked'}</strong>{l.proof && saidIt(l) && !l.name.includes(l.proof) && <q>{l.proof}</q>}</div>
     {l.reason && <p>{l.reason}</p>}
     {more && <dl>{rest.length > 0 && <div><dt>Company</dt><dd>{rest.join(', ')}</dd></div>}{l.location && <div><dt>Address</dt><dd>{l.location}</dd></div>}{l.email && <div><dt>Email</dt><dd>{l.email}</dd></div>}<div><dt>Match</dt><dd>{meaning}, {score} out of {of}</dd></div><div><dt>Found on</dt><dd>{sourceName(l.source)}</dd></div></dl>}
-    <div className="ways">{!l.blocked && phone && <a href={`tel:${phone}`}><Phone aria-hidden className="i" />{l.phone}</a>}{!l.blocked && l.email && <a href={`mailto:${encodeURIComponent(l.email)}`} title={l.email}><Mail aria-hidden className="i" />Email</a>}{!l.blocked && <button disabled={busy} onClick={() => ask(`Draft a message to ${name}`)}><PenLine aria-hidden className="i" />Draft</button>}<a href={`#/record/${l.event_id ?? l.id}`}><User aria-hidden className="i" />Open</a>{links.map(([u, t, I]) => <a key={t} className="only" href={u!} title={t} aria-label={`${t} of ${name}`} target="_blank" rel="noopener noreferrer"><I aria-hidden className="i" /></a>)}</div>{l.status !== 'taken' && <Decide lead={l} />}</li>;
+    <div className="ways">{!l.blocked && phone && <a href={`tel:${phone}`}><Phone aria-hidden className="i" />{l.phone}</a>}{!l.blocked && l.email && <a href={`mailto:${encodeURIComponent(l.email)}`} title={l.email}><Mail aria-hidden className="i" />Email</a>}{!l.blocked && <button disabled={busy} onClick={() => draftTo(l, name)}><PenLine aria-hidden className="i" />Draft</button>}<a href={`#/record/${l.event_id ?? l.id}`}><User aria-hidden className="i" />Open</a>{links.map(([u, t, I]) => <a key={t} className="only" href={u!} title={t} aria-label={`${t} of ${name}`} target="_blank" rel="noopener noreferrer"><I aria-hidden className="i" /></a>)}</div>{l.status !== 'taken' && <Decide lead={l} />}</li>;
 }
 export function LeadCards({ leads, busy }: { leads: FoundLead[]; busy: boolean }) {
   const [all, setAll] = useState(leads.length <= 5);
@@ -64,9 +64,11 @@ function Draft({ text, to, at, open }: { text: string; to?: string | null; at: s
   };
   // The words go into the reply to that customer. Copying or approving them there is still up to a person.
   const lead = to ? leads?.find((l) => l.id === to) : undefined, id = (lead ? lead.event_id : to) ?? '', row = id ? rowFor(studio, id) : undefined, key = `${at}:draft`;
+  // Whom the words were written for: when the name or address changes later, the reply says so.
+  const now = row?.event ? JSON.stringify([row.event.channel, row.event.address, row.who]) : '', [written] = useKept(`${key}:to`, now);
   const use = async () => {
     if (!row?.event || !(await sure())) return say('It could not be confirmed that they may be contacted.', true);
-    const back = fillWords(kept, studio, row, text);
+    const back = fillWords(kept, studio, row, text); if (written) kept.set(`${row.id}:to`, written);
     say('The draft is in the reply. Nothing is sent.', false, back);
     if (open) { open.set(key); toWork(); } else { kept.set('from', 'wayland'); go('record', id); }
   };
@@ -135,7 +137,7 @@ export function ChatPanel({ home, shut }: { home: boolean; shut: () => void }) {
       <Opening home={home} open={open} />
       <div className="talked" role="log" aria-label="Conversation">
       {!items.length && !thinking && <div className="nexts">{TIPS.slice(1).filter(([t]) => !repeat || !t.startsWith('Find')).map(([t, I]) => <button key={t} onClick={() => send(t)}><I aria-hidden className="i" />{t}</button>)}{repeat}</div>}
-      {items.map((x) => <Row key={x.id} x={x} busy={thinking} open={open} again={x === last && x.kind === 'bot' && x.bad && !x.paused && asked ? () => void ask(asked) : undefined} />)}
+      {items.map((x) => <Row key={x.id} x={x} busy={thinking} open={open} again={x === last && x.kind === 'bot' && x.bad && !x.paused && asked ? askAgain : undefined} />)}
       {thinking && <p className="dots" role="status"><i /><i /><i /><span className="sr">Wayland is thinking</span></p>}
       {!thinking && last?.kind === 'bot' && <div className="nexts">{TIPS.filter(([t]) => !items.some((x) => x.kind === 'me' && x.text === t)).slice(0, 2).map(([t]) => <button key={t} onClick={() => send(t)}>{t}</button>)}{repeat}</div>}
       </div>

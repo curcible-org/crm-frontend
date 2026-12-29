@@ -32,7 +32,7 @@ function CallsOn({ day }: { day: string }) {
 function Season() {
   const { state, href, kept, open } = useStore(), use = dayUse(leadsFor(state)), clash = new Set(contests(state).map((c) => c.day)), last = use.at(-1)?.day ?? TODAY, undated = leadsFor(state).filter((l) => l.row?.event && !l.day), months: string[] = [];
   const by = new Map<string, Lead[]>(); for (const u of use) for (const l of u.leads) { const w = weekendOf(u.day), have = by.get(w) ?? []; if (!have.includes(l)) by.set(w, [...have, l]); }
-  for (let m = TODAY.slice(0, 7); months.length < 10 || m <= weekendOf(last).slice(0, 7); m = nextMonth(m)) months.push(m);
+  for (let m = TODAY.slice(0, 7); months.length < 10 || (months.length <= 121 && m <= weekendOf(last).slice(0, 7)); m = nextMonth(m)) months.push(m);
   return <>
     <div className="season" role="group" aria-label="Season by weekend">{months.map((m) => {
       const sats: string[] = []; let d = weekendOf(`${m}-01`); if (d < `${m}-01`) d = addDays(d, 7); for (; d.slice(0, 7) === m; d = addDays(d, 7)) sats.push(d);
@@ -71,7 +71,7 @@ function OneDay({ day }: { day: string }) {
     <CallsOn day={day} />
     <Ready what="this day">{!list.length ? <Empty title="Nobody has asked for this day" /> : <ul className="versus">{list.map((l) => {
       const e = l.row!.event!, said = state.threads[e.id]?.filter((x) => x.from === 'customer').at(-1), b = state.bookings[e.id];
-      return <li key={l.id} className={kindOf(l)}><h2><a href={href('record', l.id)}>{l.name}</a></h2><p>{placed(l.title, l.place, ' in ')}</p>{l.days.length > 1 && <p>Takes {l.days.length} days: {l.days.map(shortDate).join(' and ')}</p>}{said && <blockquote>{said.text}</blockquote>}
+      return <li key={l.id} className={kindOf(l)}><h2><a href={href('record', l.id)}>{l.name}</a></h2><p>{placed(l.title, l.place, ' in ')}</p>{l.days.length > 1 && <p>Takes {l.days.length} days: {l.days.map(shortDate).join(' and ')}</p>}{said && <blockquote>{said.text}</blockquote>}{said?.doubt && <p className="hint">Sender not confirmed</p>}
         <dl><div><dt>Stage</dt><dd><Stage lead={l} /></dd></div>{b ? <><div><dt>Who does it</dt><dd>{memberName(b.by)}</dd></div><div><dt>Amount</dt><dd>{b.amount}</dd></div></> : <><div><dt>First wrote</dt><dd>{shortDate(e.receivedAt)}</dd></div><div><dt>Quote</dt><dd>{e.quote ? `${e.quote.amount}, ends ${shortDate(e.quote.expires)}` : 'Not sent'}</dd></div><div><dt>Still unknown</dt><dd>{e.missing.length ? e.missing.map((m) => m.label).join(', ') : 'Nothing'}</dd></div><div><dt>Next</dt><dd>{l.next}</dd></div></>}</dl>
         <p className="acts"><a className="btn" href={href('record', l.id)}>{l.row?.event?.contactId ? `Open ${l.name.split(' ')[0]}` : 'Open record'}</a>{!b && e.owner && day >= TODAY && <button className="btn" onClick={() => open('book', l.row)}>{l.row?.event?.contactId ? `Book ${shortOf(l)}` : 'Book this'}</button>}</p></li>;
     })}</ul>}</Ready>

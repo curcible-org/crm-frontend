@@ -7,7 +7,7 @@ const STEPS = [{ days: 3, text: 'Hello {first name},\n\nDo you have any question
 const FILL = ['first name', 'event', 'studio', 'my name'];
 const FILL_CONFIRM = ['first name', 'studio', 'reference'], CONFIRM = 'Hello {first name},\n\nThank you for writing to {studio}. Your message has arrived, and we will answer you ourselves soon. Your reference is {reference}.\n\nIf you did not write to us, you can ignore this email.\n\n{studio}';
 const boxOf = (s: Any): Any => (s.box ??= { connected: false, address: null, postal: null, last_read_at: null, error: null, paused: false, paused_by: null, paused_at: null, follow_on: false, steps: STEPS, confirm_on: false, confirm: CONFIRM, confirm_fill: FILL_CONFIRM });
-const shown = (b: Any) => ({ can_connect: true, fill: FILL, ...b });
+const shown = (b: Any) => ({ can_connect: true, fill: FILL, servers: [], ...b });
 
 /** Undefined: not one of these. */
 export function mail(s: Any, me: Any, method: string, path: string, body: Any, now: string): any {
@@ -16,7 +16,7 @@ export function mail(s: Any, me: Any, method: string, path: string, body: Any, n
     if (method === 'GET') return shown(b); owner();
     if (method === 'DELETE') return shown(Object.assign(b, { connected: false, follow_on: false, confirm_on: false, error: null }));
     if (body.password === 'wrong') refuse(422, 'The mailbox refused the user name or password.', { errors: { form: 'The mailbox refused the user name or password.' } });
-    return shown(Object.assign(b, { connected: true, address: body.address, postal: body.postal, error: null }));
+    return shown(Object.assign(b, { connected: true, address: body.address, postal: body.postal, error: null, servers: [...new Set([body.imap_host, body.smtp_host])] }));
   }
   if (path === '/mailbox/pause') { if (!body.on) owner(); return shown(Object.assign(b, { paused: body.on, paused_by: body.on ? me.name : null, paused_at: body.on ? new Date().toISOString() : null })); }
   if (path === '/mailbox/follow-ups') {

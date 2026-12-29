@@ -162,7 +162,7 @@ export function Onboarding() {
   return <main className="onb2">
     <header>
       <span className="ob-brand"><Mark size={20} /><b>Wayland</b>{name !== FIRST_STUDIO && <span className="ob-who">{name}</span>}</span>
-      <nav className="ob-top"><button className="onblink" disabled={!!busy} onClick={() => void finish('#/')}>Skip setup</button><button className="onblink" onClick={() => void signOut()}>Sign out</button></nav>
+      <nav className="ob-top"><button className="onblink" disabled={!!busy} onClick={() => void finish('#/')}>Skip setup</button><button className="onblink" onClick={() => { signOut().catch((e) => setProblem(said(e))); }}>Sign out</button></nav>
     </header>
     <div className="ob-bar" role="progressbar" aria-label="Setting up" aria-valuemin={1} aria-valuemax={AREAS.length} aria-valuenow={at + 1} aria-valuetext={`Step ${at + 1} of ${AREAS.length}, ${AREAS[at]}`}><i style={{ width: `${((at + 1) / AREAS.length) * 100}%` }} /></div>
     <section className="onbq" data-move={extraQ ? 'up' : 'side'} data-back={backward || undefined} key={`${step}${asked.length}${review?.at ?? ''}`}>

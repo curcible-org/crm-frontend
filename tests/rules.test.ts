@@ -95,7 +95,7 @@ test('an unverified post has no task and no contact; checking it creates one eve
   assert.equal(row.kind, 'event'); assert.equal(row.who, 'Name not known'); assert.equal(row.day, null); assert.equal(row.place, 'Plano, Texas');
   assert.ok(!ids(r).includes('s1')); assert.equal(outbound(r), outbound(s));
   assert.deepEqual(publicTextProblems(r, draftFor(r, row.event!)), []);
-  assert.deepEqual(publicTextProblems(r, 'Text 416 555 0142 or me@example.com, CAD 900, ask Nadia Rahman'), ['an email address', 'a phone number', 'a price', 'a customer’s name']);
+  assert.deepEqual(publicTextProblems(r, 'Text 416 555 0142 or me@example.com, CAD 900, ask Nadia Rahman'), ['an email address', 'a phone number', 'a price', 'a customer’s name (Nadia Rahman)']);
   assert.equal(apply(r, { type: 'verify', key: 'v2', sourceId: 's1', confirmed: true }).ok, false);
 });
 

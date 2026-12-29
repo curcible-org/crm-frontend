@@ -21,8 +21,10 @@ if (REAL) {
   globalThis.fetch = (async (url: any, init: any = {}) => { const r = await real(url, { ...init, headers: { ...init.headers, cookie: jar } }), c = r.headers.get('set-cookie'); if (c) jar = c.split(';')[0]; return r; }) as typeof fetch;
 }
 const stamp = Date.now().toString(36), password = `practice-${stamp}`, key = () => crypto.randomUUID(), line = (text: string, amount: string, less = false): Typed => ({ text, amount, less });
+/** The password is chosen with the link, which a development backend gives in its answer. */
+const signUp = async ({ password: chosen, ...who }: { name: string; email: string; password: string; studio?: string; invite?: string }) => { const { link } = await post<{ link: string }>('/auth/sign-up', who); await post('/auth/new-password', { access_token: link.split('/').at(-1), password: chosen }); };
 async function studio(tag: string) {
-  jar = ''; await post('/auth/sign-up', { name: 'Rae Lin', email: `${tag}-${stamp}@example.com`, password, studio: `${tag} ${stamp}` }); setWorkspace((await get<any>('/me')).workspace.id);
+  jar = ''; await signUp({ name: 'Rae Lin', email: `${tag}-${stamp}@example.com`, password, studio: `${tag} ${stamp}` }); setWorkspace((await get<any>('/me')).workspace.id);
   await put('/workspace', { services: ['wedding', 'family_portraits'], timezone: 'America/Toronto' }); const sync = new Sync(); await sync.refresh();
   const send = (c: Record<string, unknown>) => sync.run({ key: key(), ...c } as AnyCommand), run = async (c: Record<string, unknown>) => { const r = await send(c); assert.ok(r.ok, `${c.type}: ${r.message} ${JSON.stringify(r.errors)}`); return r; };
   const add = async (name: string, address: string) => { const id = (await run({ type: 'addEnquiry', name, via: 'text', address, celebration: 'Wedding', city: 'Toronto', day: addDays(TODAY, 120), referral: '', words: 'Hello.' })).subjectId!; return id; };
@@ -51,7 +53,7 @@ test('step 1: the price list, and quotes that never change afterwards', only, as
 const bad = (status: number, words: RegExp) => (e: ApiError) => e.status === status && words.test(e.message);
 /** The steps reach the development backends one after the other. */
 const has = async (path: string) => get(path).then(() => true, (e: ApiError) => e.status !== 404);
-async function join(tag: string) { const owner = jar, { link } = await post<{ link: string }>('/invites', { email: `ben-${tag}-${stamp}@example.com`, role: 'member', name: 'Ben Ode', shoots: true }), here = (await get<any>('/me')).workspace.id; jar = ''; await post('/auth/sign-up', { name: 'Ben Ode', email: `ben-${tag}-${stamp}@example.com`, password, invite: link.split('/').at(-1) }); const ben = jar; return { as: (who: 'owner' | 'ben') => { jar = who === 'owner' ? owner : ben; setWorkspace(here); } }; }
+async function join(tag: string) { const owner = jar, { link } = await post<{ link: string }>('/invites', { email: `ben-${tag}-${stamp}@example.com`, role: 'member', name: 'Ben Ode', shoots: true }), here = (await get<any>('/me')).workspace.id; jar = ''; await signUp({ name: 'Ben Ode', email: `ben-${tag}-${stamp}@example.com`, password, invite: link.split('/').at(-1) }); const ben = jar; return { as: (who: 'owner' | 'ben') => { jar = who === 'owner' ? owner : ben; setWorkspace(here); } }; }
 
 test('step 2: who did what, and allowing contact again', only, async (t) => {
   const { sync, send, run, add } = await studio('activity'); if (!(await has('/activity'))) return t.skip('this backend has no activity log');
@@ -137,7 +139,7 @@ test('step 10: deleting a customer, and a studio that is kept after all', only, 
   const { sync, run, add } = await studio('gone'), coming = await add('Grace Holt', '416 555 0199'), past = await add('Tom Reed', '416 555 0150'), s = () => sync.state!, of = (id: string) => s().events.find((e) => e.id === id)!.contactId!;
   const tom = of(past), grace = of(coming), erase = (id: string, x: object) => post<any>(`/customers/${id}/delete`, { key: key(), seen: sync.version, ...x });
   if (!s().deletedPayments) return t.skip('this backend deletes no customers');
-  await run({ type: 'book', eventId: coming, day: addDays(TODAY, 30), amount: '900', currency: 'CAD', evidence: 'Signed', deposit: false }); await assert.rejects(erase(grace, { name: 'Grace Holt' }), bad(409, /shoot to come/));
+  await run({ type: 'book', eventId: coming, day: addDays(TODAY, 30), amount: '900', currency: 'CAD', evidence: 'Signed', deposit: false }); await assert.rejects(erase(grace, { name: 'Grace Holt' }), bad(409, /job to come/));
   await run({ type: 'book', eventId: past, day: TODAY, amount: '500', currency: 'CAD', evidence: 'Signed', deposit: false, paid: { amount: '500', on: TODAY, how: 'Cash' } }); await run({ type: 'done', eventId: past, done: true }); await run({ type: 'restrict', eventId: past, reason: 'Asked by phone' });
   const f = await post<FileRead>('/imports', new Blob(['Name,Mobile\nTom R,416 555 0150\nAna Cruz,416 555 0160\n']));
   await assert.rejects(erase(tom, { name: 'Tom' }), (e: ApiError) => e.status === 422 && !!e.errors?.name); await assert.rejects(erase(tom, { name: 'Tom Reed', seen: 0 }), (e: ApiError) => e.status === 409 && e.code === 'changed');
