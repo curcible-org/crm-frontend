@@ -42,7 +42,7 @@ export function Today() {
         <p className="lead"><span>Start here</span>{start.owed.small === 'waiting' && <span>Waiting {start.owed.big}</span>}</p>
         <h2>{start.who}</h2>
         <p>{placed(start.title, start.place)}</p>
-        <p className="why">{start.owed.small === 'waiting' ? `Waiting ${start.owed.big} for an answer` : inWords(start.why)}.</p>
+        <p className="why">{start.owed.small === 'waiting' ? `Waiting ${start.owed.big} for an answer` : inWords(start.why)}.{state.drafts?.[start.id] && ' Wayland wrote a draft for you to read.'}</p>
         <a className="btn" href={href('record', start.id)}>Start with {start.event && !start.event.contactId ? 'the first one' : start.who.split(' ')[0]}<ArrowRight aria-hidden className="i" /></a>
       </section>}
       <ol className="week" aria-label="This week">{!known ? week.map((d) => <li key={d}><span>&nbsp;</span></li>) : week.map((d) => {
@@ -82,6 +82,6 @@ function Group({ id, title, rows, when, bad, nowAfter, hint }: { id: string; tit
       <span className={`when ${bad || small === 'passed' ? 'late' : ''}`}>{big}{small && <> <small>{small}</small></>}</span>
       <Tile day={r.day} note="No date" />
       <span className="what"><strong>{r.who}</strong><span>{r.title}, {r.place}</span></span>
-      <span className="reason">{r.task?.purpose === 'internal' && <span className="also">Reminder for you</span>}{inWords(r.why)}{also(r)}<Flag row={r} /></span><Verb row={r} /></a></li>, ...(nowAfter === i + 1 ? [now] : [])]; })}
+      <span className="reason">{r.task?.purpose === 'internal' && <span className="also">Reminder for you</span>}{inWords(r.why)}{also(r)}{state.drafts?.[r.id] && <span className="also">Draft ready</span>}<Flag row={r} /></span><Verb row={r} /></a></li>, ...(nowAfter === i + 1 ? [now] : [])]; })}
   </ol>{rows.length > SHOWN && <button className="btn quiet" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${rows.length}`}</button>}</section>;
 }
