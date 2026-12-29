@@ -30,6 +30,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
   // In the store nobody is "you": the owner is m1.
   const full = swap(makeStudio(), 'you', 'm1') as Studio;
   for (const e of full.events) if (e.owner && !full.looksAfter[e.id]) full.looksAfter[e.id] = 'm1';
+  const diaries: Record<string, Any> = {};
   const spaces: Record<string, Space> = {
     s1: space('s1', { name: 'Studio North' }, full, [member('m1', 'u1', 'Asha Raman', 'owner', 'Photographer'), member('kiran', 'u2', 'Kiran Dsouza', 'member', 'Photographer'), member('mel', null, 'Mel Tran', 'member', 'Second photographer')]),
     s2: space('s2', { name: 'Studio South' }, blank(), [member('m9', 'u3', 'Omar Haddad', 'owner', '')]),
@@ -132,6 +133,10 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     switch (`${method} /${a}${b ? '/:id' : ''}`) {
       case 'GET /me': case 'POST /invites/:id': return who();
       case 'POST /workspace/:id': if (!mine().some((x) => x.w.id === body.id)) refuse(404, 'This studio is not yours.'); user.at = body.id; return route('GET', '/me', query, {}, user, cookie);
+      // A person's own calendar. Nothing is fetched here: any https link gives the same busy times.
+      case 'GET /own-calendar': return diaries[user.id] ?? { can_connect: true, on: false, read_at: null, problem: null, partly: false, busy: [] };
+      case 'PUT /own-calendar': { const no = 'This link could not be read. Check that it is the private link to your calendar, in iCal format.'; if (!/^(https|webcal):\/\/\S+\.\S+/i.test(String(body.link ?? '').trim())) refuse(422, no, undefined, { errors: { link: no } }); return (diaries[user.id] = { can_connect: true, on: true, read_at: new Date().toISOString(), problem: null, partly: false, busy: [['2026-12-15T09:00', '2026-12-15T10:30'], ['2026-12-17T13:00', '2026-12-17T14:00'], ['2026-12-17T16:30', '2026-12-18T00:00'], ['2026-12-19T00:00', '2026-12-20T00:00'], ['2026-12-27T10:00', '2026-12-27T12:00']] }); }
+      case 'DELETE /own-calendar': delete diaries[user.id]; return {};
       case 'GET /activity/:id': case 'GET /activity': { const app = b === 'app'; if (!app) owner(); const m = query.get('member'), k = query.get('kind'), all = s.log.filter((x) => (app ? x.member_id === null : (!m || x.member_id === real(m)) && (!k || x.kind === k))), from = query.get('before') ? all.findIndex((x) => x.id === query.get('before')) + 1 : 0, page = all.slice(from, from + 50), named = (i: string) => { const p = s.state.contacts.find((x) => x.id === i), e = s.state.events.find((x) => x.id === i), a = s.state.archive.find((x) => x.id === i); return p ? p.name : e ? s.state.contacts.find((x) => x.id === e.contactId)?.name ?? e.headline ?? 'Name not known' : a?.name ?? 'a deleted customer'; }; return { entries: page.map(({ member_id: _m, subject_id, ...x }) => ({ ...x, reason: x.reason ?? null, subject: subject_id ? { id: subject_id, name: named(subject_id) } : null })), more: all.length > from + 50 }; }
       case 'PUT /workspace': owner(); write(s, me, 'settings', `changed ${Object.keys(body).map((x) => x.replaceAll('_', ' ')).join(', ')}`); if (['services', 'service_areas', 'portfolio_url'].some((k) => k in body && JSON.stringify(body[k] ?? null) !== JSON.stringify(s.w[k] ?? null))) s.w.search_changed_at = new Date().toISOString(); Object.assign(s.w, body); s.version++; return who().workspace;
       case 'GET /team': return { members: view(s, me).team, invites: s.invites.map(({ token: _, shoots: _s, name: _n, ...i }) => i) };

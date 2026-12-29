@@ -5,7 +5,9 @@ import { TODAY, addDays, dayNum, longDate, month, shortDate, weekday } from '../
 import { placed } from '../core/rules.ts';
 import { roomOn } from '../core/capacity.ts';
 import { clock, shortOf, dayUse, daysLeft, leadsFor, memberName, weekendOf, type DayUse, type Lead } from '../core/studio.ts';
+import { busyOn } from '../core/busy.ts';
 import { CalendarLink } from '../app/calendarlink.tsx';
+import { OwnCalendar, useOwnCalendar } from '../app/owncalendar.tsx';
 import { Empty, Head, Key, Places, Ready, Seg, Stage, contests, kindOf } from '../app/parts.tsx';
 import { useKept, useStore } from '../app/store.tsx';
 import { useMe } from '../app/session.ts';
@@ -23,6 +25,7 @@ export function Calendar() {
   return <div className="page calendar">
     <Head title="Calendar" sub={load === 'ready' ? clash.length ? `${clash.length} date ${clash.length === 1 ? 'conflict' : 'conflicts'}` : 'No date conflicts' : ' '} quiet={!clash.length}><Seg label="Show" value={as} set={setAs} options={[['week', 'Week'], ['month', 'Month'], ['season', 'Season']]} /><button className="btn main phone" onClick={() => open('add')}><Plus aria-hidden className="i" />New enquiry</button></Head>
     <Key />
+    <OwnCalendar />
     <Ready what="the calendar">{as === 'season' ? <Season /> : as === 'month' ? <Month /> : <Week />}</Ready>
     {/* The link is read from the server only when somebody opens this. */}
     <details className="plainopen callink" onToggle={(e) => setLink(e.currentTarget.open)}><summary>See these dates in the calendar on your phone</summary>{link && <CalendarLink />}</details>
@@ -63,9 +66,11 @@ function Undated({ top }: { top?: boolean }) {
 
 /** One day of the month or the week: its openings, its calls by time and who wants it. The week has room for everybody and says why a day is closed or special. */
 function Cell({ d, u, care, out = false, wide = false }: { d: string; u?: DayUse; care: boolean; out?: boolean; wide?: boolean }) {
-  const { state, href } = useStore(), list = [...(u?.leads ?? [])].sort(order), room = roomOn(state, d), odd = !!state.capacity.days[d], most = wide ? 8 : 3;
+  const { state, href } = useStore(), list = [...(u?.leads ?? [])].sort(order), room = roomOn(state, d), odd = !!state.capacity.days[d], most = wide ? 8 : 3, own = useOwnCalendar().data?.busy ?? [], mine = d < TODAY ? '' : busyOn(own, d);
   return <li className={`${out ? 'out' : ''} ${d < TODAY ? 'past' : ''} ${d === TODAY ? 'is' : ''} ${care ? 'care' : ''} ${list.length || state.events.some((e) => e.call?.at.slice(0, 10) === d) ? 'has' : ''}`}><a className="num" href={href('calendar', d)} aria-label={`${longDate(d)}, ${list.length ? `${list.length} on this day` : 'nothing recorded'}`}><span className="dw">{weekday(d)}</span>{dayNum(d)}</a>{(room.booked.length > 0 || odd || wide) && <Places room={room} words={false} />}
     {wide && (room.state === 'closed' || room.why) && <small className="dayn">{room.state === 'closed' ? 'Closed' : 'Openings changed'}{room.why ? `: ${room.why}` : ''}</small>}
+    {/* By their own calendar, for this person only. It stands out on a day that somebody wants. */}
+    {mine && <small className={`dayn mine ${list.length ? 'meets' : ''}`} title={wide ? undefined : `You are busy ${mine}`}>{wide ? `You are busy ${mine}` : 'Busy'}</small>}
     <CallsOn day={d} />{list.slice(0, most).map((l) => <Entry key={l.id} l={l} />)}{list.length > most && <a className="link cmp" href={href('calendar', d)}>and {list.length - most} more</a>}</li>;
 }
 

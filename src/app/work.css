@@ -239,3 +239,8 @@ nav.places a:hover { background: var(--page); } nav.places a[aria-current] { bac
 /* Calendar: the week. Seven tall days with everybody in them, and on a phone every day of it, also an empty one. */
 .month.days7 > ol > li:not(.dow) { display: grid; min-height: 280px; } .month.days7 .ent > span:not(.sr) { display: block; } .dayn { font-size: 13px; color: var(--ink-3); overflow-wrap: anywhere; } .tray.top { margin: 0 0 16px; } .callink { margin-top: 22px; max-width: 760px; }
 @media (max-width: 720px) { .month.days7 > ol > li:not(.dow) { min-height: 0; } }
+
+/* A person's own calendar: the strip above the calendar, and the busy line in a day. */
+.owncal { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; background: var(--page); border-radius: var(--r); padding: 10px 14px; margin: 0 0 16px; font-size: 14px; }
+.owncal > p { margin: 0; flex: 1 1 320px; } .owncal > p.warn, .owncal > p.hint, .owncal > form { flex-basis: 100%; } .owncal > p.warn { color: var(--warn-ink); } .owncal form { display: grid; gap: 10px; max-width: 640px; padding-top: 6px; } .owncal .acts { display: flex; gap: 8px; margin: 0; }
+.dayn.mine { color: var(--ink-2); } .dayn.mine.meets { color: var(--warn-ink); background: var(--warn-bg); border-radius: 6px; padding: 2px 6px; font-weight: 600; } .month:not(.days7) .dayn.mine { font-size: 12px; }
