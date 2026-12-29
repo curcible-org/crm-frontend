@@ -1,18 +1,16 @@
 // A lead that a search found: what they said on one side, the decision beside it. It becomes an enquiry only when a person takes it.
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Ban, PenLine } from 'lucide-react';
+import { ArrowLeft, Ban } from 'lucide-react';
 import { shortDate } from '../core/model.ts';
 import { post as send } from '../app/api.ts';
 import { loadLeads, readLead, type FoundLead } from '../app/found.ts';
-import { ask, useLeadChat } from '../app/leadchat.ts';
 import { AgentOpen, Tile } from '../app/parts.tsx';
 import { askedIn, eventOf, nameOf, needOf, on, paidBy, pays, postOf, reasonsOf, saidIt, sourceOf, stageOf, town, wantedOn, web } from '../app/reallead.ts';
 import { Contact, Write } from '../app/outreach.tsx';
-import { useAgent } from '../app/session.ts';
 import { useStore } from '../app/store.tsx';
 
 export function FoundRecord({ lead: l }: { lead: FoundLead }) {
-  const { href, kept, open, run, newKey } = useStore(), { thinking } = useLeadChat(), agent = useAgent(), [more, setMore] = useState<FoundLead | null>(null), [asked, setAsked] = useState(false);
+  const { href, kept, open, run, newKey } = useStore(), [more, setMore] = useState<FoundLead | null>(null), [asked, setAsked] = useState(false);
   const [turn, setTurn] = useState(0), again = () => setTurn((n) => n + 1);
   useEffect(() => { let on = true; readLead(l.id).then((x) => on && setMore(x), () => undefined).finally(() => on && setAsked(true)); return () => { on = false; }; }, [l.id, turn]);
   useEffect(() => { if (l.good_new) send(`/leads/${encodeURIComponent(l.id)}/opened`, {}).then(loadLeads, () => undefined); }, [l.id, l.good_new]);
@@ -29,7 +27,7 @@ export function FoundRecord({ lead: l }: { lead: FoundLead }) {
         {gone ? <p className="acts"><button className="btn main" onClick={() => void run({ type: 'restoreLead', key: newKey(), leadId: l.id })}>Bring back</button></p>
           : <p className="acts">{!l.blocked && <button className="btn main" onClick={() => open('take', undefined, l.id)}>Take</button>}<button className="btn" onClick={() => open('deferLead', undefined, l.id)}>Put off</button><button className="btn" onClick={() => open('dismissLead', undefined, l.id)}>Dismiss</button>{!l.blocked && (l.social_url || l.email || l.phone) && <button className="btn quiet" onClick={() => open('restrictLead', undefined, l.id)}><Ban aria-hidden className="i" />Do not contact</button>}</p>}</section>
         {l.blocked ? <section className="blocked"><p><strong><Ban aria-hidden className="i" />Do not contact</strong></p><p>Their profile, number or email is on your do not contact list.</p></section>
-          : !gone && asked && <><Contact lead={{ ...l, ...more }} again={again} />{more && <Write lead={{ ...l, ...more }} again={again} />}{agent && <p className="acts"><button className="btn" disabled={thinking} onClick={() => ask(`Draft a message to ${name}`)}><PenLine aria-hidden className="i" />Ask the assistant for a draft</button></p>}</>}
+          : !gone && asked && <><Contact lead={{ ...l, ...more }} again={again} />{more && <Write lead={{ ...l, ...more }} again={again} />}</>}
         <section className="facts"><h2>Details</h2><dl>
           <div><dt>Stage</dt><dd>{stageOf(l)}</dd></div><div><dt>When</dt><dd>{wantedOn(l) || 'Not known'}</dd></div><div><dt>Pays</dt><dd>{pays(l) ? `${pays(l)}. ${paidBy(l)}.` : 'Not known'}</dd></div><div><dt>Match</dt><dd>{l.opportunity ? `${l.opportunity.score} out of 100` : `${l.score} out of 10`}</dd></div>{company && <div><dt>Company</dt><dd>{company}</dd></div>}{l.location && <div><dt>Address</dt><dd>{l.location}</dd></div>}
           <div><dt>Came from</dt><dd>{sourceOf(l)}{l.posted_at ? `, posted ${on(l.posted_at)}` : l.created_at && `, found ${on(l.created_at)}`}</dd></div>{post && !askedIn(l) && <div><dt>Listing</dt><dd>{out(post, 'Open')}</dd></div>}{profile && <div><dt>Profile</dt><dd>{out(profile, 'Open')}</dd></div>}</dl></section></div>

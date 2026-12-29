@@ -91,7 +91,7 @@ export const firstOf = (row: Row) => (row.event ? (row.event.contactId ? row.who
 
 // The words somebody is writing belong to the customer, not to one task: they stay when the record changes underneath.
 interface Words { text: string; from: string }
-const wordsFor = (kept: Map<string, unknown>, s: Studio, row: Row): Words => { const w = kept.get(`${row.id}:words`) as Words | undefined; if (w && w.text !== w.from) return w; const from = openingFor(s, row); return { text: from, from }; };
+const wordsFor = (kept: Map<string, unknown>, s: Studio, row: Row): Words => { const w = kept.get(`${row.id}:words`) as Words | undefined; if (w && w.text !== w.from) return w; const from = openingFor(s, row); return { text: s.drafts?.[row.id]?.text ?? from, from }; };
 /** True when someone changed the prepared words and has not recorded them as sent. */
 export const hasDraft = (kept: Map<string, unknown>, s: Studio, row: Row) => { const w = wordsFor(kept, s, row); return w.text !== w.from; };
 
@@ -111,7 +111,7 @@ export function useWrite(row: Row) {
   const bind = () => { if (!edited || !kept.has(at('to'))) kept.set(at('to'), recipient); };
   const keepWords = () => { kept.set(at('to'), recipient); again((i) => i + 1); }, newWords = () => { for (const k of ['words', 'subject', 'tpl', 'to']) kept.delete(at(k)); again((i) => i + 1); };
   /** Typed by a person: neither the prepared words nor a template that nobody changed. */
-  const typed = !!text.trim() && text !== words.from && text !== kept.get(at('tpl'));
+  const drafted = !!text && text === state.drafts?.[row.id]?.text, typed = !!text.trim() && text !== words.from && text !== kept.get(at('tpl')) && !drafted;
   /** Takes the words of a template. What was there can be brought back. */
   const use = (t: string, title: string, told = 'Filled in from the template. Nothing is sent.') => {
     const was = ['words', 'subject', 'tpl', 'to'].map((k) => [k, kept.get(at(k))] as const), set = (all: readonly (readonly [string, unknown])[]) => { for (const [k, v] of all) put(k, v); again((i) => i + 1); };
@@ -146,7 +146,7 @@ export function useWrite(row: Row) {
   const sendable = !offline && kept.has(at('for')) && kept.get(at('for')) === contactBasis(state, row.id);
   const toggle = (ask: string) => setText(text.includes(ask) ? text.replace(` ${ask}`, '').replace(ask, '').trim() : `${text.trimEnd()} ${ask}`);
   const hint = GAP.test(text) ? 'Fill in the part in brackets.' : undefined;
-  return { held, keepWords, newWords, sendable, byHand: !!kept.get(`${row.id}:byhand`), subject, setSubject, subjectBox, copySubject, typed, use, e, hint, box, text, setText, problems, unready, problem: problems.length ? `Take out ${problems.join(' and ')} before you copy. Anyone can read this reply.` : undefined, copy, toggle };
+  return { held, keepWords, newWords, sendable, byHand: !!kept.get(`${row.id}:byhand`), subject, setSubject, subjectBox, copySubject, typed, drafted, use, e, hint, box, text, setText, problems, unready, problem: problems.length ? `Take out ${problems.join(' and ')} before you copy. Anyone can read this reply.` : undefined, copy, toggle };
 }
 /** Answers typed while talking. They wait here until the call or the reply is saved, and are saved with it. */
 export const useAnswers = (row: Row) => useKept<Record<string, string>>(`${row.id}:learn`, {});

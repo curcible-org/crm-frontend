@@ -82,3 +82,16 @@ export function draftTo(l: FoundLead, studio: string, ending = ''): string {
 export const subjectTo = (l: FoundLead) => (l.intent !== 'asked' ? `An introduction from ${STUDIO}` : kindIn(l) ? `${TRADE[0].toUpperCase()}${TRADE.slice(1)} for your ${kindIn(l)}` : `Your search for ${aTrade()}`);
 /** An email address and a phone number in what somebody wrote. */
 export const foundIn = (text: string) => ({ email: text.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/i)?.[0] ?? '', phone: text.match(/(?<!\d)(?:\+?1[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]?\d{3}[\s.-]?\d{4}(?!\d)/)?.[0].trim() ?? '' });
+/** Facebook or Instagram, where no app may write to somebody first, so a person sends it. With their name there, when the link has it. */
+export const siteOf = (l: FoundLead) => {
+  const [, host = '', first = ''] = (l.social_url ?? '').match(/^https:\/\/(?:[\w-]+\.)?(facebook|instagram)\.com\/([\w.]*)/i) ?? [], by = sourceOf(l);
+  const name = host ? (/^i/i.test(host) ? 'Instagram' : 'Facebook') : by === 'Facebook' || by === 'Instagram' ? by : null;
+  return { name, handle: name === 'Instagram' && first && !/^(p|reels?|explore|stories|tv)$/i.test(first) ? `@${first}` : '' };
+};
+/** The address that opens the chat with them, where their profile gives a name for it. It carries no words: Instagram and Messenger take none. A post, a group or a page made of several parts gives no name. */
+export const chatOf = (l: FoundLead) => {
+  const ig = siteOf(l).handle.slice(1), [, fb = ''] = (l.social_url ?? '').match(/^https:\/\/(?:[\w-]+\.)?facebook\.com\/([\w.]+)\/?(?:\?.*)?$/i) ?? [];
+  return ig ? `https://ig.me/m/${ig}` : fb && !/\.php$|^(groups|pages|people|events|watch|marketplace|share|reel|photo|stories|login|help)$/i.test(fb) ? `https://m.me/${fb}` : null;
+};
+/** A gap the assistant left for the user to fill, such as [your rate]. It must not go out like that. */
+export const gapIn = (text: string) => text.match(/\[[^\]\n]{1,40}\]/)?.[0] ?? '';

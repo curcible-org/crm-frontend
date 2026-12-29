@@ -46,9 +46,10 @@ export const subjectOf = (w: ReturnType<typeof useWrite>, mail: MailOf, row: Row
 /** The assistant writes a first version. It is not told who the customer is. */
 export function Draft({ row, w }: { row: Row; w: ReturnType<typeof useWrite> }) {
   const on = useAgent(), { say } = useStore(), [busy, setBusy] = useState(false);
-  if (!on) return null;
+  const note = w.drafted && <p className="note" role="status"><span>Wayland wrote this when their message came in. Read it and change what isn’t right. Nothing is sent.</span></p>;
+  if (!on) return note || null;
   const ask = async () => { setBusy(true); try { w.use((await post<{ text: string }>(at(row.id, 'draft'))).text, '', 'The assistant wrote this. Read it and change what isn’t right. Nothing is sent.'); } catch (e) { say(said(e), true); } finally { setBusy(false); } };
-  return <><p className="acts"><button type="button" className="btn" aria-describedby="draftnote" disabled={busy} onClick={() => void ask()}><Sparkles aria-hidden className="i" />{busy ? 'Writing' : 'Write a draft for me'}</button></p><p className="hint" id="draftnote">Don’t use this when they write about health, money or legal matters. An AI company reads their message, without their name.</p></>;
+  return <>{note}<p className="acts"><button type="button" className="btn" aria-describedby="draftnote" disabled={busy} onClick={() => void ask()}><Sparkles aria-hidden className="i" />{busy ? 'Writing' : w.drafted ? 'Write another draft' : 'Write a draft for me'}</button></p><p className="hint" id="draftnote">Don’t use this when they write about health, money or legal matters. An AI company reads their message, without their name.</p></>;
 }
 /** An email whose fate is not known. Only a person who looks in the mailbox can say. */
 export function Unsettled({ row, mail, again }: { row: Row; mail: MailOf; again: () => void }) {
@@ -66,7 +67,7 @@ export function Following({ row, mail, again }: { row: Row; mail: MailOf; again:
 }
 
 // ---- settings ----
-interface Box { can_connect: boolean; connected: boolean; address: string | null; postal: string | null; last_read_at: string | null; error: string | null; paused: boolean; paused_by: string | null; paused_at: string | null; follow_on: boolean; steps: { days: number; text: string }[]; fill: string[]; confirm_on: boolean; confirm: string; confirm_fill: string[] }
+interface Box { can_connect: boolean; connected: boolean; address: string | null; postal: string | null; last_read_at: string | null; error: string | null; paused: boolean; paused_by: string | null; paused_at: string | null; follow_on: boolean; steps: { days: number; text: string }[]; fill: string[]; confirm_on: boolean; confirm: string; confirm_fill: string[]; draft_on: boolean }
 const CHANGED = 'mailbox-changed';
 function useBox(when?: unknown) {
   const [box, setBox] = useState<Box | null>(null), [failed, setFailed] = useState(false), read = () => { setFailed(false); get<Box>('/mailbox').then(setBox, () => setFailed(true)); };
@@ -80,7 +81,7 @@ export function PausedNote({ page }: { page: string }) {
 }
 const HOSTS = { private: ['Private Email', 'mail.privateemail.com', 'mail.privateemail.com'], gmail: ['Gmail', 'imap.gmail.com', 'smtp.gmail.com'], other: ['Other', '', ''] } as const;
 export function EmailSettings({ owner }: { owner: boolean }) {
-  const { say } = useStore(), { box, failed, read, set } = useBox(), [busy, setBusy] = useState(false), [sure, setSure] = useState(false), [change, setChange] = useState(false);
+  const { say } = useStore(), agent = useAgent(), { box, failed, read, set } = useBox(), [busy, setBusy] = useState(false), [sure, setSure] = useState(false), [change, setChange] = useState(false);
   if (!box) return failed ? <p>Could not read this. <button className="link" onClick={read}>Try again</button></p> : <p role="status">Reading the mailbox</p>;
   const act = async (f: () => Promise<Box>, words: string) => { setBusy(true); try { set(await f()); say(words); setSure(false); } catch (e) { say(said(e), true); } finally { setBusy(false); } };
   return <>
@@ -91,7 +92,10 @@ export function EmailSettings({ owner }: { owner: boolean }) {
       {sure && <div className="note care"><div><p><strong>Disconnect {box.address}?</strong> The app forgets the password, and stops sending and reading. Conversations stay.</p><p className="acts"><button className="btn main" disabled={busy} onClick={() => void act(() => del<Box>('/mailbox'), 'The mailbox is disconnected.')}>Disconnect</button><button className="btn" onClick={() => setSure(false)}>Keep it</button></p></div></div>}</>
       : box.can_connect ? <Connect box={box} done={(b) => { set(b); setChange(false); focusOn('#set-email h2'); }} shut={box.connected ? () => setChange(false) : undefined} /> : <p>Connecting a mailbox is not set up on this server yet.</p>}
     <h3>Confirmation</h3><Confirmation key={`c${box.connected}`} box={box} set={set} />
-    <h3>Follow-ups</h3><FollowUps key={String(box.connected)} box={box} set={set} /></>}</>;
+    <h3>Follow-ups</h3><FollowUps key={String(box.connected)} box={box} set={set} />
+    {agent && <><h3>Drafts for new messages</h3><p>{box.draft_on ? 'On. ' : 'Off. '}When a customer’s email comes in, or a website enquiry that asks for an answer by email, Wayland writes a first answer and keeps it with the record. You read it, change it and approve it. Nothing is sent by itself. At most 20 a day.</p>
+      <p className="hint">An AI company then reads each of those messages, without names, numbers, addresses and links. Leave this off if customers write to you about health, money or legal matters.</p>
+      <p className="acts"><button className="btn" disabled={busy} aria-pressed={box.draft_on} onClick={() => void act(() => put<Box>('/mailbox/drafts', { on: !box.draft_on }), box.draft_on ? 'Drafts for new messages are off.' : 'Wayland now drafts an answer when a message comes in.')}>{box.draft_on ? 'Stop drafting' : 'Draft answers for me'}</button></p></>}</>}</>;
 }
 function Connect({ box, done, shut }: { box: Box; done: (b: Box) => void; shut?: () => void }) {
   const p = 's:mail:', f = useSave(p), x = f.errors, [host, setHost] = useKept<keyof typeof HOSTS>(`${p}host`, 'private'), [address, setAddress] = useKept(`${p}address`, box.address ?? ''), [user, setUser] = useKept(`${p}user`, ''), [postal, setPostal] = useKept(`${p}postal`, box.postal ?? ''), [imap, setImap] = useKept(`${p}imap`, ''), [smtp, setSmtp] = useKept(`${p}smtp`, ''), [password, setPassword] = useState(''); // never kept

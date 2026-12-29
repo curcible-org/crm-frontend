@@ -67,7 +67,7 @@ export interface Archived { id: string; name: string; title: string; place: stri
 export interface Stray { id: string; channel: Channel; from: string; at: string; text: string; maybe: string[]; doubt?: boolean }
 /** Something a customer told us that answers one of our questions. */
 export interface Known { label: string; ask: string; value: string }
-export type Studio = State & { capacity: Capacity; moreDays: Record<string, string[]>; known: Record<string, Known[]>; looksAfter: Record<string, string>; strays: Stray[]; partners: string[]; signOff: string; threads: Record<string, Msg[]>; bookings: Record<string, Booking>; archive: Archived[] } & Stage2;
+export type Studio = State & { capacity: Capacity; moreDays: Record<string, string[]>; known: Record<string, Known[]>; looksAfter: Record<string, string>; strays: Stray[]; partners: string[]; signOff: string; threads: Record<string, Msg[]>; bookings: Record<string, Booking>; archive: Archived[]; /** An answer the assistant wrote when a message came in, until anything else is said. */ drafts?: Record<string, { text: string; at: string }> } & Stage2;
 
 // ---- booking: date, amount, currency, owner and evidence are all required; the deposit is a separate fact ----
 export interface BookCommand { type: 'book'; key: string; eventId: string; day: string; amount: string; currency: 'CAD' | 'USD' | ''; evidence: string; deposit: boolean; by?: string; extra?: Extra; more?: string[]; change?: boolean; paid?: { amount: string; on: string; how: string }; parts?: { what: string; amount: string; due: string }[] }

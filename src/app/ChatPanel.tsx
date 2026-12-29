@@ -70,8 +70,15 @@ function Draft({ text, to, at, open }: { text: string; to?: string | null; at: s
     say('The draft is in the reply. Nothing is sent.', false, back);
     if (open) { open.set(key); toWork(); } else { kept.set('from', 'wayland'); go('record', id); }
   };
+  // Somebody who was only found has no reply yet: the words go into the first message on their page.
+  const found = lead && !lead.event_id && !lead.outreach_state && lead.status !== 'dismissed' ? lead : undefined;
+  const write = async () => {
+    if (!found || !(await sure())) return say('It could not be confirmed that they may be contacted.', true);
+    kept.set(`${found.id}:write:text`, text); kept.set(`${found.id}:write:look`, false); kept.set('from', 'wayland');
+    say('The draft is in the message to them. Nothing is sent.'); go('record', found.id);
+  };
   if (barred) return <p className="problem"><CircleAlert aria-hidden className="i" />This draft is withheld: it can't be confirmed that they may be contacted.</p>;
-  return <><section className="draft" aria-label="Drafted message"><header><span><PenLine aria-hidden className="i" />Draft, not sent</span>{row?.event && !row.blocked && row.event.channel !== 'phone' && open?.at !== key && <button className="btn small main" onClick={() => void use()}>Use in the reply</button>}<button className="btn small" onClick={copy}>{state === 'Copied' ? <Check aria-hidden className="i" /> : <Copy aria-hidden className="i" />}<span role="status">{state || 'Copy'}</span></button></header><p ref={box}>{text}</p></section>{open?.at === key && <Work id={id} />}</>;
+  return <><section className="draft" aria-label="Drafted message"><header><span><PenLine aria-hidden className="i" />Draft, not sent</span>{row?.event && !row.blocked && row.event.channel !== 'phone' && open?.at !== key && <button className="btn small main" onClick={() => void use()}>Use in the reply</button>}{found && <button className="btn small main" onClick={() => void write()}>Use in the message</button>}<button className="btn small" onClick={copy}>{state === 'Copied' ? <Check aria-hidden className="i" /> : <Copy aria-hidden className="i" />}<span role="status">{state || 'Copy'}</span></button></header><p ref={box}>{text}</p></section>{open?.at === key && <Work id={id} />}</>;
 }
 /** Links to the customers an answer is about. */
 function Opens({ ids, at, open }: { ids: string[]; at: string; open?: Open }) {

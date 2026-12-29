@@ -17,6 +17,7 @@ import { allDue } from '../core/after.ts';
 import { SetupLine } from '../app/setup.tsx';
 import { BestNew } from '../app/Opportunities.tsx';
 import { useKept, useStore } from '../app/store.tsx';
+import { del, said } from '../app/api.ts';
 
 const SHOWN = 6;
 export function Today() {
@@ -42,7 +43,7 @@ export function Today() {
         <p className="lead"><span>Start here</span>{start.owed.small === 'waiting' && <span>Waiting {start.owed.big}</span>}</p>
         <h2>{start.who}</h2>
         <p>{placed(start.title, start.place)}</p>
-        <p className="why">{start.owed.small === 'waiting' ? `Waiting ${start.owed.big} for an answer` : inWords(start.why)}.</p>
+        <p className="why">{start.owed.small === 'waiting' ? `Waiting ${start.owed.big} for an answer` : inWords(start.why)}.{state.drafts?.[start.id] && ' Wayland wrote a draft for you to read.'}</p>
         <a className="btn" href={href('record', start.id)}>Start with {start.event && !start.event.contactId ? 'the first one' : start.who.split(' ')[0]}<ArrowRight aria-hidden className="i" /></a>
       </section>}
       <ol className="week" aria-label="This week">{!known ? week.map((d) => <li key={d}><span>&nbsp;</span></li>) : week.map((d) => {
@@ -52,6 +53,7 @@ export function Today() {
       <Ready what="today’s plan"><SetupLine /><div className="split">
         <div className="plan">
           {!t.queue.length && !unpaid.length && !shot.length && <Nothing />}
+          <Prepared />
           <Group id="answer" title="To answer" rows={get('answer')} when={(r) => [r.owed.big, r.owed.small]} />
           <BestNew leads={leads ?? []} />
           <Group id="late" title="Late" rows={get('overdue')} when={(r) => [r.owed.big, r.owed.small]} bad />
@@ -70,6 +72,17 @@ export function Today() {
   </>;
 }
 
+/** What the app did by itself, to be read before anything goes out. Today: answers written when a message came in. */
+function Prepared() {
+  const { state, href, say, again } = useStore(), [busy, setBusy] = useState('');
+  const made = Object.entries(state.drafts ?? {}).flatMap(([id, d]) => { const e = state.events.find((x) => x.id === id); return e ? [{ e, d }] : []; });
+  if (!made.length) return null;
+  const drop = async (id: string) => { setBusy(id); try { await del(`/records/${encodeURIComponent(id)}/draft`); say('The draft is gone. Their message is still to answer.'); again(); } catch (x) { say(said(x), true); } finally { setBusy(''); } };
+  return <section className="made" aria-label="Wayland prepared"><h2>Wayland prepared <span className="n">{made.length}</span></h2><p className="hint">Answers written when their message came in. Nothing is sent until you have read and approved it.</p><ol>
+    {made.map(({ e, d }) => <li key={e.id}><a href={href('record', e.id)}><strong>Answer to {nameOf(state, e)}</strong><span>{d.text.replace(/\s+/g, ' ')}</span></a><button type="button" className="btn quiet small" disabled={busy === e.id} aria-label={`Discard the draft for ${nameOf(state, e)}`} onClick={() => void drop(e.id)}>Discard</button></li>)}
+  </ol></section>;
+}
+
 /** One block of the plan. Long blocks show the first few, because the order already says which come first. */
 function Group({ id, title, rows, when, bad, nowAfter, hint }: { id: string; title: string; hint?: string; rows: Row[]; when: (r: Row) => [string, string]; bad?: boolean; nowAfter?: number }) {
   const { href, state } = useStore(), [all, setAll] = useKept(`t:${id}`, false);
@@ -82,6 +95,6 @@ function Group({ id, title, rows, when, bad, nowAfter, hint }: { id: string; tit
       <span className={`when ${bad || small === 'passed' ? 'late' : ''}`}>{big}{small && <> <small>{small}</small></>}</span>
       <Tile day={r.day} note="No date" />
       <span className="what"><strong>{r.who}</strong><span>{r.title}, {r.place}</span></span>
-      <span className="reason">{r.task?.purpose === 'internal' && <span className="also">Reminder for you</span>}{inWords(r.why)}{also(r)}<Flag row={r} /></span><Verb row={r} /></a></li>, ...(nowAfter === i + 1 ? [now] : [])]; })}
+      <span className="reason">{r.task?.purpose === 'internal' && <span className="also">Reminder for you</span>}{inWords(r.why)}{also(r)}{state.drafts?.[r.id] && <span className="also">Draft ready</span>}<Flag row={r} /></span><Verb row={r} /></a></li>, ...(nowAfter === i + 1 ? [now] : [])]; })}
   </ol>{rows.length > SHOWN && <button className="btn quiet" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${rows.length}`}</button>}</section>;
 }
