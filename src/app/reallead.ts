@@ -71,6 +71,11 @@ export const toCheck = (l: FoundLead) => (l.status ?? 'new') === 'new' || (l.sta
 /** For Today. The server decides. Until it says, only people who asked and fit well count. */
 export const goodNew = (l: FoundLead) => l.good_new ?? (l.intent === 'asked' && (l.opportunity?.score ?? 0) >= 50);
 export const kept = (l: FoundLead) => l.status !== 'taken' && l.status !== 'dismissed';
+/** Found this long ago and never looked at: it leaves the ones to check, and stays in the list under its own name. Nothing is stored for it. */
+const OLD_DAYS = 30, old = (l: FoundLead, now: number) => (l.status ?? 'new') === 'new' && now - Date.parse(l.created_at ?? '') > OLD_DAYS * 864e5;
+/** The lists on Find customers. The first that fits is the lead's state, so the order matters. */
+export const LISTS: [string, (l: FoundLead, now?: number) => boolean][] = [['New', (l, now = Date.now()) => toCheck(l) && !l.blocked && !l.outreach_state && !old(l, now)], ['Set aside', (l) => l.status === 'deferred' && !toCheck(l) && !l.blocked], ['Contacted', (l) => !!l.outreach_state && kept(l) && !l.blocked], ['Taken', (l) => l.status === 'taken'], ['Not a fit', (l) => l.status === 'dismissed'], ['Too old', (l, now = Date.now()) => old(l, now) && !l.blocked], ['Do not contact', (l) => !!l.blocked]];
+export const listOf = (l: FoundLead, now = Date.now()) => LISTS.find(([, f]) => f(l, now))?.[0] ?? '';
 export const postOf = (l: FoundLead) => web(l.link ?? null) ?? web(l.source_ref);
 const kindIn = (l: FoundLead) => (l.matched_service && !/^(photograph\w*|other)$/i.test(l.matched_service) ? eventOf(l).toLowerCase().replace(/(ing|event)s$/, '$1') : '');
 /** The first message to somebody who was found. Only what the lead says, and never that a day is free. */

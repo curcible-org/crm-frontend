@@ -2,19 +2,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { LoaderCircle, Search as Glass, TriangleAlert } from 'lucide-react';
 import { del, patch, post, said } from '../app/api.ts';
-import { changed, emptyText, leftOut, loadSearches, missing, nextSearch, over, startSearch, suggest, useFound, type FoundLead, type Run, type Saved, type Search } from '../app/found.ts';
+import { changed, emptyText, leftOut, loadSearches, missing, nextSearch, over, startSearch, suggest, useFound, type Run, type Saved, type Search } from '../app/found.ts';
 import { distance, fits, milesFrom, mostOf, shown, unitOf } from '../app/distance.ts';
 import { service, words, serviceCode, SERVICES, sourceName } from '../app/leadchat.ts';
 import { Progress } from '../app/ChatPanel.tsx';
-import { Opportunities, Order, useOrder } from '../app/Opportunities.tsx';
+import { Brief, Decide, Opportunities, Order, useOrder } from '../app/Opportunities.tsx';
 import { Empty, Head, Ready, Seg, openFirst } from '../app/parts.tsx';
 import { Field, FormError, useErrorFocus } from '../app/forms.tsx';
-import { sourceOf, toCheck } from '../app/reallead.ts';
+import { LISTS, first, listOf, seen, sourceOf, titleOf } from '../app/reallead.ts';
 import { useAgent, useMe, whenAt } from '../app/session.ts';
 import { useKept, useStore } from '../app/store.tsx';
 
-const STATES: [string, (l: FoundLead) => boolean][] = [['To check', (l) => toCheck(l) && !l.blocked], ['Put off', (l) => l.status === 'deferred' && !toCheck(l) && !l.blocked], ['Taken', (l) => l.status === 'taken'], ['Dismissed', (l) => l.status === 'dismissed'], ['Do not contact', (l) => !!l.blocked]];
-const stateOf = (l: FoundLead) => STATES.find(([, f]) => f(l))?.[0] ?? '';
+/** How many small cards the row at the top holds. The rest are in the list below. */
+const CARDS = 12;
 const usd = (n: number) => `US$${n.toFixed(2)}`;
 const result = (r: Run) => (!over(r) ? 'Looking now' : r.status === 'failed' ? `Failed. ${(r.errors[0] ?? 'Leads may have been missed').replace(/\.$/, '')}` : r.new_leads === undefined ? 'Finished' : r.new_leads === 0 ? 'Finished, nothing new found' : `Finished, ${r.new_leads} new`);
 const gaps = (r: Run) => missing(r, sourceName), bad = (r: Run) => r.status === 'failed' || (r.status === 'completed' && r.steps.some((s) => s.status === 'failed' && s.source));
@@ -26,10 +26,10 @@ function Again({ search }: { search: Search }) {
 
 export function Finder() {
   const { href } = useStore(), { leads, searches, offline } = useFound(), me = useMe(), w = me.workspace, agent = useAgent(), all = leads ?? [], runs = searches?.runs ?? [], running = runs.find((r) => !over(r));
-  const [tab, setTab] = useKept<'leads' | 'runs'>('d:tab', 'leads'), [show, setShow] = useKept('d:show', 'To check'), [source, setSource] = useKept('d:in', ''), order = useOrder('d:opps');
-  const list = all.filter((l) => (!show || stateOf(l) === show) && (!source || sourceOf(l) === source)), n = (x: string) => all.filter((l) => stateOf(l) === x).length, left = n('To check'), sources = [...new Set(all.map(sourceOf))].sort();
-  // A group with nothing in it is left out, so the row stays short. The open one always stays.
-  const some = STATES.map(([x]) => x).filter((x) => x === 'To check' || x === show || n(x) > 0), groups = some.length > 1 ? [...some, ''] : some;
+  const [tab, setTab] = useKept<'leads' | 'runs'>('d:tab', 'leads'), [show, setShow] = useKept('d:show', ''), [source, setSource] = useKept('d:in', ''), order = useOrder('d:opps');
+  const list = all.filter((l) => (!show || listOf(l) === show) && (!source || sourceOf(l) === source)), n = (x: string) => all.filter((l) => listOf(l) === x).length, fresh = all.filter((l) => listOf(l) === 'New').sort(first), left = fresh.length, sources = [...new Set(all.map(sourceOf))].sort();
+  // Every lead is in the list, whatever was decided about it. A group with nothing in it is left out, so the row stays short. The open one always stays.
+  const groups = ['', ...LISTS.map(([x]) => x).filter((x) => x === show || n(x) > 0)];
   return <div className="page finder">
     <Head title="Find customers" sub={leads ? `${left} ${left === 1 ? 'lead' : 'leads'} to check` : ' '} quiet />
     {agent && searches?.paused && <p className="note care" role="status">{searches.paused}{searches.saved?.some((s) => s.every !== 'off') && ' Saved searches wait until then too.'}</p>}
@@ -40,10 +40,12 @@ export function Finder() {
     {(runs[0] || !!searches?.saved?.length) && <div className={`lastrun ${running ? 'running' : runs[0] && bad(runs[0]) ? 'note care' : 'note'}`}>{runs[0] && <p role="status">{running ? <><LoaderCircle aria-hidden className="i spin" />Looking{running.search && ` in ${running.search.city}`}. Leads appear below.</> : <>{bad(runs[0]) && <TriangleAlert aria-hidden className="i" />}Last search{runs[0].search && `, ${runs[0].search.city}`}: {result(runs[0])}. {gaps(runs[0])[0] ? `${gaps(runs[0])[0]} ` : runs[0].new_leads === 0 && all.length > 0 && !bad(runs[0]) ? `${emptyText(runs)[1]} ` : ''}{bad(runs[0]) && <button className="link" onClick={() => setTab('runs')}>See searches</button>}</>}</p>}{!running && runs[0]?.search && bad(runs[0]) && <p className="acts"><Again search={runs[0].search} /></p>}
       {runs[0]?.search && runs[0].steps.length > 0 && <details className="plainopen"><summary>Steps</summary><Progress search={runs[0].search} run={runs[0]} /></details>}
       {searches?.saved && <SavedSearches saved={searches.saved} owner={me.workspace.role === 'owner'} last={runs.find((r) => r.search)?.search ?? null} />}</div>}
+    {/* The ones that need a look now: one row of small cards that scrolls sideways, so it has the same height for three leads or thirty. */}
+    {fresh.length > 0 && <section className="checknow"><h2>Check these now <span className="n">{fresh.length}</span></h2><ul className="qcards">{fresh.slice(0, CARDS).map((l) => <li key={l.id}><small>{[sourceOf(l), seen(l)].filter(Boolean).join(', ')}</small><a href={href('record', l.id)}>{titleOf(l)}</a><Brief l={l} /><Decide lead={l} later /></li>)}</ul>{fresh.length > CARDS && <p className="hint">The other {fresh.length - CARDS} are in the list below, under New.</p>}</section>}
     <nav className="tabs" aria-label="Show">{groups.map((x) => <button key={x} aria-pressed={tab === 'leads' && show === x} onClick={() => { setTab('leads'); setShow(x); }}>{x || 'All'}<span className="n">{x ? n(x) : all.length}</span></button>)}<button aria-pressed={tab === 'runs'} onClick={() => setTab('runs')}>Searches<span className="n">{runs.length}</span></button></nav>
     <Ready what="found leads">{offline && (!leads || !searches) ? <Empty title="Could not read found leads">The server is not answering. It is tried again when you come back to this page.</Empty> : tab === 'leads' ? <>
       {list.length + (source ? 1 : 0) > 0 && <div className="tools row">{sources.length > 1 && <label><select aria-label="Found on" value={source} onChange={(e) => { setSource(e.target.value); }}><option value="">Any source</option>{sources.map((x) => <option key={x}>{x}</option>)}</select></label>}<Order of={order} /></div>}
-      {!list.length ? <Empty title={!all.length ? emptyText(runs)[0] : show === 'To check' && !source ? 'Every lead has been checked' : 'No leads here'} action={all.length && (show || source) ? <button className="btn" onClick={() => { setShow(''); setSource(''); }}>Show every lead</button> : undefined}>{!all.length ? emptyText(runs)[1] : show === 'To check' && !source ? agent ? 'New ones appear here after a search.' : 'New ones appear here by themselves.' : ''}</Empty>
+      {!list.length ? <Empty title={!all.length ? emptyText(runs)[0] : show === 'New' && !source ? 'Every lead has been checked' : 'No leads here'} action={all.length && (show || source) ? <button className="btn" onClick={() => { setShow(''); setSource(''); }}>Show every lead</button> : undefined}>{!all.length ? emptyText(runs)[1] : show === 'New' && !source ? agent ? 'New ones appear here after a search.' : 'New ones appear here by themselves.' : ''}</Empty>
         : <Opportunities key={`${show}|${source}`} order={order[0]} leads={list} kept="d:opps" label="leads" />}
     </> : !runs.length ? <Empty title="No searches yet">Each search is listed here with what it found and what it cost.</Empty> : <table className="grid runs"><caption className="sr">Searches, newest first</caption><thead><tr><th scope="col">Where</th><th scope="col">Looking for</th><th scope="col">Started</th><th scope="col">Result</th><th scope="col" className="num">Cost</th></tr></thead>
       <tbody>{runs.map((r) => <tr key={r.run_id} className="still"><th scope="row">{r.search?.city ?? 'Not recorded'}{r.search && <small>within {distance(r.search.radius_miles)}</small>}</th><td className="ev">{r.search ? r.search.services.map(service).join(', ') : 'Not recorded'}</td><td className="dt">{whenAt(r.created_at)}</td><td className={`nx ${r.status}`}>{r.status === 'failed' && <TriangleAlert aria-hidden className="i" />}{result(r)}{gaps(r).map((x) => <small key={x}>{x}</small>)}{over(r) && leftOut(r) && <small>{leftOut(r)}</small>}</td><td className="num">{r.cost_usd == null ? (over(r) ? 'Not reported' : '') : usd(r.cost_usd)}</td></tr>)}</tbody></table>}
@@ -54,11 +56,11 @@ export function Finder() {
 /** One press, and the search of this business runs every week by itself. What it finds waits on Today, and the month's allowance is its limit. */
 function Weekly({ saved, search, most }: { saved: Saved[]; search: Search | null; most: number }) {
   const { say, href } = useStore(), [busy, setBusy] = useState(false), on = saved.filter((s) => s.every !== 'off');
-  if (on.length) return <p className="note weekly" role="status"><span><strong>Wayland looks by itself.</strong> {on.map((s) => `${words(s.search)}, every ${s.every}${s.next_at ? `, next ${whenAt(s.next_at)}` : ''}`).join('. ')}. New leads wait on Today. It stays within {usd(most)} a month. <a className="link" href={href('settings', 'alone')}>Change</a></span></p>;
+  if (on.length) return <p className="note weekly" role="status"><span><strong>Wayland looks by itself.</strong> {on.map((s) => `${words(s.search)}, every ${s.every}${s.next_at ? `, next ${whenAt(s.next_at)}` : ''}`).join('. ')}, within {usd(most)} a month. <a className="link" href={href('settings', 'alone')}>Change</a></span></p>;
   if (!search?.city || !search.services.length) return null;
   const same = saved.find((s) => words(s.search) === words(search));
   const start = async () => { setBusy(true); try { await (same ? patch(`/saved-searches/${encodeURIComponent(same.id)}`, { every: 'week' }) : post('/saved-searches', { search, every: 'week' })); await loadSearches(); say('Saved. Wayland looks every week, within the allowance.'); } catch (e) { say(said(e), true); } finally { setBusy(false); } };
-  return <p className="note weekly"><span>Wayland can look for <strong>{words(search)}</strong> every week by itself. New leads wait on Today. It stays within {usd(most)} a month.</span><button className="btn small" disabled={busy} onClick={() => void start()}>Look every week</button></p>;
+  return <p className="note weekly"><span>Wayland can look for this every week by itself, within {usd(most)} a month.</span><button className="btn small" disabled={busy} onClick={() => void start()}>Look every week</button></p>;
 }
 const LEVELS = [['', 'Not said'], ['beginner', 'Starting out'], ['intermediate', 'Some experience'], ['expert', 'Very experienced']] as const;
 const EVERY = [['off', 'Only when I ask'], ['day', 'Every day'], ['week', 'Every week']] as const;

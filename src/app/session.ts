@@ -1,5 +1,6 @@
 // Who is signed in, and in which studio. It lives outside React so a request can end the session from anywhere.
 import { useSyncExternalStore } from 'react';
+import { seenKeys } from '../core/did.ts';
 import { setStudio, setTrade } from '../core/model.ts';
 import { openFound } from './found.ts';
 import { setCountry } from './distance.ts';
@@ -42,18 +43,20 @@ export const signedIn = async () => { set({ left: '' }); await loadMe(); tell();
 /** What has to happen on this device first. Set by the page, so that this file needs no browser. */
 let leaving = async () => {};
 export const beforeLeaving = (f: () => Promise<void>) => { leaving = f; };
+/** The device forgets which step of the app this person saw last. It names no customer, but it says who used which business here. */
+const forgetSeen = (person?: string) => { if (person) for (const s of [localStorage, sessionStorage]) for (const k of seenKeys(Object.keys(s), person)) s.removeItem(k); };
 export async function signOut() {
-  const was = space() || session.status === 'none';
+  const was = space() || session.status === 'none', person = session.me?.user.id;
   await leaving();
   await post('/auth/sign-out');
-  typed.clear(); openFound(''); openChat('');
+  typed.clear(); openFound(''); openChat(''); forgetSeen(person);
   if (was) set({ status: 'out', me: null, ended: false, left: '' });
   tell();
 }
 /** The studio was closed, or opened again. Every tab asks what is open now. */
 export const studioChanged = async () => { await loadMe(); tell(); };
 /** The account is gone. Nothing of this person stays in the page. */
-export function accountGone() { typed.clear(); openFound(''); openChat(''); set({ status: 'out', me: null, ended: false, left: 'Your account was deleted.' }); tell(); }
+export function accountGone() { typed.clear(); openFound(''); openChat(''); forgetSeen(session.me?.user.id); set({ status: 'out', me: null, ended: false, left: 'Your account was deleted.' }); tell(); }
 export async function switchTo(id: string) { const me = await post<Me>('/workspace/switch', { id }); typed.clear(); location.hash = '#/'; enter(me); tell(); }
 export const changeWorkspace = (workspace: Workspace) => enter({ ...session.me!, workspace, workspaces: session.me!.workspaces.map((w) => (w.id === workspace.id ? { ...w, name: workspace.name } : w)) });
 onSignedOut(() => { if (session.status === 'in') set({ status: 'out', me: null, ended: true }); });

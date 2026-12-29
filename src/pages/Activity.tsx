@@ -11,7 +11,7 @@ import { focusOn, useForm, useKept, useStore } from '../app/store.tsx';
 interface Entry { id: string; at: string; by: string; kind: string; what: string; subject: { id: string; name: string } | null; reason: string | null }
 export const KINDS: Record<string, string> = { sign_in: 'Signing in', team: 'Team', settings: 'Settings', customer: 'Customers', booking: 'Bookings', money: 'Money', contact: 'Do not contact', export: 'Exports', import: 'Imports', delete: 'Deleting', website: 'Website form' };
 // The server may write a moment with its time zone, or as the studio's own clock shows it.
-const when = (at: string) => (/(Z|[+-]\d\d:?\d\d)$/.test(at) ? whenAt(at) : stamp(at));
+export const when = (at: string) => (/(Z|[+-]\d\d:?\d\d)$/.test(at) ? whenAt(at) : stamp(at));
 
 export function Activity() {
   const { state, href } = useStore(), [member, setMember] = useState(''), [kind, setKind] = useState(''), [team, setTeam] = useState<Member[]>([]), [list, setList] = useState<Entry[] | null>(null), [more, setMore] = useState(false), [problem, setProblem] = useState(''), [busy, setBusy] = useState(false), asked = useRef(0), box = useRef<HTMLUListElement>(null);

@@ -8,6 +8,8 @@ export type Kind = 'answer' | 'late' | 'money' | 'after' | 'today' | 'check';
 export interface Line { key: string; id: string; kind: Kind; who: string; what: string; why: string; when: string; late: boolean; /** may not be written to, so it is never the one to start with */ blocked: boolean }
 
 const lateBy = (day: string) => { const n = daysBetween(day, TODAY); return `${n} ${n === 1 ? 'day' : 'days'} late`; };
+/** The order for this visit: what somebody skipped waits at the end, in the order it was skipped. */
+export const inTurn = (lines: Line[], skipped: string[]) => [...lines.filter((l) => !skipped.includes(l.key)), ...skipped.flatMap((k) => lines.filter((l) => l.key === k))];
 /** The same people and the same order as the page Today. `steps` are what is due after a job. */
 export function linesOf(s: Studio, steps: { eventId: string; stepId: string; text: string; on: string }[]): Line[] {
   const groups = buildToday(s).groups, rows = (id: string) => groups.find((g) => g.id === id)?.rows ?? [], due = rows('today');

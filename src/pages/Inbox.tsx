@@ -1,13 +1,13 @@
-// Inbox: conversations, the one that is open, and what to do about it. Messages that fit nobody wait here for a person to place them.
-import { useEffect, useRef } from 'react';
+// Inbox: conversations, and the person whose conversation is open, on the same screen as their record. Messages that fit nobody wait here for a person to place them.
 import { ArrowLeft, Plus, Search } from 'lucide-react';
 import { eventDate } from '../core/model.ts';
-import { labelOf, placed, type Row } from '../core/rules.ts';
+import { labelOf } from '../core/rules.ts';
 import { inbox } from '../core/crm.ts';
 import { rowFor, speaker, stamp, type Stray } from '../core/studio.ts';
-import { ChannelIcon, Empty, Flag, Head, Ready, SameDay, Tile } from '../app/parts.tsx';
+import { ChannelIcon, Empty, Flag, Head, Ready } from '../app/parts.tsx';
 import { Field, FormError, useErrorFocus } from '../app/forms.tsx';
-import { DOUBT, NextStep } from '../app/NextStep.tsx';
+import { DOUBT } from '../app/NextStep.tsx';
+import { Person } from './Record.tsx';
 import { HeldOne, useHeld } from '../app/website.tsx';
 import { BY, focusOn, hasDraft, useForm, useKept, useStore } from '../app/store.tsx';
 
@@ -31,19 +31,8 @@ export function Inbox() {
       </ul>{!other && list.length > many && <button className="btn quiet" onClick={() => setMany(many + 40)}>Show more, {list.length - many} left</button>}
         {show === 'held' && !web.held ? (web.failed ? <p>Could not read the held enquiries. <button className="link" onClick={() => void web.read()}>Try again</button></p> : <p role="status">Reading the held enquiries</p>) : (show === 'unplaced' ? strays : show === 'held' ? waits : list).length === 0 && <Empty title={q ? 'Nothing found' : { answer: 'Everyone has an answer', drafts: 'No unfinished drafts', unplaced: 'Every message is matched', held: 'Nothing is held', all: 'No conversations yet' }[show]} action={!q && !talks.length && !state.strays.length ? <button className="btn main" onClick={() => form('message')}>Add a message</button> : undefined}>{q ? `No conversation here contains “${q}”.` : { answer: 'Messages you add appear here until they are answered.', drafts: 'Words you change but do not send are kept here until you close the page.', unplaced: 'Messages from unknown numbers or addresses wait here.', held: 'Enquiries from your website that look unusual wait here for 30 days.', all: 'Copy in a message that a customer sent you, and answer it from here.' }[show]}</Empty>}</Ready>
     </section>
-    {load === 'ready' && (stray ? <Place key={stray.id} m={stray} /> : held ? <HeldOne key={held.id} h={held} read={() => void web.read()} /> : row?.event ? <Open key={row.id} row={row} /> : <section className="thread"><Empty title={route.id ? 'This conversation is no longer here' : 'Choose a conversation'} action={route.id ? <a className="btn" href={href('inbox')}>Back to Inbox</a> : undefined} /></section>)}
+    {load === 'ready' && (stray ? <Place key={stray.id} m={stray} /> : held ? <HeldOne key={held.id} h={held} read={() => void web.read()} /> : row?.event ? <section key={row.id} className="rec" aria-label={row.who}><a className="btn icon backbtn" href={href('inbox')} aria-label="Back to Inbox"><ArrowLeft aria-hidden className="i" /></a><div className="page record"><Person row={row} Name="h2" /></div></section> : <section className="thread"><Empty title={route.id ? 'This conversation is no longer here' : 'Choose a conversation'} action={route.id ? <a className="btn" href={href('inbox')}>Back to Inbox</a> : undefined} /></section>)}
   </div>;
-}
-function Open({ row }: { row: Row }) {
-  const { state, href } = useStore(), talk = state.threads[row.id] ?? [], box = useRef<HTMLOListElement>(null);
-  useEffect(() => { const b = box.current; if (b) b.scrollTop = b.scrollHeight; }, [talk.length]);
-  return <>
-    <section className="thread" aria-label={`Conversation with ${row.who}`}>
-      <header><a className="btn icon backbtn" href={href('inbox')} aria-label="Back to Inbox"><ArrowLeft aria-hidden className="i" /></a><Tile day={row.day} note={row.date} /><div><h2 tabIndex={-1}>{row.who}</h2><p>{placed(row.title, row.place)}</p></div><a className="btn" href={href('record', row.id)}>Open record</a></header>
-      <ol ref={box} tabIndex={0} aria-label="Messages">{talk.map((m, i) => <li key={i} className={m.from}><p className="by">{m.from === 'customer' ? (row.event!.contactId ? row.who.split(' ')[0] : 'They') : speaker(m)}, {stamp(m.at)}, by {BY[m.channel].toLowerCase()}{m.via && `, from ${m.via}`}{m.doubt && ', sender not confirmed'}</p><p>{m.text}</p>{m.doubt && <small className="hint">{DOUBT}</small>}</li>)}</ol>
-    </section>
-    <aside className="reply" aria-label="What to do"><SameDay row={row} /><NextStep row={row} /></aside>
-  </>;
 }
 /** Someone wrote from a number or address we do not know. A person decides who it is. Nothing is guessed. */
 function Place({ m }: { m: Stray }) {

@@ -13,7 +13,7 @@
 
 /* ---- customers ---- */
 .grid.folk :is(.reach, .ev, .nx, .lastone) { overflow-wrap: anywhere; } .grid.folk small { display: block; color: var(--ink-3); } small.late { color: var(--bad) !important; } .grid.folk tbody tr { cursor: pointer; } .lastone { white-space: nowrap; }
-.who h1 a { color: inherit; text-decoration: none; } .who h1 a:hover { text-decoration: underline; } .prewrap { white-space: pre-wrap; overflow-wrap: anywhere; } .person > .note { margin-bottom: 14px; } .diary > .perhaps { margin-bottom: 16px; } .perhaps .acts { margin-top: 8px; }
+.who :is(h1, h2) a { color: inherit; text-decoration: none; } .who :is(h1, h2) a:hover { text-decoration: underline; } .prewrap { white-space: pre-wrap; overflow-wrap: anywhere; } .person > .note { margin-bottom: 14px; } .diary > .perhaps { margin-bottom: 16px; } .perhaps .acts { margin-top: 8px; }
 .theirs a { grid-template-columns: 52px minmax(0, 1fr) !important; } .reachlist li, .theirs a { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); } .reachlist span, .theirs span { overflow-wrap: anywhere; } .reachlist .i { color: var(--ink-3); } .reachlist small, .theirs small { display: block; font-size: 14px; color: var(--ink-3); } .reachlist small .i { color: inherit; width: 14px; height: 14px; margin-right: 5px; vertical-align: -2px; } .theirs a { color: inherit; text-decoration: none; } .theirs a:hover strong { text-decoration: underline; }
 .way1 { display: grid; grid-template-columns: 104px minmax(0, 1fr) var(--tap); gap: 6px; } .way1 > * { min-width: 0; width: 100%; }
 .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } .compare .one { display: grid; gap: 7px; align-content: start; padding: 13px; border: 1px solid var(--line); border-radius: var(--r); font-size: 15px; overflow-wrap: anywhere; min-width: 0; } .compare small { display: block; } .pickone { display: grid; gap: 12px; }
@@ -63,7 +63,7 @@ dialog.finding { width: min(620px, calc(100vw - 24px)); max-width: none; margin:
 input.sr:focus-visible + label.btn { outline: 3px solid var(--ring); outline-offset: 2px; } .people.files li { grid-template-columns: minmax(110px, 1fr) minmax(0, 2fr) auto; } #set-files > * { margin-bottom: 14px; } .undone ul, .erase ul { padding-left: 20px; list-style: disc; display: grid; gap: 4px; } .erase { display: grid; gap: 16px; } .erase h3 { font-size: 16px; margin-bottom: 4px; } .erase .note { margin: 0; }
 @media (max-width: 560px) { .people:is(.rows, .files) li { grid-template-columns: minmax(0, 1fr); } .people.files .btn { justify-self: start; } .people.rows select { width: 100%; } .importing .tabs { flex-wrap: wrap; } }
 /* Settings: the sections in quiet groups, and one choice instead of the list on a phone. */
-.setgrid > nav { max-height: calc(100dvh - 108px); overflow-y: auto; gap: 12px; } .setgrid [role=group] > p { padding: 0 12px 2px; font-size: 13.5px; color: var(--ink-3); } 
+.setgrid > nav { max-height: calc(100dvh - 108px); overflow-y: auto; gap: 12px; } 
 @media (max-width: 760px) { .tools:not(.row) .sorter { flex-basis: 100%; } .tools .sorter select { max-width: none; } }
 /* What nobody knows stays quiet, so what is known stands out. */
 .offers td.none { color: var(--ink-3); font-weight: 400; }
