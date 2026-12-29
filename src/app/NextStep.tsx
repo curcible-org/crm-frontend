@@ -1,8 +1,8 @@
 // What to do now for one customer: one question at a time. The record and the inbox use this same piece.
 import { useState, type ReactNode } from 'react';
-import { ArrowLeft, Bell, Check, Copy, Mail } from 'lucide-react';
+import { ArrowLeft, Bell, Check, Copy, Mail, MessageSquare } from 'lucide-react';
 import { NOW, TODAY, addDays, longDate, shortDate, weekday } from '../core/model.ts';
-import { TOMORROW, actionsFor, askOf, inWords, openTasks, owesAnswer, ownOf, type Row } from '../core/rules.ts';
+import { TOMORROW, actionsFor, askOf, inWords, openTasks, owesAnswer, ownOf, smsLink, type Row } from '../core/rules.ts';
 import { daysOf, roomOn } from '../core/capacity.ts';
 import { TEAM, clock, daysLeft, memberName, stamp, willSay } from '../core/studio.ts';
 import { Answers, Field, FormError, Restriction, useErrorFocus } from './forms.tsx';
@@ -106,7 +106,7 @@ function Steps({ row, done, mail }: { row: Row; done: () => void } & M) {
     {step === 2 && !call && !app && !stale && <>
       {w.byHand && <Field label="Copy these words" hint="Copying is blocked here. Press in the box, then Ctrl+C or ⌘C.">{(x) => <textarea {...x} rows={6} readOnly value={w.text} onFocus={(v) => v.target.select()} />}</Field>}
       <p>{e.channel === 'public' ? 'Paste it under the original post, from the business’s own account.' : <>Paste it in your own {e.channel === 'email' ? 'mailbox' : 'phone'} and send it to <strong className="to">{e.address}</strong></>}</p>
-      <p className="acts"><button className="btn main" onClick={() => to(3)}>I sent it</button><button className="btn" onClick={() => to(1)}><ArrowLeft aria-hidden className="i" />Change the words</button></p>
+      <p className="acts">{e.channel === 'text' && !e.leadId && smsLink(e.address!, w.text) && <a className="btn" href={smsLink(e.address!, w.text)}><MessageSquare aria-hidden className="i" />Open my texting app</a>}<button className="btn main" onClick={() => to(3)}>I sent it</button><button className="btn" onClick={() => to(1)}><ArrowLeft aria-hidden className="i" />Change the words</button></p>
       <p className="hint">The app does not send it for you.</p>
     </>}
     {last && <form ref={ref} noValidate onSubmit={(x) => { x.preventDefault(); void log.save(); }}>

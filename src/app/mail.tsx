@@ -3,7 +3,9 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, CirclePause, CirclePlay, Sparkles } from 'lucide-react';
 import { STUDIO, shortDate } from '../core/model.ts';
 import { type Row } from '../core/rules.ts';
-import { ApiError, del, get, post, put, said } from './api.ts';
+import { ApiError, del, get, patch, post, put, said } from './api.ts';
+import { loadSearches, useFound } from './found.ts';
+import { words } from './leadchat.ts';
 import { Field, FormError, Tick } from './forms.tsx';
 import { Seg } from './parts.tsx';
 import { useSave } from './save.ts';
@@ -79,7 +81,7 @@ export function PausedNote({ page }: { page: string }) {
   const { href } = useStore(), { box } = useBox(page);
   return box?.paused ? <p className="note care pausednote" role="status"><span><strong>Sending is paused</strong>{box.paused_by && ` by ${box.paused_by}`}. No email goes out. <a className="link" href={href('settings', 'email')}>Open Email settings</a></span></p> : null;
 }
-const HOSTS = { private: ['Private Email', 'mail.privateemail.com', 'mail.privateemail.com'], gmail: ['Gmail', 'imap.gmail.com', 'smtp.gmail.com'], other: ['Other', '', ''] } as const;
+export const HOSTS = { private: ['Private Email', 'mail.privateemail.com', 'mail.privateemail.com'], gmail: ['Gmail', 'imap.gmail.com', 'smtp.gmail.com'], other: ['Other', '', ''] } as const;
 export function EmailSettings({ owner }: { owner: boolean }) {
   const { say } = useStore(), agent = useAgent(), { box, failed, read, set } = useBox(), [busy, setBusy] = useState(false), [sure, setSure] = useState(false), [change, setChange] = useState(false);
   if (!box) return failed ? <p>Could not read this. <button className="link" onClick={read}>Try again</button></p> : <p role="status">Reading the mailbox</p>;
@@ -96,6 +98,26 @@ export function EmailSettings({ owner }: { owner: boolean }) {
     {agent && <><h3>Drafts for new messages</h3><p>{box.draft_on ? 'On. ' : 'Off. '}When a customer’s email comes in, or a website enquiry that asks for an answer by email, Wayland writes a first answer and keeps it with the record. You read it, change it and approve it. Nothing is sent by itself. At most 20 a day.</p>
       <p className="hint">An AI company then reads each of those messages, without names, numbers, addresses and links. Leave this off if customers write to you about health, money or legal matters.</p>
       <p className="acts"><button className="btn" disabled={busy} aria-pressed={box.draft_on} onClick={() => void act(() => put<Box>('/mailbox/drafts', { on: !box.draft_on }), box.draft_on ? 'Drafts for new messages are off.' : 'Wayland now drafts an answer when a message comes in.')}>{box.draft_on ? 'Stop drafting' : 'Draft answers for me'}</button></p></>}</>}</>;
+}
+/** Everything the app does without being asked, in one list, each with its switch. */
+export function Alone({ owner }: { owner: boolean }) {
+  const { say, href } = useStore(), agent = useAgent(), { box, failed, read, set } = useBox(), { searches } = useFound(), [busy, setBusy] = useState(false), runs = (searches?.saved ?? []).filter((s) => s.every !== 'off');
+  useEffect(() => { void loadSearches(); }, []);
+  if (!box) return failed ? <p>Could not read this. <button className="link" onClick={read}>Try again</button></p> : <p role="status">Reading the switches</p>;
+  const act = async (f: () => Promise<unknown>, said_: string) => { setBusy(true); try { const b = await f(); if (b && typeof b === 'object' && 'draft_on' in b) set(b as Box); else await loadSearches(); say(said_); } catch (e) { say(said(e), true); } finally { setBusy(false); } };
+  const row = (what: string, on: boolean, does: string, f: () => Promise<unknown>, can = true) => <li key={what}><strong>{what}</strong><span>{on ? 'On. ' : 'Off. '}{does}{!can && !on && ' Needs a mailbox.'}</span>{owner && <button className="btn small" disabled={busy || (!can && !on)} aria-pressed={on} aria-label={`${on ? 'Turn off' : 'Turn on'}: ${what}`} onClick={() => void act(f, `${what}: ${on ? 'off' : 'on'}.`)}>{on ? 'Turn off' : 'Turn on'}</button>}</li>;
+  return <>
+    <p>Wayland never sends a first answer, a quote or a message to a found lead by itself. You read and approve each one. What it does without being asked is listed here.{!owner && ' Only an owner can change these.'}</p>
+    {box.paused && <p className="note care" role="status"><span><strong>Sending is paused</strong>{box.paused_by && ` by ${box.paused_by}`}. No email below goes out until an owner starts it again in <a className="link" href={href('settings', 'email')}>Email</a>.</span></p>}
+    <ul className="people">
+      {agent && row('Drafts for new messages', box.draft_on, 'Writes a first answer when a customer’s message comes in, and keeps it for you to approve.', () => put<Box>('/mailbox/drafts', { on: !box.draft_on }))}
+      {row('Confirmation after the website form', box.confirm_on, 'Sends one short email that says the enquiry arrived.', () => put<Box>('/mailbox/confirmation', { on: !box.confirm_on, text: box.confirm }), box.connected)}
+      {row('Follow-ups', box.follow_on, `Writes again after ${box.steps.map((s) => s.days).join(' and ')} days, at most twice, and only for an email where you tick it.`, () => put<Box>('/mailbox/follow-ups', { on: !box.follow_on, steps: box.steps }), box.connected)}
+      {agent && runs.map((s) => <li key={s.id}><strong>Search for new customers</strong><span>On, every {s.every}. {words(s.search)}.{s.next_at && ` Next ${whenAt(s.next_at)}.`} It stays within the month’s allowance.</span>{owner && <button className="btn small" disabled={busy} aria-label={`Turn off: search for ${words(s.search)}`} onClick={() => void act(() => patch(`/saved-searches/${encodeURIComponent(s.id)}`, { every: 'off' }), 'That search runs only when you ask.')}>Turn off</button>}</li>)}
+      {agent && !runs.length && <li><strong>Search for new customers</strong><span>Off. Wayland looks only when you ask.</span><a className="btn small" href={href('finder')}>Open Find customers</a></li>}
+    </ul>
+    <p className="hint">Without a switch: a connected mailbox is read every two minutes{agent && ', and a first message is written for a found lead when you open it'}. Neither sends anything. The words of the emails are in <a className="link" href={href('settings', 'email')}>Email</a>.</p>
+  </>;
 }
 function Connect({ box, done, shut }: { box: Box; done: (b: Box) => void; shut?: () => void }) {
   const p = 's:mail:', f = useSave(p), x = f.errors, [host, setHost] = useKept<keyof typeof HOSTS>(`${p}host`, 'private'), [address, setAddress] = useKept(`${p}address`, box.address ?? ''), [user, setUser] = useKept(`${p}user`, ''), [postal, setPostal] = useKept(`${p}postal`, box.postal ?? ''), [imap, setImap] = useKept(`${p}imap`, ''), [smtp, setSmtp] = useKept(`${p}smtp`, ''), [password, setPassword] = useState(''); // never kept

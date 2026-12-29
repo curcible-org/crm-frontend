@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeState, REFERRAL_EXAMPLE } from './sample.ts';
-import { actionsFor, apply, askOf, buildToday, consequences, draftFor, openTasks, publicTextProblems } from '../src/core/rules.ts';
+import { actionsFor, apply, askOf, buildToday, consequences, draftFor, openTasks, publicTextProblems, smsLink } from '../src/core/rules.ts';
 import { NOW } from '../src/core/model.ts';
 import type { State } from '../src/core/model.ts';
 import type { Command } from '../src/core/rules.ts';
@@ -128,6 +128,10 @@ test('reset is deterministic and the stated consequences match what happens', ()
   const s = go(makeState(), { type: 'claim', key: 'c', eventId: 'e1' });
   assert.deepEqual(consequences(s, log('e1', 'text')), ['Finishes the first reply', 'Reminds you Tue, Dec 15', 'Adds one line to the history', 'Sends nothing']);
   assert.deepEqual(consequences(s, log('e1', 'text', { confirmed: false })), []);
+});
+test('the texting link carries the number and the words, and is empty for a number that cannot be dialled', () => {
+  assert.equal(smsLink('(416) 555-0142', 'Hi Ana & co?'), 'sms:+14165550142?&body=Hi%20Ana%20%26%20co%3F'); assert.equal(smsLink('1 416 555 0142', 'x'), 'sms:+14165550142?&body=x');
+  assert.equal(smsLink('+44 20 7946 0958', 'x'), 'sms:+442079460958?&body=x'); assert.equal(smsLink('555-0142', 'x'), ''); assert.equal(smsLink('ana@example.com', 'x'), '');
 });
 test('a place that is on the record is asked about by its name', () => {
   const m = { label: 'Venue or place', ask: 'Do you have a place in mind?' }; assert.equal(askOf({ place: 'Niagara-on-the-Lake' }, m), 'Is it still Niagara-on-the-Lake?'); assert.equal(askOf({ place: 'Toronto, ON, Canada' }, m), 'Is it still Toronto?'); assert.equal(askOf({ place: '' }, m), m.ask); assert.equal(askOf({ place: 'Toronto' }, { label: 'Budget', ask: 'B?' }), 'B?');
