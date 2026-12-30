@@ -6,12 +6,12 @@ import { useName, USES, WORDS, fill, known, templatesFor, type Template } from '
 import { Field, FormError, useErrorFocus } from './forms.tsx';
 import { Menu } from './parts.tsx';
 import { useMe } from './session.ts';
-import { focusOn, useForm, useKept, useStore, type useWrite } from './store.tsx';
+import { focusOn, useForm, useKept, useMyName, useStore, type useWrite } from './store.tsx';
 
 const FOR = { any: 'Any message', email: 'Emails', text: 'Texts' } as const;
 export function UseTemplate({ row, w }: { row: Row; w: ReturnType<typeof useWrite> }) {
-  const { state } = useStore(), me = useMe(), list = templatesFor(state, row), [asked, setAsked] = useState<Template | null>(null); if (!list.length) return null;
-  const use = (t: Template) => { const has = known(state, row, me.workspace.name, me.user.name.split(' ')[0]), end = state.signOff.trim(); setAsked(null); w.use(`${fill(t.text, has)}${end && row.event!.channel !== 'public' ? `\n\n${end}` : ''}`, row.event!.channel === 'email' ? fill(t.subject, has) : ''); };
+  const { state } = useStore(), me = useMe(), myName = useMyName(), list = templatesFor(state, row), [asked, setAsked] = useState<Template | null>(null); if (!list.length) return null;
+  const use = (t: Template) => { const has = known(state, row, me.workspace.name, myName.split(' ')[0]), end = state.signOff.trim(); setAsked(null); w.use(`${fill(t.text, has)}${end && row.event!.channel !== 'public' ? `\n\n${end}` : ''}`, row.event!.channel === 'email' ? fill(t.subject, has) : ''); };
   return <div className="usetpl"><Menu className="left" label={<>Use a template<ChevronDown aria-hidden className="i" /></>}>{list.map((t) => <button key={t.id} type="button" onClick={() => { if (w.typed) { setAsked(t); setTimeout(() => document.getElementById('tplask')?.focus(), 40); } else use(t); }}><span>{t.name}<small>{useName(t.use)}</small></span></button>)}</Menu>
     {asked && <div className="asktpl" role="group" aria-labelledby="tplask"><p id="tplask" tabIndex={-1}>Replace what you wrote with “{asked.name}”?</p><p className="acts"><button type="button" className="btn small" onClick={() => use(asked)}>Replace it</button><button type="button" className="btn small" onClick={() => { setAsked(null); w.box.current?.focus(); }}>Keep mine</button></p></div>}</div>;
 }

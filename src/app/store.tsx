@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, useSyncExternal
 import { consequences, publicTextProblems, type Command, type Row } from '../core/rules.ts';
 import { NOW, TOMORROW, type Channel } from '../core/model.ts';
 import type { AnyCommand, CrmCommand } from '../core/crm.ts';
-import { GAP, openingFor, type Studio } from '../core/studio.ts';
+import { GAP, TEAM, openingFor, t12, type Studio } from '../core/studio.ts';
 import { EVERY, SHOWS_FOUND, loadFound, loadLeads, refreshFound } from './found.ts';
 import { keptFor, spaceOf, useMe } from './session.ts';
 import { Sync, type Same, type Saved } from './sync.ts';
@@ -25,6 +25,10 @@ interface Store {
 }
 const Ctx = createContext<Store>(null!);
 export const useStore = () => useContext(Ctx);
+/** The name this person gave in this business. The account's own name can still be the start of their email address. */
+export const useMyName = () => { const { load } = useStore(), me = useMe(); return ((load === 'ready' && TEAM.find((m) => m.id === 'you')?.full) || me.user.name).trim(); };
+/** Without a name until the records are here, so nobody is greeted with the wrong one first. */
+export const useHello = () => { const { load } = useStore(), name = useMyName(), hour = +NOW.slice(11, 13); return `${hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'}${load === 'ready' ? `, ${name.split(/\s+/)[0]}` : ''}`; };
 /** What a page reads while nothing has arrived yet. */
 const EMPTY: Studio = { contacts: [], events: [], tasks: [], sources: [], restrictions: [], jobs: [], history: [], receipts: {}, failNextSave: false, seq: 0, capacity: { usual: 1, most: 2, days: {} }, moreDays: {}, known: {}, looksAfter: {}, strays: [], partners: [], signOff: '', threads: {}, bookings: {}, archive: [] };
 
@@ -50,7 +54,7 @@ export function StoreProvider({ route, children }: { route: Route; children: Rea
   const run: Store['run'] = async (c, inForm, sent) => {
     const r = await sync.run(c, sent);
     if (r.ok && c.type.endsWith('Lead')) await loadLeads();
-    const back = r.ok && undoes(c); if (r.ok || !inForm) say(r.message, !r.ok, back ? () => void run({ ...back, key: crypto.randomUUID() } as AnyCommand) : undefined); else setMessage(null);
+    const back = r.ok && undoes(c); if (r.ok || !inForm) say(t12(r.message), !r.ok, back ? () => void run({ ...back, key: crypto.randomUUID() } as AnyCommand) : undefined); else setMessage(null);
     if (r.ok && c.type === 'untakeLead' && route.page === 'record') location.hash = href('record', c.leadId);
     return r;
   };
