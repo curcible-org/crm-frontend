@@ -12,7 +12,7 @@ import { PausedNote } from './app/mail.tsx';
 import { Account } from './app/Account.tsx';
 import { mine, quiet } from './app/alerts.tsx';
 import { beforeLeaving, loadMe, spaceOf, useAgent, useMe, useSession } from './app/session.ts';
-import { StoreProvider, focusOn, useStore, type Route } from './app/store.tsx';
+import { StoreProvider, focusOn, useMyName, useStore, type Route } from './app/store.tsx';
 import { inbox } from './core/crm.ts';
 import { turnOf } from './core/motion.ts';
 import { Closing, GATES, Gate, Invite } from './pages/Gate.tsx';
@@ -61,7 +61,7 @@ function More({ find }: { find: () => void }) {
 }
 
 function App({ chat, show }: { chat: boolean; show: (on: boolean) => void }) {
-  const { route, href, state, open, load, kept } = useStore(), [finding, setFinding] = useState(false), Page = PAGES[route.page], me = useMe(), agent = useAgent(), home = route.page === WAYLAND, beside = agent && !home && chat, { leads, searches } = useFound(), busy = !!searches?.runs.some((r) => !over(r));
+  const { route, href, state, open, load, kept } = useStore(), [finding, setFinding] = useState(false), myName = useMyName(), Page = PAGES[route.page], me = useMe(), agent = useAgent(), home = route.page === WAYLAND, beside = agent && !home && chat, { leads, searches } = useFound(), busy = !!searches?.runs.some((r) => !over(r));
   // A record belongs to the page it was opened from, in the menu and in its way back.
   if (route.page !== 'record') { kept.set('from', ['settings', 'import', 'more'].includes(route.page) ? START : route.page); kept.set('fromId', route.page === 'customers' ? route.id : undefined); }
   if (!home) kept.set(LAST, location.hash);
@@ -84,7 +84,7 @@ function App({ chat, show }: { chat: boolean; show: (on: boolean) => void }) {
       <aside className="rail" aria-label="Main menu">
         <button className="add" onClick={() => open('add')}><Plus aria-hidden className="i" /><span>New enquiry</span></button>
         <nav aria-label="Main">{NAV.flat().map((x) => link(x))}</nav>
-        <Menu className="acct" label={<><Avatar name={me.user.name} /><span className="sr">{me.user.name}, {me.workspace.name}: account</span></>}><p className="acctname"><strong>{me.workspace.name}</strong></p><Account /></Menu>
+        <Menu className="acct" label={<><Avatar name={myName} /><span className="sr">{myName}, {me.workspace.name}: account</span></>}><p className="acctname"><strong>{me.workspace.name}</strong></p><Account /></Menu>
       </aside>
       <div className="mainw">
         <header className="topbar">

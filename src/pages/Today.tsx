@@ -1,8 +1,8 @@
 // Today: what needs somebody, one at a time and in working order, with the whole order beside it and the dates that need care below.
 import { useContext, useEffect, useRef, useState } from 'react';
 import { ChevronRight, CircleCheck, Trash2 } from 'lucide-react';
-import { useAgent, useMe } from '../app/session.ts';
-import { NOW, TODAY, dayNum, longDate, month, weekday } from '../core/model.ts';
+import { useAgent } from '../app/session.ts';
+import { TODAY, dayNum, longDate, month, weekday } from '../core/model.ts';
 import { inWords, ownOf, type Row } from '../core/rules.ts';
 import { lateMoney } from '../core/payments.ts';
 import { placed } from '../core/rules.ts';
@@ -17,7 +17,7 @@ import { SetupLine } from '../app/setup.tsx';
 import { BestNew } from '../app/Opportunities.tsx';
 import { ICONS, dayLines } from '../app/Opening.tsx';
 import { Work, canWork, toWork } from '../app/Work.tsx';
-import { useKept, useStore } from '../app/store.tsx';
+import { useHello, useKept, useStore } from '../app/store.tsx';
 import { del, said } from '../app/api.ts';
 
 const SHOWN = 6;
@@ -25,8 +25,8 @@ export function Today() {
   const { leads } = useFound(), { state, href, load, say, again, kept } = useStore(), did = useDid(), known = load === 'ready', t = buildToday(state), get = (id: string) => t.groups.find((g) => g.id === id)?.rows ?? [];
   const use = dayUse(leadsFor(state)), clash = contests(state), starts = (d: (typeof use)[number]) => d.leads.filter((x) => x.turn === 'booked' && x.days[0] === d.day), shoots = use.filter((d) => d.day >= TODAY && starts(d).length).slice(0, 4);
   const waiting = get('answer').length, late = get('overdue').length, unpaid = lateMoney(state), shot = afterToday(state);
-  const me = useMe(), agent = useAgent();
-  const hour = +NOW.slice(11, 13), hello = `${hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'}, ${me.user.name.trim().split(/\s+/)[0]}`;
+  const agent = useAgent();
+  const hello = useHello();
   const seeDid = () => { kept.set('chat:tab', 'did'); dispatchEvent(new Event('agent-open')); dispatchEvent(new Event('agent-did')); };
   // One at a time. What is skipped waits at the end for this visit only: the order is kept on this device and never saved.
   const [skipped, setSkipped] = useKept<string[]>('t:skipped', []), [picked, pick] = useKept('t:at', ''), [all, setAll] = useKept('t:all', false), [busy, setBusy] = useState(false);
