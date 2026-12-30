@@ -4,7 +4,7 @@ import { ArrowLeft, Ban } from 'lucide-react';
 import { shortDate } from '../core/model.ts';
 import { post as send } from '../app/api.ts';
 import { loadLeads, readLead, type FoundLead } from '../app/found.ts';
-import { AgentOpen, Tile } from '../app/parts.tsx';
+import { Tile } from '../app/parts.tsx';
 import { askedIn, eventOf, nameOf, needOf, on, paidBy, pays, postOf, reasonsOf, saidIt, sourceOf, stageOf, town, wantedOn, web } from '../app/reallead.ts';
 import { Contact, Write } from '../app/outreach.tsx';
 import { useStore } from '../app/store.tsx';
@@ -17,7 +17,7 @@ export function FoundRecord({ lead: l }: { lead: FoundLead }) {
   const from = kept.get('from') === 'finder' ? ['finder', 'Find customers'] : kept.get('from') === 'wayland' ? ['wayland', 'Wayland'] : kept.get('from') === 'today' ? ['today', 'Today'] : ['leads', 'Enquiries'];
   const name = nameOf(l), post = postOf(l), profile = web(l.social_url), company = l.name.split(' | ').slice(1).join(', '), gone = l.status === 'dismissed', words = more?.their_words || l.proof, said = words && saidIt(l), facts = more?.facts || (said ? '' : words);
   const out = (u: string, text: string, cls = 'link') => <a className={cls} href={u} target="_blank" rel="noopener noreferrer">{text}</a>;
-  return <div className="page record"><nav className="queue" aria-label="Back"><a className="link" href={href(from[0])}><ArrowLeft aria-hidden className="i" />{from[1]}</a><AgentOpen /></nav>
+  return <div className="page record"><nav className="queue" aria-label="Back"><a className="link" href={href(from[0])}><ArrowLeft aria-hidden className="i" />{from[1]}</a></nav>
     <header className="who"><Tile day={/^\d{4}-\d\d-\d\d$/.test(l.wanted_on ?? '') ? l.wanted_on! : null} note={wantedOn(l) || 'No date known'} size="big" /><div><h1 tabIndex={-1}>{name}</h1><p>{eventOf(l)}{town(l.location) && ` in ${town(l.location)}`}</p>{l.blocked && <span className="flag bad"><Ban aria-hidden className="i" />Do not contact</span>}</div></header>
     <div className="split wide">
       <div className="diary">{said && <section><h2>What they said</h2><blockquote className="said">{words}</blockquote></section>}

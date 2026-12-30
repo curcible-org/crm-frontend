@@ -58,7 +58,7 @@ export const DOUBT = 'The mail provider could not confirm that this email is rea
 /** The customer's last words, above the reply, where the conversation itself is further down the page. */
 export function Latest({ row }: { row: Row }) {
   const { state } = useStore(), m = state.threads[row.id]?.filter((x) => x.from === 'customer').at(-1);
-  return m ? <section className="latest"><h2>{cap(firstOf(row))} said</h2><blockquote className="said">{m.text}</blockquote><p className="hint">{stamp(m.at)}{m.via && `, from ${m.via}`}</p>{m.doubt && <p className="hint">{DOUBT}</p>}</section> : null;
+  return m ? <section className="latest"><h2 className="sr">{cap(firstOf(row))} said</h2><div className="msg"><p className="msgmeta"><b>{cap(firstOf(row))}</b><span>{stamp(m.at)}{m.via && `, from ${m.via}`}</span></p><blockquote className="said">{m.text}</blockquote></div>{m.doubt && <p className="hint">{DOUBT}</p>}</section> : null;
 }
 /** Which day to look again, or why not. */
 function When({ id, x, days, error }: { id: string; x: Plan & { setPlan: (p: 'on' | 'none') => void; setOn: (d: string) => void; setNone: (t: string) => void }; days: (readonly [string, string])[]; error?: string }) {

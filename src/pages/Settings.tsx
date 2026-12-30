@@ -1,6 +1,6 @@
 // Settings: the studio, who works in it, how many shoots a day takes, message wording and who must not be contacted.
-import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ChevronRight, Copy, Plug, Unplug, X } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ArrowLeft, ChevronRight, Copy, Mail, Megaphone, Plug, Shield, ShieldCheck, Sparkles, Store, Unplug, Users, X } from 'lucide-react';
 import { TODAY, shortDate } from '../core/model.ts';
 import { roomOn } from '../core/capacity.ts';
 import { formatCents, readAmount } from '../core/money.ts';
@@ -28,47 +28,57 @@ import { useForm, useKept, useStore } from '../app/store.tsx';
 
 /** Six places. Each is one page with its sections under one another; a section's own address opens its place with that section in sight. */
 const GROUPS = [
-  ['business', 'Your business', 'Details, prices, working days', ['setup', 'studio', 'prices', 'booking', 'days']],
-  ['wayland', 'Wayland', 'What it does alone, costs, activity', ['alone', 'problems', 'activity']],
-  ['messages', 'Messages', 'Email, wording, after a job', ['email', 'messages', 'after']],
-  ['customers', 'Getting customers', 'Website form, lead finder, partners', ['website', 'leadkey', 'partners']],
-  ['team', 'You and your team', 'Account, alerts, who can sign in', ['you', 'alerts', 'team']],
-  ['data', 'Data and privacy', 'Do not contact, import, export, delete', ['blocked', 'files', 'connected', 'delete']],
+  ['business', 'Your business', 'Details, prices, working days', ['setup', 'studio', 'prices', 'booking', 'days'], Store],
+  ['wayland', 'Wayland', 'What it does alone, limits, activity', ['alone', 'problems', 'activity'], Sparkles],
+  ['messages', 'Messages', 'Email, wording, after a job', ['email', 'messages', 'after'], Mail],
+  ['customers', 'Getting customers', 'Website form, lead tools, partners', ['website', 'leadkey', 'partners'], Megaphone],
+  ['team', 'You and your team', 'Account, alerts, who can sign in', ['you', 'alerts', 'team'], Users],
+  ['data', 'Data and privacy', 'Do not contact, import, export, delete', ['blocked', 'files', 'connected', 'delete'], Shield],
 ] as const;
+/** One headed group in a place's card: a name, one line about it, and its own form or list. */
+const Sect = ({ id, on, title, sub, children }: { id: string; on: boolean; title: string; sub?: string; children: ReactNode }) => <section id={`set-${id}`} hidden={!on}><div className="sethead"><h2 tabIndex={-1}>{title}</h2>{sub && <small>{sub}</small>}</div><div className="setin">{children}</div></section>;
 /** The place a place's or a section's address opens, if there is one. */
 const placeOf = (id?: string) => GROUPS.find(([place, , , list]) => place === id || (list as readonly string[]).includes(id!))?.[0];
 export function Settings() {
   const { state, kept, route, href, go } = useStore(), owner = useMe().workspace.role === 'owner', may = (id: string) => owner || !['setup', 'leadkey', 'problems', 'activity', 'website', 'files', 'delete'].includes(id), known = (id?: string) => !!placeOf(id) && may(id!);
   // One place at a time. On a wide screen the last one is open at first. On a phone the list comes first.
   const at = placeOf(known(route.id) ? route.id : known(kept.get('s:at') as string) ? (kept.get('s:at') as string) : undefined) ?? 'business';
-  useEffect(() => { if (!known(route.id)) return; kept.set('s:at', route.id); const t = setTimeout(() => { const h = document.querySelector<HTMLElement>(`#set-${route.id} h2`); (h ?? document.querySelector<HTMLElement>('.sets > section:not([hidden]) h2'))?.focus({ preventScroll: true }); if (h) h.scrollIntoView(); else document.querySelector('main')?.scrollTo(0, 0); }, 60); return () => clearTimeout(t); }, [route.id]);
+  useEffect(() => { if (!known(route.id)) return; kept.set('s:at', route.id); const t = setTimeout(() => { const h = document.querySelector<HTMLElement>(`#set-${route.id} h2`); (h ?? document.querySelector<HTMLElement>(`#set-${route.id}`) ?? document.querySelector<HTMLElement>('.setcard > section:not([hidden]) h2'))?.focus({ preventScroll: true }); const to = h ?? document.querySelector<HTMLElement>(`#set-${route.id}`); if (to) to.scrollIntoView(); else document.querySelector('main')?.scrollTo(0, 0); }, 60); return () => clearTimeout(t); }, [route.id]);
   useEffect(() => { if (route.id === 'calendar') go('calendar'); }, [route.id]); // the link for a phone's calendar is on the Calendar page now
-  return <div className={`page settings ${route.id ? 'one' : ''}`}><Head title="Settings" sub={owner ? undefined : 'Only an owner can change the business, team and prices'} />
-    <a className="link backset" href={href('settings')}><ArrowLeft aria-hidden className="i" />Settings</a>
+  const place = GROUPS.find((g) => g[0] === at)!;
+  return <div className={`page settings ${route.id ? 'one' : ''}`}><Head title="Settings" sub="Six places. Each one opens as a single page." />
     {route.id !== 'setup' && <SetupLine />}
-    <Ready what="settings"><div className="setgrid"><nav aria-label="Settings"><div>{GROUPS.map(([id, name, sub]) => <a key={id} href={href('settings', id)} aria-current={id === at ? 'page' : undefined}><span>{name}<small>{sub}</small></span><ChevronRight aria-hidden className="i" /></a>)}</div></nav><div className="sets">
-      {owner && <section id="set-setup" hidden={route.id !== 'setup'}><h2 tabIndex={-1}>Getting started</h2>{route.id === 'setup' && <Setup />}</section>}
-      <section id="set-studio" hidden={at !== 'business'}><h2 tabIndex={-1}>Business</h2><StudioForm owner={owner} /></section>
-      <section id="set-prices" hidden={at !== 'business'}><h2 tabIndex={-1}>Price list</h2><Prices owner={owner} /></section>
-      <section id="set-booking" hidden={at !== 'business'}><h2 tabIndex={-1}>Jobs per day</h2>{owner ? <Numbers /> : <p>A usual day takes {state.capacity.usual}, and never more than {state.capacity.most}.</p>}</section>
-      <section id="set-days" hidden={at !== 'business'}><h2 tabIndex={-1}>Special days</h2><p>{owner ? 'Close a day, or change how many jobs it takes.' : 'Only an owner can close a day or change how many jobs it takes.'}</p><Days owner={owner} /></section>
-      <section id="set-alone" hidden={at !== 'wayland'}><h2 tabIndex={-1}>What Wayland does alone</h2>{at === 'wayland' && <Alone owner={owner} />}</section>
-      {owner && <section id="set-problems" hidden={at !== 'wayland'}><h2 tabIndex={-1}>Problems and costs</h2>{at === 'wayland' && <Problems />}</section>}
-      {owner && <section id="set-activity" hidden={at !== 'wayland'}><h2 tabIndex={-1}>Activity</h2><Activity /></section>}
-      <section id="set-email" hidden={at !== 'messages'}><h2 tabIndex={-1}>Email</h2><EmailSettings owner={owner} /></section>
-      <section id="set-messages" hidden={at !== 'messages'}><h2 tabIndex={-1}>Messages</h2><Templates /><h3 className="endhead">Sign-off</h3><Ending /></section>
-      <section id="set-after" hidden={at !== 'messages'}><h2 tabIndex={-1}>After a job</h2><p>Steps for every finished job, and how many days later.</p><Checklist owner={owner} /></section>
-      {owner && <section id="set-website" hidden={at !== 'customers'}><h2 tabIndex={-1}>Website form</h2><Website /></section>}
-      {owner && <section id="set-leadkey" hidden={at !== 'customers'}><h2 tabIndex={-1}>Lead finder</h2><LeadKey /></section>}
-      <section id="set-partners" hidden={at !== 'customers'}><h2 tabIndex={-1}>Partners</h2><p>People who send you customers.</p><Partners /></section>
-      <section id="set-you" hidden={at !== 'team'}><h2 tabIndex={-1}>Your account</h2><Account button="btn" /><DeleteAccount /></section>
-      <section id="set-alerts" hidden={at !== 'team'}><h2 tabIndex={-1}>Phone alerts</h2><PhoneAlerts /></section>
-      <section id="set-team" hidden={at !== 'team'}><h2 tabIndex={-1}>Team</h2><Team owner={owner} /></section>
-      <section id="set-blocked" hidden={at !== 'data'}><h2 tabIndex={-1}>Do not contact</h2><Blocked owner={owner} /></section>
-      {owner && <section id="set-files" hidden={at !== 'data'}><h2 tabIndex={-1}>Import and export</h2><Files /></section>}
-      <section id="set-connected" hidden={at !== 'data'}><h2 tabIndex={-1}>Connections</h2><Connections /></section>
-      {owner && <section id="set-delete" hidden={at !== 'data'}><h2 tabIndex={-1}>Delete the business</h2><DeleteStudio also=", the website form and calendar links too" /></section>}
-    </div></div></Ready>
+    <Ready what="settings"><div className="setg">
+      <nav className="card setlist" aria-label="Settings">{GROUPS.map(([id, name, sub, , I]) => <a key={id} className="setnav" href={href('settings', id)} aria-current={id === at ? 'page' : undefined}><span className="prepic"><I aria-hidden className="i" /></span><span><strong>{name}</strong><small>{sub}</small></span><ChevronRight aria-hidden className="i" /></a>)}</nav>
+      <div className="setbody">
+        <a className="btn small quiet backset" href={href('settings')}><ArrowLeft aria-hidden className="i" />Settings</a>
+        {at === 'wayland' && <p className="note shield"><ShieldCheck aria-hidden className="i" /><span>Wayland never sends a first answer, a quote or a message to a found lead by itself. You read and approve each one.</span></p>}
+        <div className="card setcard" role="group" aria-label={place[1]}>
+          {owner && route.id === 'setup' && <Sect id="setup" on title="Getting started" sub="What is left before the first customer"><Setup /></Sect>}
+          <Sect id="studio" on={at === 'business'} title="Business details" sub="What customers and Wayland know about you"><StudioForm owner={owner} /></Sect>
+          <Sect id="prices" on={at === 'business'} title="Price list" sub="Wayland uses these in quotes and never invents a price"><Prices owner={owner} /></Sect>
+          <Sect id="booking" on={at === 'business'} title="Working days" sub="Jobs per day and special days, in one place">{owner ? <Numbers /> : <p>A usual day takes {state.capacity.usual}, and never more than {state.capacity.most}.</p>}
+            <div id="set-days" tabIndex={-1}><h3>Days off and special days</h3><p>{owner ? 'Close a day, or change how many jobs it takes.' : 'Only an owner can close a day or change how many jobs it takes.'}</p><Days owner={owner} /></div></Sect>
+          <Sect id="alone" on={at === 'wayland'} title="What Wayland does alone" sub={owner ? 'Every switch can be turned off at any time' : 'Only an owner can change these'}>{at === 'wayland' && <Alone owner={owner} />}</Sect>
+          {owner && <Sect id="problems" on={at === 'wayland'} title="Limits and costs" sub="Wayland stops by itself when a limit is reached">{at === 'wayland' && <Problems />}</Sect>}
+          {owner && <Sect id="activity" on={at === 'wayland'} title="Activity" sub="Who did what, Wayland included"><Activity /></Sect>}
+          <Sect id="email" on={at === 'messages'} title="Email" sub="The mailbox Wayland reads and you send from"><EmailSettings owner={owner} /></Sect>
+          <Sect id="messages" on={at === 'messages'} title="Wording" sub="The messages you send often, and how you sign them"><Templates /><h3 className="endhead">Sign-off</h3><Ending /></Sect>
+          <Sect id="after" on={at === 'messages'} title="After a job" sub="Steps for every finished job, and how many days later"><Checklist owner={owner} /></Sect>
+          {owner && <Sect id="website" on={at === 'customers'} title="Website form" sub="Enquiries from your website land in the Inbox"><Website /></Sect>}
+          {owner && <Sect id="leadkey" on={at === 'customers'} title="Lead finder" sub="Wayland searches, and other lead tools can send their leads here"><div className="setrow"><span><strong>Weekly search</strong><small>Set on the Find customers page</small></span><a className="btn small" href={href('finder')}>Open Find customers</a></div><LeadKey /></Sect>}
+          <Sect id="partners" on={at === 'customers'} title="Partners" sub="People who send you customers"><Partners /></Sect>
+          <Sect id="you" on={at === 'team'} title="Your account"><Account button="btn" /><DeleteAccount /></Sect>
+          <Sect id="alerts" on={at === 'team'} title="Alerts and calendar" sub="For you only"><PhoneAlerts /><div className="setrow"><span><strong>Your calendar</strong><small>Connect your own calendar, or share this one, on the Calendar page</small></span><a className="btn small" href={href('calendar')}>Open Calendar</a></div></Sect>
+          <Sect id="team" on={at === 'team'} title="Team" sub="Who can sign in, and what they may do"><Team owner={owner} /></Sect>
+          <Sect id="blocked" on={at === 'data'} title="Do not contact" sub="People who asked not to be written to. Wayland never drafts for them"><Blocked owner={owner} /></Sect>
+          {owner && <Sect id="files" on={at === 'data'} title="Import and export"><Files /></Sect>}
+          <Sect id="connected" on={at === 'data'} title="Connections" sub="The outside services this business uses"><Connections /></Sect>
+          {owner && <Sect id="delete" on={at === 'data'} title="Delete the business" sub="Removes everything, the website form and calendar links too"><DeleteStudio also=", the website form and calendar links too" /></Sect>}
+        </div>
+        <p className="setfoot">Only an owner can change the business, the team and the prices. Everybody can change their own account and alerts.</p>
+      </div>
+    </div></Ready>
   </div>;
 }
 interface Connection { name: string; connected: boolean; /** missing from an older server */ paid?: boolean }
