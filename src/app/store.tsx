@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, useSyncExternal
 import { consequences, publicTextProblems, type Command, type Row } from '../core/rules.ts';
 import { NOW, TOMORROW, type Channel } from '../core/model.ts';
 import type { AnyCommand, CrmCommand } from '../core/crm.ts';
-import { GAP, TEAM, openingFor, type Studio } from '../core/studio.ts';
+import { GAP, TEAM, openingFor, t12, type Studio } from '../core/studio.ts';
 import { EVERY, SHOWS_FOUND, loadFound, loadLeads, refreshFound } from './found.ts';
 import { keptFor, spaceOf, useMe } from './session.ts';
 import { Sync, type Same, type Saved } from './sync.ts';
@@ -54,7 +54,7 @@ export function StoreProvider({ route, children }: { route: Route; children: Rea
   const run: Store['run'] = async (c, inForm, sent) => {
     const r = await sync.run(c, sent);
     if (r.ok && c.type.endsWith('Lead')) await loadLeads();
-    const back = r.ok && undoes(c); if (r.ok || !inForm) say(r.message, !r.ok, back ? () => void run({ ...back, key: crypto.randomUUID() } as AnyCommand) : undefined); else setMessage(null);
+    const back = r.ok && undoes(c); if (r.ok || !inForm) say(t12(r.message), !r.ok, back ? () => void run({ ...back, key: crypto.randomUUID() } as AnyCommand) : undefined); else setMessage(null);
     if (r.ok && c.type === 'untakeLead' && route.page === 'record') location.hash = href('record', c.leadId);
     return r;
   };
