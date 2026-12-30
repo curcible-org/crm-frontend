@@ -1,6 +1,6 @@
 // Writing to somebody who was found: who they are, the draft, and the approval. An email goes out only after a person approved exactly what is on the screen.
-import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowLeft, Copy, Mail, PenLine, Phone } from 'lucide-react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { ArrowLeft, Check, Copy, Mail, PenLine, Phone } from 'lucide-react';
 import { STUDIO } from '../core/model.ts';
 import { digits } from '../core/rules.ts';
 import { stamp } from '../core/studio.ts';
@@ -50,7 +50,7 @@ function Edit({ lead: l, p, shut, again }: P & { p: string; shut: () => void }) 
 /** The one message to them: written, looked over, approved. Afterwards, what was sent. */
 export function Write({ lead: l, again }: P) {
   const p = `${l.id}:write:`, f = useSave(p), { state, say, kept } = useStore(), mail = l.mail, canMail = !!l.email && !!mail, there = web(l.social_url) ?? postOf(l), chat = chatOf(l), site = siteOf(l), app = site.name ?? (web(l.social_url) ? 'their profile' : `the ${askedIn(l) ?? 'listing'}`), agent = useAgent();
-  const [way, setWay] = useKept<'email' | 'by_hand' | ''>(`${p}way`, ''), [typed, setText] = useKept<string | null>(`${p}text`, null), [about, setAbout] = useKept<string | null>(`${p}subject`, null), [look, setLook] = useKept(`${p}look`, false), [byHand, setByHand] = useState(false), [auto, setAuto] = useKept<string | null>(`${p}auto`, null), [writing, setWriting] = useState(false);
+  const [way, setWay] = useKept<'email' | 'by_hand' | ''>(`${p}way`, ''), [typed, setText] = useKept<string | null>(`${p}text`, null), [about, setAbout] = useKept<string | null>(`${p}subject`, null), [look, setLook] = useKept(`${p}look`, false), [byHand, setByHand] = useState(false), [auto, setAuto] = useKept<string | null>(`${p}auto`, null), [writing, setWriting] = useState(false), [tick, setTick] = useState(0); // the width the button had when the message went, for it to close from
   const email = canMail && way !== 'by_hand', usual = draftTo(l, STUDIO, state.signOff), ai = auto ?? l.draft ?? null, text = typed ?? ai ?? (writing ? '' : usual), own = !!typed?.trim() && typed !== ai && typed !== usual, gap = gapIn(text), subject = about ?? subjectTo(l), whole = email ? text.trim() + mail!.footer : text.trim(), sent = l.outreach, x = f.errors;
   // The assistant writes the first message for this person, or puts the user's own words better. The server keeps the first one, so it is written once.
   const write = async (words = '', again = !words) => {
@@ -63,14 +63,21 @@ export function Write({ lead: l, again }: P) {
   const first = agent && !l.outreach_state && typed === null && !ai && !kept.has(`${p}asked`);
   useEffect(() => { if (first) { kept.set(`${p}asked`, true); void write('', false); } }, [first]); // eslint-disable-line react-hooks/exhaustive-deps
   const turn = (on: boolean) => { setLook(on); focusOn('.writeto h2'); }, done = () => { again(); void loadLeads(); focusOn('.writeto h2'); };
-  const settle = (yes: boolean) => void f.save({}, async () => { await post(path(l, 'message/settle'), { sent: yes }); return yes ? 'Saved as sent.' : 'Saved as not sent.'; }).then(done);
+  const settle = (yes: boolean) => { setTick(0); void f.save({}, async () => { await post(path(l, 'message/settle'), { sent: yes }); return yes ? 'Saved as sent.' : 'Saved as not sent.'; }).then(done); };
   if (sent && l.outreach_state) return <section className="facts writeto preview"><h2 tabIndex={-1}>{l.outreach_state === 'sent' ? 'Message sent' : 'Was this email sent?'}</h2><FormError text={x?.form} />
     {l.outreach_state !== 'sent' && <p role="status">The mail server did not answer clearly. Look in the Sent folder of {sent.from}. The app does not send it again by itself.</p>}
     <dl><div><dt>To</dt><dd>{sent.channel === 'email' ? sent.to : sent.to && web(sent.to) ? <Out to={sent.to}>Open where it was sent</Out> : 'Not recorded'}</dd></div>{sent.from && <div><dt>From</dt><dd>{sent.from}</dd></div>}<div><dt>{sent.channel === 'email' ? 'Approved by' : 'Sent by'}</dt><dd>{sent.by}, {stamp(sent.at)}</dd></div>{sent.subject && <div><dt>Subject</dt><dd>{sent.subject}</dd></div>}</dl>
     <pre>{sent.text}</pre>{sent.test && <p className="hint">This went to the test mailbox. Nobody received it.</p>}
     {l.outreach_state !== 'sent' ? <p className="acts"><button className="btn" disabled={f.busy} onClick={() => settle(true)}>It was sent</button><button className="btn" disabled={f.busy} onClick={() => settle(false)}>It was not sent</button></p>
       : <><p className="hint">Press Take to make it an enquiry. The message goes along, with a reminder to look for a reply.</p>{sent.channel === 'by_hand' && <p className="acts"><button className="btn quiet" disabled={f.busy} onClick={() => settle(false)}>I did not send it</button></p>}</>}</section>;
-  const send = (words: string) => f.save({}, async () => { const r = await post<{ state: string }>(path(l, 'message'), { channel: email ? 'email' : 'by_hand', to: email ? l.email : '', subject: email ? subject : '', text: whole, confirmed: true }); return r.state === 'sent' ? words : 'It is not clear whether the email was sent. Look at the message.'; }).then(done);
+  // Once it went, the button says so for a moment. The wait is inside the save, so nothing on the page changes under the tick.
+  const send = (words: string, btn: HTMLElement) => f.save({}, async () => {
+    const r = await post<{ state: string }>(path(l, 'message'), { channel: email ? 'email' : 'by_hand', to: email ? l.email : '', subject: email ? subject : '', text: whole, confirmed: true });
+    if (r.state !== 'sent') return 'It is not clear whether the email was sent. Look at the message.';
+    setTick(btn.offsetWidth || 1); if (!matchMedia('(prefers-reduced-motion: reduce)').matches) await new Promise((r) => setTimeout(r, 700));
+    return words;
+  }).then(done);
+  const go = (words: string, label: string, went: string) => <button className={`btn main ${tick ? 'ticked' : ''}`} style={tick ? { '--w': `${tick}px` } as CSSProperties : undefined} disabled={f.busy} onClick={(e) => void send(words, e.currentTarget)}>{tick ? <><Check aria-hidden className="i" /><span className="sr">{went}</span></> : f.busy ? 'Sending' : label}</button>;
   // One press copies the words and opens their page. It opens only after the copy worked, so nobody arrives there with nothing to paste; where the browser blocks the new tab, the Open button of the next step does it.
   const copy = async () => { let hand = false; try { await navigator.clipboard.writeText(whole); } catch { hand = true; } setByHand(hand); if (!hand && (chat ?? there)) window.open((chat ?? there)!, '_blank', 'noopener,noreferrer'); turn(true); };
   return <section className="facts writeto preview"><h2 tabIndex={-1}>{!look ? 'Write to them' : email ? 'Approve this email' : 'Now send it yourself'}</h2><FormError text={x?.form ?? x?.to} />
@@ -86,9 +93,9 @@ export function Write({ lead: l, again }: P) {
     : email ? <>
       <dl><div><dt>To</dt><dd>{l.email}</dd></div><div><dt>From</dt><dd>{STUDIO}, {mail!.from}</dd></div><div><dt>Subject</dt><dd>{subject}</dd></div></dl><pre>{whole}</pre>
       <p className="hint">{mail!.test ? 'This is the test mailbox: nobody will receive it.' : 'It goes out as soon as you press the button, and cannot be called back.'}</p>
-      <p className="acts"><button className="btn main" disabled={f.busy} onClick={() => void send(mail!.test ? 'Sent to the test mailbox. Nobody received it.' : `Sent to ${l.email}.`)}>{f.busy ? 'Sending' : 'Approve and send'}</button><button className="btn" disabled={f.busy} onClick={() => turn(false)}><ArrowLeft aria-hidden className="i" />Change the words</button></p></>
+      <p className="acts">{go(mail!.test ? 'Sent to the test mailbox. Nobody received it.' : `Sent to ${l.email}.`, 'Approve and send', 'Sent')}<button className="btn" disabled={f.busy} onClick={() => turn(false)}><ArrowLeft aria-hidden className="i" />Change the words</button></p></>
     : <>
       {byHand ? <Field label="Copy these words" hint="Copying is blocked here. Press in the box, then Ctrl+C or ⌘C.">{(a) => <textarea {...a} rows={6} readOnly value={whole} onFocus={(e) => e.target.select()} />}</Field> : <p role="status">The message is copied.</p>}
       <p>{chat && !byHand ? 'Paste it into the chat and send it. If the chat did not open, open their profile and press Message.' : site.name ? (web(l.social_url) ? `Open ${site.handle ? `${site.handle} on Instagram` : 'their profile'}, press Message, paste it and send it.` : 'Open the post, press their name, then Message. If the post has no name, write a comment under it.') : `Open ${app}, paste it and send it.`} {site.name && `${site.name} does not let an app write to somebody who has not written to you first.`}</p>
-      <p className="acts">{chat && <Out to={chat} cls="btn">Open the chat</Out>}{there && <Out to={there} cls="btn">Open {app}</Out>}<button className="btn main" disabled={f.busy} onClick={() => void send('Saved as sent by you.')}>I sent it</button><button className="btn" onClick={() => turn(false)}><ArrowLeft aria-hidden className="i" />Change the words</button></p></>}</section>;
+      <p className="acts">{chat && <Out to={chat} cls="btn">Open the chat</Out>}{there && <Out to={there} cls="btn">Open {app}</Out>}{go('Saved as sent by you.', 'I sent it', 'Saved')}<button className="btn" disabled={f.busy} onClick={() => turn(false)}><ArrowLeft aria-hidden className="i" />Change the words</button></p></>}</section>;
 }

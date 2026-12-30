@@ -26,16 +26,17 @@ export interface Plan { plan: 'on' | 'none'; on: string; none: string }
 export function Approve({ row, w, mail, plan, back, done, children }: { row: Row; w: ReturnType<typeof useWrite>; mail: MailOf; plan: Plan; back: () => void; done: () => void; children: (error?: string) => React.ReactNode }) {
   const { newKey, fresh, kept } = useStore(), e = row.event!, p = `${row.id}:mail:`, f = useSave(p), [key, setKey] = useKept(`${p}key`, newKey), [follow, setFollow] = useKept(`${p}follow`, false), whole = w.text.trim() + mail.ending, x = f.errors, [sent, setSent] = useState(0); // the width the button had when the email went, for it to close from
   const send = async () => {
+    let went = false;
     const ok = await f.save({ next: plan.plan === 'on' ? !plan.on && 'Choose a day.' : !plan.none.trim() && 'Say why no reminder is needed.' }, async () => {
       try {
         const r = await post<{ state: string }>(at(row.id, 'email'), { to: e.address, subject: subjectOf(w, mail, row), text: whole, confirmed: true, next: plan.plan === 'on' ? { on: plan.on } : { none: plan.none }, follow: !!mail.follow && follow, key });
-        return r.state !== 'sent' ? 'It is not clear whether the email was sent. Look at the message.' : mail.test ? 'Sent to the test mailbox. Nobody received it.' : `Sent to ${e.address}.`;
+        went = r.state === 'sent'; return !went ? 'It is not clear whether the email was sent. Look at the message.' : mail.test ? 'Sent to the test mailbox. Nobody received it.' : `Sent to ${e.address}.`;
       } catch (no) { if (no instanceof ApiError && no.status && no.status !== 500) setKey(newKey()); throw no; } // a clear no: the next press is a new try. Otherwise the same key, so it never goes out twice
     });
     if (!ok) return;
     for (const k of ['learn', 'words', 'copied', 'subject', 'tpl', 'to']) kept.delete(`${row.id}:${k}`);
     // The button says it went, for a moment. Reading the records again comes after it, as that puts the next thing in this one's place.
-    setSent(f.ref.current?.querySelector<HTMLElement>('.btn.main')?.offsetWidth || 1); if (!matchMedia('(prefers-reduced-motion: reduce)').matches) await new Promise((r) => setTimeout(r, 700));
+    if (went) { setSent(f.ref.current?.querySelector<HTMLElement>('.btn.main')?.offsetWidth || 1); if (!matchMedia('(prefers-reduced-motion: reduce)').matches) await new Promise((r) => setTimeout(r, 700)); }
     await fresh(); done();
   };
   return <form className="preview" ref={f.ref} noValidate onSubmit={(v) => { v.preventDefault(); void send(); }}><FormError text={x?.form ?? x?.subject ?? x?.to} />
