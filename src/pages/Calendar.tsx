@@ -1,10 +1,10 @@
-// Calendar: the studio sells days. The week and the month show every day, the season every weekend, and one day compares everybody who wants it.
+// Calendar: the studio sells days. The week and the month show every day, and one day compares everybody who wants it.
 import { useState } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { TODAY, addDays, dayNum, longDate, month, shortDate, weekday } from '../core/model.ts';
 import { placed } from '../core/rules.ts';
 import { roomOn } from '../core/capacity.ts';
-import { clock, shortOf, dayUse, daysLeft, leadsFor, memberName, weekendOf, type DayUse, type Lead } from '../core/studio.ts';
+import { clock, shortOf, dayUse, daysLeft, leadsFor, memberName, type DayUse, type Lead } from '../core/studio.ts';
 import { busyOn } from '../core/busy.ts';
 import { CalendarLink } from '../app/calendarlink.tsx';
 import { OwnCalendar, useOwnCalendar } from '../app/owncalendar.tsx';
@@ -15,18 +15,18 @@ import { useMe } from '../app/session.ts';
 const nextMonth = (m: string, n = 1) => { const [y, x] = m.split('-').map(Number), t = y * 12 + x - 1 + n; return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`; };
 const monday = (d: string) => addDays(d, -((new Date(`${d}T00:00Z`).getUTCDay() + 6) % 7));
 const order = (a: Lead, b: Lead) => ['booked', 'quoted', 'asked'].indexOf(kindOf(a)) - ['booked', 'quoted', 'asked'].indexOf(kindOf(b));
-/** The weekend row is named after Saturday and Sunday, so any other day says which date it is. */
+/** A job on a Saturday alone needs no day beside it; any other says which day it is. */
 const dayWords = (l: Lead) => (l.days.length === 1 && weekday(l.days[0]) === 'Sat' ? '' : `${l.days.map((d) => (['Sat', 'Sun'].includes(weekday(d)) && l.days.length === 1 ? weekday(d) : `${weekday(d)} ${dayNum(d)}`)).join(' and ')}, `);
 const Entry = ({ l }: { l: Lead }) => { const { href } = useStore(); return <a className={`ent ${kindOf(l)}`} href={href('record', l.id)}><strong>{l.name}</strong><span>{dayWords(l)}{l.title}</span><span className="sr">, {kindOf(l)}, {l.date}</span></a>; };
 
 export function Calendar() {
-  const { state, route, load, open } = useStore(), [as, setAs] = useKept<'week' | 'month' | 'season'>('c:as', 'week'), clash = contests(state), [link, setLink] = useState(false);
+  const { state, route, load, open } = useStore(), [as, setAs] = useKept<'week' | 'month'>('c:as', 'week'), clash = contests(state), [link, setLink] = useState(false);
   if (route.id) return <OneDay day={route.id} />;
   return <div className="page calendar">
-    <Head title="Calendar" sub={load === 'ready' ? clash.length ? `${clash.length} date ${clash.length === 1 ? 'conflict' : 'conflicts'}` : 'No date conflicts' : ' '} quiet={!clash.length}><Seg label="Show" value={as} set={setAs} options={[['week', 'Week'], ['month', 'Month'], ['season', 'Season']]} /><button className="btn main phone" onClick={() => open('add')}><Plus aria-hidden className="i" />New enquiry</button></Head>
+    <Head title="Calendar" sub={load === 'ready' ? clash.length ? `${clash.length} date ${clash.length === 1 ? 'conflict' : 'conflicts'}` : 'No date conflicts' : ' '} quiet={!clash.length}><Seg label="Show" value={as === 'month' ? 'month' : 'week'} set={setAs} options={[['week', 'Week'], ['month', 'Month']]} /><button className="btn main phone" onClick={() => open('add')}><Plus aria-hidden className="i" />New enquiry</button></Head>
     <Key />
     <OwnCalendar />
-    <Ready what="the calendar">{as === 'season' ? <Season /> : as === 'month' ? <Month /> : <Week />}</Ready>
+    <Ready what="the calendar">{as === 'month' ? <Month /> : <Week />}</Ready>
     {/* The link is read from the server only when somebody opens this. */}
     <details className="plainopen callink" onToggle={(e) => setLink(e.currentTarget.open)}><summary>See these dates in the calendar on your phone</summary>{link && <CalendarLink />}</details>
   </div>;
@@ -37,31 +37,11 @@ function CallsOn({ day }: { day: string }) {
   const { state, href } = useStore(), list = state.events.filter((e) => e.call?.at.slice(0, 10) === day).sort((a, b) => a.call!.at.localeCompare(b.call!.at));
   return <>{list.map((e) => <a key={e.id} className="ent call" href={href('record', e.id)}><strong>{clock(e.call!.at)}</strong><span>Call {state.contacts.find((c) => c.id === e.contactId)?.name ?? 'about a post'}</span></a>)}</>;
 }
-function Season() {
-  const { state, href, kept, open } = useStore(), use = dayUse(leadsFor(state)), clash = new Set(contests(state).map((c) => c.day)), last = use.at(-1)?.day ?? TODAY, months: string[] = [];
-  const by = new Map<string, Lead[]>(); for (const u of use) for (const l of u.leads) { const w = weekendOf(u.day), have = by.get(w) ?? []; if (!have.includes(l)) by.set(w, [...have, l]); }
-  for (let m = TODAY.slice(0, 7); months.length < 10 || m <= weekendOf(last).slice(0, 7); m = nextMonth(m)) months.push(m);
-  return <>
-    <div className="season" role="group" aria-label="Season by weekend">{months.map((m) => {
-      const sats: string[] = []; let d = weekendOf(`${m}-01`); if (d < `${m}-01`) d = addDays(d, 7); for (; d.slice(0, 7) === m; d = addDays(d, 7)) sats.push(d);
-      const any = sats.some((s) => by.has(s));
-      return <section key={m} className={any ? '' : 'bare'}><h2>{month(`${m}-01`, true)}<small>{m.slice(0, 4)}</small></h2><ol>{sats.map((sat) => {
-        const here = [...(by.get(sat) ?? [])].sort(order), sun = addDays(sat, 1), hot = [addDays(sat, -5), addDays(sat, -4), addDays(sat, -3), addDays(sat, -2), addDays(sat, -1), sat, sun].filter((x) => clash.has(x)), past = sun < TODAY;
-        return <li key={sat} className={`${here.length ? 'has' : ''} ${hot.length ? 'care' : ''} ${past ? 'past' : ''}`}><p className="wk">{dayNum(sat)}–{dayNum(sun)}</p>
-          {here.slice(0, 3).map((l) => <Entry key={l.id} l={l} />)}
-          {here.length > 3 && <span className="rest">and {here.length - 3} more</span>}
-          {hot.map((x) => <a key={x} className="link cmp" href={href('calendar', x)} aria-label={`Compare ${use.find((u) => u.day === x)!.leads.length} for ${weekday(x)} ${dayNum(x)}`}>Compare {use.find((u) => u.day === x)!.leads.length}</a>)}
-          {!past && !here.length && <button className="addday" aria-label={`New enquiry for ${longDate(sat)}`} onClick={() => { kept.set('add:day', sat); open('add'); }}><Plus aria-hidden className="i" /></button>}</li>;
-      })}</ol>{!any && <p className="none">Nothing recorded</p>}</section>;
-    })}</div>
-    <Undated />
-  </>;
-}
 
 /** Everybody with an enquiry or a quote and no day yet. */
-function Undated({ top }: { top?: boolean }) {
+function Undated() {
   const { state, href } = useStore(), undated = leadsFor(state).filter((l) => l.row?.event && !l.day);
-  return undated.length > 0 && <section className={`tray ${top ? 'top' : ''}`}><h2>Waiting for a date <span className="n">{undated.length}</span></h2><ul>{undated.slice(0, 12).map((l) => <li key={l.id}><a className="ent asked" href={href('record', l.id)}><strong>{l.name}</strong><span>{l.title}</span></a></li>)}</ul>{undated.length > 12 && <p className="hint">and {undated.length - 12} more in People</p>}</section>;
+  return undated.length > 0 && <section className="tray top"><h2>Waiting for a date <span className="n">{undated.length}</span></h2><ul>{undated.slice(0, 12).map((l) => <li key={l.id}><a className="ent asked" href={href('record', l.id)}><strong>{l.name}</strong><span>{l.title}</span></a></li>)}</ul>{undated.length > 12 && <p className="hint">and {undated.length - 12} more in People</p>}</section>;
 }
 
 /** One day of the month or the week: its openings, its calls by time and who wants it. The week has room for everybody and says why a day is closed or special. */
@@ -77,7 +57,7 @@ function Cell({ d, u, care, out = false, wide = false }: { d: string; u?: DayUse
 /** Monday to Sunday. A job has a day and no clock time, so only calls say when. */
 function Week() {
   const { state } = useStore(), now = monday(TODAY), [w, setW] = useKept('c:week', now), use = new Map(dayUse(leadsFor(state)).map((u) => [u.day, u])), clash = new Set(contests(state).map((c) => c.day)), days = [...Array(7).keys()].map((i) => addDays(w, i));
-  return <><Undated top />
+  return <><Undated />
     <section className="month days7"><header><button className="btn icon" aria-label="Week before" disabled={w <= now} onClick={() => setW(addDays(w, -7))}><ChevronLeft aria-hidden className="i" /></button><h2 aria-live="polite">{shortDate(w)} to {shortDate(days[6])}</h2><button className="btn icon" aria-label="Week after" onClick={() => setW(addDays(w, 7))}><ChevronRight aria-hidden className="i" /></button>{w !== now && <button className="btn quiet" onClick={() => setW(now)}>This week</button>}</header>
       <ol>{days.map((d) => <li key={`h${d}`} aria-hidden className="dow">{weekday(d)}</li>)}{days.map((d) => <Cell key={d} d={d} u={use.get(d)} care={clash.has(d)} wide />)}</ol></section></>;
 }

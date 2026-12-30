@@ -94,12 +94,13 @@ export async function restart() {
   try { await del('/conversation'); if (here === where) { notes = []; set({ items: state.items.filter((x) => x.kind === 'run' && !over(x.run)) }); } return true; }
   catch (e) { if (here === where) add({ kind: 'bot', text: said(e), bad: true }); return false; }
 }
-export async function ask(text: string, record = openRecord()) {
+/** `page` is the name of the page that is open, never a person's name: who is open goes by `record`. */
+export async function ask(text: string, record = openRecord(), page = '') {
   if (state.thinking || !text.trim()) return;
   dispatchEvent(new Event('agent-open')); // a question can come from a page while the panel is closed
   add({ kind: 'me', text: text.trim().slice(0, 4000) }); set({ thinking: true });
   const here = where, began = performance.now(), before = get<{ messages: Said[] }>('/conversation').then((x) => new Set(x.messages.map((m) => m.id)), () => null);
-  const messages = [...notes.map((t) => ({ role: 'page', text: t })), { role: 'user', text: text.trim().slice(0, 4000) }];
+  const messages = [...notes.map((t) => ({ role: 'page', text: t })), ...(page ? [{ role: 'page', text: `The page that is open: ${page}.` }] : []), { role: 'user', text: text.trim().slice(0, 4000) }];
   try {
     const a = await post<{ reply: string; leads: FoundLead[]; open?: string[]; search: Search | null; draft: string | null; draft_for?: string | null; actions?: Action[] }>('/chat', { messages, search_running: searching(), ...(record && { record_id: record }) });
     if (here !== where) return;

@@ -55,7 +55,7 @@ input:not([type=checkbox], [type=radio]), select, textarea { border-color: var(-
   /* Pipeline and Calendar */
   .board .lanes > section { background: var(--sunken); border-width: 1px; padding: 10px 8px; gap: 8px; } .board .lanes li { border-color: var(--line); box-shadow: var(--shade); } .board .lanes li:hover { border-color: var(--border); } .lanes h2 { font-size: 15px; } .lanes header p, .lanes .reason { font-size: 13.5px; } .board .lanes header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 8px; min-height: 0; }
   .pipeline.list .lanes { gap: 16px; } .pipeline.list .lanes > section { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shade); gap: 0; } .pipeline.list .lanes header { border-bottom-color: var(--line); padding: 12px 16px; } .pipeline.list li { padding: 10px 16px; } .pipeline.list li:last-child { border-bottom: 0; } .pipeline.list .lanes > section > .hint { padding: 12px 16px; }
-  .season { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shade); padding: 0 16px; } .season > section { border-top-color: var(--line); } .season > section:first-child { border-top: 0; } .season h2 { font-size: 15.5px; } .season .wk, .season h2 small { font-size: 13.5px; } .month li:not(.dow, .care, .out) { background: var(--panel); } .versus li { background: var(--panel); border-width: 1px; } .daybar { border: 1px solid var(--line); } .daybar:not(.care, .full, .over, .closed) { background: var(--panel); }
+  .month li:not(.dow, .care, .out) { background: var(--panel); } .versus li { background: var(--panel); border-width: 1px; } .daybar { border: 1px solid var(--line); } .daybar:not(.care, .full, .over, .closed) { background: var(--panel); }
 
   /* Inbox */
   .inbox > * { background: var(--panel); } .talks h1 { font-size: 22px; } .talks .head { gap: 10px 12px; } .talks .head .acts { gap: 8px; } .talks .tabs { padding: 0 14px; justify-content: space-between; } .talks .tabs button { padding: 0 3px; font-size: 13.5px; } .talks .tabs .n { margin-left: 3px; } .talks li a { font-size: 14.5px; border-top-color: var(--line); }
@@ -81,7 +81,7 @@ input:not([type=checkbox], [type=radio]), select, textarea { border-color: var(-
   .whoacts { align-items: center; } .whoacts .owner { display: flex; align-items: center; gap: 8px; font-size: 14px; }
   .board .lanes { grid-template-columns: repeat(5, minmax(168px, 1fr)); }
   .leads .grid:not(.offers) .realname { min-width: 190px; max-width: 320px; } .book .dep .link { white-space: nowrap; } .offers .pay { white-space: nowrap; }
-  .offers .fresh { white-space: nowrap; } .season .ent strong { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
+  .offers .fresh { white-space: nowrap; }
   .thread > header { gap: 12px; padding-inline: 18px; } .thread > header h2 { font-size: 17px; } .reply .next { min-width: 0; } .next .ways3, .next > * { min-width: 0; }
   .cash > div { grid-template-columns: 48px minmax(0, 1fr); }
   /* The menu scrolls by itself, so signing out is always in reach. */

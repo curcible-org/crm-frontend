@@ -1,10 +1,12 @@
 import { Suspense, lazy, useEffect, useRef, useState, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
-import { CalendarDays, ChartNoAxesColumn, Inbox as InboxIcon, Menu as MenuIcon, Plus, Search, Settings as SettingsIcon, Sun, Telescope, Users, X, type LucideIcon } from 'lucide-react';
+import { CalendarDays, ChartNoAxesColumn, ChevronRight, Inbox as InboxIcon, Menu as MenuIcon, Plus, Search, Settings as SettingsIcon, Sun, Telescope, Users, type LucideIcon } from 'lucide-react';
 import { ChatPanel } from './app/ChatPanel.tsx';
 import { Find } from './app/Find.tsx';
 import { Forms } from './app/forms.tsx';
-import { Failsafe, Head, Seal, Toast, todayCount } from './app/parts.tsx';
+import { Avatar, Failsafe, Head, Mark, Menu, Sub, Toast, todayCount } from './app/parts.tsx';
+import { over, useFound } from './app/found.ts';
+import { listOf } from './app/reallead.ts';
 import { PausedNote } from './app/mail.tsx';
 import { Account } from './app/Account.tsx';
 import { mine, quiet } from './app/alerts.tsx';
@@ -18,6 +20,7 @@ import './app/app.css';
 document.documentElement.dataset.theme = localStorage.getItem('theme') === 'dark' ? 'dark' : 'light';
 import './app/stage2.css';
 import './app/work.css';
+import './app/look.css';
 
 // Six places and Settings. Pages about the same thing sit together as tabs under one name.
 const NAV: [string, string, LucideIcon][][] = [
@@ -38,43 +41,64 @@ const FILES = {
 const PAGES: Record<string, ComponentType> = Object.fromEntries(Object.entries(FILES).map(([id, load]) => [id, lazy(() => load().then((page) => ({ default: page })))]));
 /** The page’s own heading and grey lines stay in place while it loads. */
 const Loading = ({ title }: { title: string }) => <div className="page"><Head title={title} /><div className="reading" role="status"><span className="sr">Opening {title}</span><i /><i /><i /><i /></div></div>;
-/** The ones at the bottom of a phone. */
-const SHORT = ['today', 'inbox', 'leads', 'calendar'].map((id) => NAV.flat().find((x) => x[0] === id)!);
+/** The ones at the bottom of a phone. The other three are on the page More. */
+const SHORT = ['today', 'inbox', 'leads', 'finder'].map((id) => NAV.flat().find((x) => x[0] === id)!), BRIEF: Record<string, string> = { finder: 'Find' };
+const MORE: [string, string][] = [['calendar', 'This week, and your own calendar'], ['reports', 'Your numbers'], ['settings', 'Business, Wayland, messages, team, data']];
 /** On a narrow window the chat covers the page, so it comes only when it is asked for. `LAST` is the page it was opened beside. */
 const NARROW = '(max-width: 960px)', BESIDE = 'wayland.beside', LAST = 'wayland:last';
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
-const TITLES: Record<string, string> = { [WAYLAND]: 'Wayland', record: 'Customer record', import: 'Import customers', ...Object.fromEntries([...NAV.flat(), ...Object.values(SUB).flat()].map(([id, label]) => [id, label])) };
+const TITLES: Record<string, string> = { [WAYLAND]: 'Wayland', more: 'More', record: 'Customer record', import: 'Import customers', ...Object.fromEntries([...NAV.flat(), ...Object.values(SUB).flat()].map(([id, label]) => [id, label])) };
+
+/** The pages a phone has no room for in its bar, and what the menu's foot holds on a wide window. */
+function More({ find }: { find: () => void }) {
+  const { href } = useStore();
+  return <div className="page morepage"><Head title="More" />
+    <nav className="card" aria-label="More pages">{MORE.map(([id, sub]) => { const [, label, I] = NAV.flat().find((x) => x[0] === id)!; return <a key={id} className="setnav" href={href(id)}><span className="prepic"><I aria-hidden className="i" /></span><span><strong>{label}</strong><small>{sub}</small></span><ChevronRight aria-hidden className="i" /></a>; })}
+      <button className="setnav" onClick={find}><span className="prepic"><Search aria-hidden className="i" /></span><span><strong>Find someone</strong><small>A customer, an event, a lead or a message</small></span><ChevronRight aria-hidden className="i" /></button></nav>
+    <section className="card acctcard" aria-label="Your account"><Account button="setnav" /></section></div>;
+}
 
 function App({ chat, show }: { chat: boolean; show: (on: boolean) => void }) {
-  const { route, href, state, open, load, kept } = useStore(), [menu, setMenu] = useState(false), [finding, setFinding] = useState(false), Page = PAGES[route.page], me = useMe(), agent = useAgent(), home = route.page === WAYLAND, beside = agent && !home && chat;
+  const { route, href, state, open, load, kept } = useStore(), [finding, setFinding] = useState(false), Page = PAGES[route.page], me = useMe(), agent = useAgent(), home = route.page === WAYLAND, beside = agent && !home && chat, { leads, searches } = useFound(), busy = !!searches?.runs.some((r) => !over(r));
   // A record belongs to the page it was opened from, in the menu and in its way back.
-  if (route.page !== 'record') { kept.set('from', ['settings', 'import'].includes(route.page) ? START : route.page); kept.set('fromId', route.page === 'customers' ? route.id : undefined); }
+  if (route.page !== 'record') { kept.set('from', ['settings', 'import', 'more'].includes(route.page) ? START : route.page); kept.set('fromId', route.page === 'customers' ? route.id : undefined); }
   if (!home) kept.set(LAST, location.hash);
   const at = route.page === 'record' ? (kept.get('from') as string) ?? START : route.page, here = HOME[at] ?? at, tabs = route.page === 'record' ? undefined : SUB[here];
-  const counts: Record<string, number> = load === 'ready' ? { today: todayCount(state), inbox: inbox(state).filter((t) => t.needs).length + state.strays.length } : {};
-  const find = () => { setMenu(false); setFinding(true); };
+  const counts: Record<string, number> = load === 'ready' ? { today: todayCount(state), inbox: inbox(state).filter((t) => t.needs).length + state.strays.length, finder: (leads ?? []).filter((l) => listOf(l) === 'New').length } : {};
+  const find = () => setFinding(true);
   useEffect(() => {
-    const f = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!document.querySelector('dialog[open]')) find(); } if (e.key === 'Escape') setMenu(false); };
+    const f = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!document.querySelector('dialog[open]')) find(); } };
     document.addEventListener('keydown', f); return () => document.removeEventListener('keydown', f);
   }, []);
-  const link = ([id, label, I]: [string, string, LucideIcon]) => <a key={id} href={href(id)} aria-current={here === id ? 'page' : undefined} onClick={() => { setMenu(false); if (route.page === id && !route.id) focusOn('h1'); }}><I aria-hidden className="i" /><span>{label}</span>{counts[id] > 0 && <b aria-label={`${counts[id]} waiting`}>{counts[id]}</b>}</a>;
+  const link = ([id, label, I]: [string, string, LucideIcon], brief = false) => <a key={id} href={href(id)} aria-current={here === id ? 'page' : undefined} onClick={() => { if (route.page === id && !route.id) focusOn('h1'); }}><I aria-hidden className="i" /><span>{(brief && BRIEF[id]) || label}</span>{counts[id] > 0 && <b aria-label={`${counts[id]} waiting`}>{counts[id]}</b>}</a>;
+  const place = NAV.flat().find(([id]) => id === here)?.[1] ?? TITLES[here] ?? TITLES[route.page] ?? '';
   const places = tabs && <nav className="places" aria-label={`In ${NAV.flat().find((x) => x[0] === here)![1]}`}>{tabs.map(([id, label]) => <a key={id} href={href(id)} aria-current={route.page === id ? 'page' : undefined}>{label}</a>)}</nav>;
-  const page = <main key={`${route.page}/${['inbox', 'settings'].includes(route.page) ? '' : route.id ?? ''}`}><PausedNote page={route.page} />{places}{Page ? <Suspense fallback={<Loading title={TITLES[route.page]} />}><Page /></Suspense> : <div className="page"><h1 tabIndex={-1}>There is no page here</h1><a className="btn" href={href(START)}>Go to {TITLES[START]}</a></div>}</main>;
+  const page = <main key={`${route.page}/${['inbox', 'settings'].includes(route.page) ? '' : route.id ?? ''}`}><PausedNote page={route.page} /><Sub.Provider value={places}>{route.page === 'more' ? <More find={find} /> : Page ? <Suspense fallback={<Loading title={TITLES[route.page]} />}><Page /></Suspense> : <div className="page"><h1 tabIndex={-1}>There is no page here</h1><a className="btn" href={href(START)}>Go to {TITLES[START]}</a></div>}</Sub.Provider></main>;
+  // What Wayland did by itself opens in its panel, beside whatever page is open.
+  const did = () => { kept.set('chat:tab', 'did'); dispatchEvent(new Event('agent-open')); dispatchEvent(new Event('agent-did')); };
   return <div className="stage">
     <button className="skip" onClick={() => focusOn('h1')}>Skip to the page</button>
-    <div className={`app ${agent ? `first ${beside ? 'withpage' : ''}` : ''}`}>
-      <aside className={`side ${menu ? 'on' : ''}`} id="menu">
-        <a className="home" href={href(START)} onClick={() => setMenu(false)}><Seal name={me.workspace.name} /><span>{me.workspace.name}</span></a>
-        <div className="sidetop"><button className="btn add" onClick={() => { setMenu(false); open('add'); }}><Plus aria-hidden className="i" /><span>New enquiry</span></button><button className="finder1" onClick={find}><Search aria-hidden className="i" /><span>Find someone</span><kbd aria-hidden>{MAC ? '⌘' : 'Ctrl'} K</kbd></button></div>
-        <nav aria-label="Main">{NAV.map((g, i) => <div key={i}>{g.map(link)}</div>)}</nav>
-        <Account />
+    <div className={`app ${agent ? 'first' : ''} ${beside ? 'withpage' : ''} ${home ? 'whole' : ''}`}>
+      <aside className="rail" aria-label="Main menu">
+        <button className="add" onClick={() => open('add')}><Plus aria-hidden className="i" /><span>New enquiry</span></button>
+        <nav aria-label="Main">{NAV.flat().map((x) => link(x))}</nav>
+        <Menu className="acct" label={<><Avatar name={me.user.name} /><span className="sr">{me.user.name}, {me.workspace.name}: account</span></>}><p className="acctname"><strong>{me.workspace.name}</strong></p><Account /></Menu>
       </aside>
-      {/* The page has its own frame, so it lays itself out for the room Wayland leaves it. */}
-      {!agent ? page : !home && <div className="pane">{page}</div>}
-      {(home || beside) && <ChatPanel home={home} shut={() => show(false)} />}
-      <nav className="bottom" aria-label="Main, short">{SHORT.map(link)}<button aria-expanded={menu} aria-controls="menu" onClick={() => setMenu(!menu)}>{menu ? <X aria-hidden className="i" /> : <MenuIcon aria-hidden className="i" />}<span>{menu ? 'Close' : 'More'}</span></button></nav>
+      <div className="mainw">
+        <header className="topbar">
+          <span className="tbtitle" aria-hidden>{place}</span>
+          <button className="search" title={`Find a person or a page (${MAC ? '⌘' : 'Ctrl'} K)`} onClick={find}><Search aria-hidden className="i" /><span>Find a person or a page</span></button>
+          <span className="tbgap" />
+          {agent && <button className={`status ${busy ? 'busy' : ''}`} aria-label={`Wayland is ${busy ? 'working' : 'up to date'}. See what it did`} onClick={did}><i aria-hidden className="live" /><span aria-hidden>{busy ? 'Wayland is working' : 'Wayland is up to date'}</span></button>}
+          {agent && (home ? <a className="btn askw on" aria-current="page" href={(kept.get(LAST) as string) || href(START)}><span className="wsmark" aria-hidden><Mark size={15} /></span>Ask Wayland</a>
+            : <button className={`btn askw ${beside ? 'on' : ''}`} aria-pressed={!!beside} onClick={() => show(!chat)}><span className="wsmark" aria-hidden><Mark size={15} /></span>Ask Wayland</button>)}
+        </header>
+        {/* The page has its own frame, so it lays itself out for the room Wayland leaves it. */}
+        <div className="workarea">{!home && <div className="pane">{page}</div>}{(home || beside) && <ChatPanel home={home} shut={() => show(false)} page={route.page === 'record' ? place : NAV.flat().find(([id]) => id === route.page)?.[1] ?? TITLES[route.page] ?? place} />}</div>
+        <nav className="bottombar" aria-label="Main, short">{SHORT.map((x) => link(x, true))}<a href={href('more')} aria-current={['more', ...MORE.map((m) => m[0])].includes(here) ? 'page' : undefined}><MenuIcon aria-hidden className="i" /><span>More</span></a></nav>
+      </div>
     </div>
-    <Toast />{finding && <Find shut={() => setFinding(false)} />}
+    <Toast />{finding && <Find shut={() => setFinding(false)} pages={Object.entries(TITLES).filter(([id]) => id in FILES && id !== 'record')} />}
   </div>;
 }
 
@@ -99,7 +123,7 @@ function Root() {
   const [route, set] = useState(read), trail = useRef<{ hash: string; top: number; link: string }[]>([]), first = useRef(true);
   // A page has the whole width until somebody asks Wayland. Then the chat stays beside every page until it is closed.
   const wants = () => !matchMedia(NARROW).matches && localStorage.getItem(BESIDE) === 'yes', [chat, setChat] = useState(wants);
-  const show = (on: boolean) => { setChat(on); if (!matchMedia(NARROW).matches) localStorage.setItem(BESIDE, on ? 'yes' : 'no'); if (on) setTimeout(() => document.querySelector<HTMLElement>('.chat header h2')?.focus(), 40); else focusOn('.agentopen'); };
+  const show = (on: boolean) => { setChat(on); if (!matchMedia(NARROW).matches) localStorage.setItem(BESIDE, on ? 'yes' : 'no'); if (on) setTimeout(() => document.querySelector<HTMLElement>('.chat header h2')?.focus(), 40); else focusOn('.topbar .askw'); };
   useEffect(() => {
     const at = () => (location.hash.length > 2 ? location.hash : ''), named = (hash: string) => hash || `#/${START}`, main = () => document.querySelector<HTMLElement>('.stage main');
     let now = at(), top = 0, link = '', back: { top: number; link: string } | null = null;

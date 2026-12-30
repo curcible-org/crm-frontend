@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ArrowUp, Check, ChevronDown, CircleAlert, Copy, ExternalLink, Globe, LoaderCircle, Mail, Maximize2, Minimize2, Minus, PenLine, Phone, Search, SquarePen, Star, User, X, type LucideIcon } from 'lucide-react';
+import { ArrowUp, Check, ChevronDown, CircleAlert, Copy, ExternalLink, Eye, Globe, LoaderCircle, Mail, Maximize2, Minimize2, Minus, PenLine, Phone, Search, SquarePen, Star, User, X, type LucideIcon } from 'lucide-react';
 import { labelOf } from '../core/rules.ts';
 import { contactBasis } from './basis.ts';
 import { Decide } from './Opportunities.tsx';
@@ -13,7 +13,7 @@ import { useMe } from './session.ts';
 import { Mark, Seg, Warnings } from './parts.tsx';
 import { freshLeads, loadFound, useFound } from './found.ts';
 import { fillWords, useKept, useStore } from './store.tsx';
-import { sourceName, ask, begin, clients, decline, edit, full, loadChat, over, propose, restart, service, useLeadChat, words, type FoundLead, type Item, type Run, type Search as Wanted } from './leadchat.ts';
+import { sourceName, ask, begin, clients, decline, edit, full, loadChat, openRecord, over, propose, restart, service, useLeadChat, words, type FoundLead, type Item, type Run, type Search as Wanted } from './leadchat.ts';
 import { saidIt, town, web } from './reallead.ts';
 
 export const TIPS: [string, LucideIcon][] = [['What needs me today?', Star], ['Which leads should I call first?', Phone], ['Draft a message to my top lead', PenLine], ['Find new clients for me', Search]];
@@ -124,32 +124,37 @@ function Edge({ width, set }: { width: number | null; set: (w: number | null) =>
 }
 
 /** The assistant. It sits to the right of the open page, and can be opened as a whole page of its own. */
-export function ChatPanel({ home, shut }: { home: boolean; shut: () => void }) {
+export function ChatPanel({ home, shut, page = '' }: { home: boolean; shut: () => void; /** the name of the page beside it */ page?: string }) {
   const { items, thinking, offline: cut } = useLeadChat(), { leads, offline: unread } = useFound(), saved = leads?.length ?? null, offline = cut || unread, [text, type] = useKept('chat:draft', ''), log = useRef<HTMLDivElement>(null), last = items.at(-1), before = items.at(-2), asked = before?.kind === 'me' ? before.text : '';
   const [width, setWidth] = useState<number | null>(() => Number(localStorage.getItem(WIDTH)) || null);
   useEffect(() => { if (width) localStorage.setItem(WIDTH, String(width)); else localStorage.removeItem(WIDTH); }, [width]);
-  const send = (t: string) => { if (thinking || !t.trim()) return; type(''); void ask(t); };
+  const send = (t: string) => { if (thinking || !t.trim()) return; type(''); void ask(t, rec, home ? '' : page); };
   // A question, from here or from a page, brings the conversation back into view.
   const [tab, setTab] = useKept<'ask' | 'did'>('chat:tab', 'ask');
   useEffect(() => { const f = () => setTab('did'); addEventListener('agent-did', f); return () => removeEventListener('agent-did', f); }, []);
   useEffect(() => { if (thinking) setTab('ask'); }, [thinking]);
   // It opens on today's list. Once somebody has asked something, new things come into view, and a long answer is shown from its start.
-  const { kept, href } = useStore(), Name = home ? 'h1' : 'h2', [working, setWorking] = useKept('w:open', ''), open = home ? { at: working, set: setWorking } : undefined;
+  const { kept, href, state: studio } = useStore(), Name = home ? 'h1' : 'h2', [working, setWorking] = useKept('w:open', ''), open = home ? { at: working, set: setWorking } : undefined;
+  // Who is open beside it: the record of the page, or the one in front on Today. Wayland is asked with that record, so it answers about them.
+  const [, looked] = useState(0);
+  useEffect(() => { const f = () => looked((n) => n + 1); addEventListener('agent-look', f); return () => removeEventListener('agent-look', f); }, []);
+  const rec = home ? undefined : openRecord() ?? ((kept.get('look') as string) || undefined), who = rec ? rowFor(studio, rec)?.who ?? leads?.find((l) => l.id === rec)?.name.split(' | ')[0] : undefined;
+  const forThem = [...(rec && studio.drafts?.[rec] ? ['Make the draft shorter'] : []), 'What do we know about them?', 'What should I say to them?'];
   // The last search once more. Nothing is asked of the assistant, and it starts only after a yes.
   const { searches } = useFound(), w = useMe().workspace, usual = searches && !searches.paused && searches.runs.every(over) ? nextSearch(w, searches.runs) : null, again = usual?.city && usual.services.length && !items.some((x) => x.kind === 'offer') ? usual : null, repeat = again && <button onClick={() => { kept.set('chat:began', true); propose(again); }}><Search aria-hidden className="i" />Search {again.city} for new leads</button>;
   if (thinking) kept.set('chat:began', true); if (!items.length) kept.delete('chat:began');
   useEffect(() => { const el = log.current!; if (!kept.has('chat:began')) return; const b = last?.kind === 'bot' && !thinking ? [...el.querySelectorAll<HTMLElement>('.bot')].at(-1) : null; el.scrollTop = b ? Math.max(0, b.offsetTop - 60) : el.scrollHeight; }, [items.length, thinking]);
   return <section className={`chat ${home ? 'whole' : ''}`} role={home ? 'main' : 'complementary'} aria-label="Wayland, your assistant" style={width ? { '--chat': `${width}px` } as CSSProperties : undefined} onKeyDown={(e) => { if (e.key === 'Escape' && !home) shut(); }}>
     {!home && <Edge width={width} set={setWidth} />}
-    <header><span className="face"><Mark /></span><div><Name className="name" tabIndex={-1}>Wayland</Name><p role="status" className={offline ? 'cut' : ''}>{offline ? 'Not connected' : saved === null ? 'Connecting…' : `${saved} ${saved === 1 ? 'lead' : 'leads'} saved`}</p></div>{offline && <button className="btn small" onClick={() => { loadFound(); void loadChat(); }}>Try again</button>}{items.length > 0 && <button className="btn icon" aria-label="New conversation" title="New conversation" disabled={thinking} onClick={() => void restart()}><SquarePen aria-hidden className="i" /></button>}{home ? <a className="btn icon grow" href={(kept.get('wayland:last') as string) || href('today')} aria-label="Put Wayland beside the page" title="Put Wayland beside the page"><Minimize2 aria-hidden className="i" /></a> : <a className="btn icon grow" href={href('wayland')} aria-label="Open Wayland as a whole page" title="Open Wayland as a whole page"><Maximize2 aria-hidden className="i" /></a>}{!home && <button className="btn icon" aria-label="Close Wayland" title="Close Wayland" onClick={shut}><X aria-hidden className="i" /></button>}</header>
+    <header><span className="face"><Mark /></span><div><Name className="name" tabIndex={-1}>Wayland</Name><p role="status" className={offline ? 'cut' : 'ctx'}>{offline ? 'Not connected' : saved === null ? 'Connecting…' : !home && page ? <><Eye aria-hidden className="i" /><span>Looking at: {[page, who].filter(Boolean).join(', ')}</span></> : `${saved} ${saved === 1 ? 'lead' : 'leads'} saved`}</p></div>{offline && <button className="btn small" onClick={() => { loadFound(); void loadChat(); }}>Try again</button>}{items.length > 0 && <button className="btn icon" aria-label="New conversation" title="New conversation" disabled={thinking} onClick={() => void restart()}><SquarePen aria-hidden className="i" /></button>}{home ? <a className="btn icon grow" href={(kept.get('wayland:last') as string) || href('today')} aria-label="Put Wayland beside the page" title="Put Wayland beside the page"><Minimize2 aria-hidden className="i" /></a> : <a className="btn icon grow" href={href('wayland')} aria-label="Open Wayland as a whole page" title="Open Wayland as a whole page"><Maximize2 aria-hidden className="i" /></a>}{!home && <button className="btn icon" aria-label="Close Wayland" title="Close Wayland" onClick={shut}><X aria-hidden className="i" /></button>}</header>
     {home && <Warnings />}
     <Seg label="Ask Wayland, or see what it did" value={tab} set={setTab} options={[['ask', 'Ask'], ['did', 'What it did']]} />
     {tab === 'did' && <DidList />}
     <div className="chatlog" hidden={tab === 'did'} ref={log} tabIndex={0} role="group" aria-label="Today and the conversation">
       {/* The day's list is the page Today. Beside a page, Wayland opens ready for a question. */}
-      {home ? <Opening home open={open} /> : !items.length && <p className="hint">Ask anything about your business, or say what you did.</p>}
+      {home ? <Opening home open={open} /> : !items.length && <p className="hint">{who ? 'I can see what you have open. Ask about it, or tell me what to change on it.' : 'Ask anything about your business, or say what you did.'}</p>}
       <div className="talked" role="log" aria-label="Conversation">
-      {!items.length && !thinking && <div className="nexts">{TIPS.slice(1).filter(([t]) => !repeat || !t.startsWith('Find')).map(([t, I]) => <button key={t} onClick={() => send(t)}><I aria-hidden className="i" />{t}</button>)}{repeat}</div>}
+      {!items.length && !thinking && <div className="nexts first"><small>{who ? 'For what is open' : 'Try asking'}</small>{who ? forThem.map((t) => <button key={t} onClick={() => send(t)}>{t}</button>) : <>{TIPS.slice(1).filter(([t]) => !repeat || !t.startsWith('Find')).map(([t, I]) => <button key={t} onClick={() => send(t)}><I aria-hidden className="i" />{t}</button>)}{repeat}</>}</div>}
       {items.map((x) => <Row key={x.id} x={x} busy={thinking} open={open} again={x === last && x.kind === 'bot' && x.bad && !x.paused && asked ? () => void ask(asked) : undefined} />)}
       {thinking && <p className="dots" role="status"><i /><i /><i /><span className="sr">Wayland is thinking</span></p>}
       {!thinking && last?.kind === 'bot' && <div className="nexts">{TIPS.filter(([t]) => !items.some((x) => x.kind === 'me' && x.text === t)).slice(0, 2).map(([t]) => <button key={t} onClick={() => send(t)}>{t}</button>)}{repeat}</div>}
