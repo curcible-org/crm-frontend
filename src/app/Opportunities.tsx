@@ -28,7 +28,7 @@ export function Decide({ lead: l, later }: { lead: FoundLead; later?: boolean })
   return <span className="decide">{!l.blocked && <button className="btn small main" disabled={busy} onClick={(e) => void go('takeLead', e.currentTarget)} aria-label={`Take ${name}`}>Take</button>}{later && <button className="btn small" disabled={busy} onClick={(e) => void go('deferLead', e.currentTarget)} aria-label={`Later: ${name}`} title="Set aside for a week">Later</button>}<button className="btn small" disabled={busy} onClick={(e) => void go('dismissLead', e.currentTarget)} aria-label={`Not a fit: ${name}`}>Not a fit</button></span>;
 }
 /** Somebody who asked, or a business that never did. In words, so it does not depend on colour. */
-const Need = ({ l }: { l: FoundLead }) => <b className={`need ${l.intent ?? ''}`} title={needOf(l)}>{l.intent === 'asked' ? 'Asked' : l.intent === 'likely' ? 'May need one' : l.intent === 'cold' ? 'Not asked' : 'Not checked'}</b>;
+const Need = ({ l }: { l: FoundLead }) => <b className={`need ${l.intent ?? ''}`} title={needOf(l)}>{l.intent === 'asked' ? 'Asked' : l.intent === 'likely' ? 'May need one' : l.intent === 'cold' ? 'Potential lead' : 'Not checked'}</b>;
 /** So that two people in a studio don't both write to the same person. */
 const Written = ({ l }: { l: FoundLead }) => (l.outreach_state ? <b className="need">{l.outreach_state === 'sent' ? 'Contacted. ' : 'Check if your email was sent. '}</b> : null);
 /** An amount from the studio's own prices is marked, because the customer did not say it. */
