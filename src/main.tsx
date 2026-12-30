@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useRef, useState, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
+import { flushSync } from 'react-dom';
 import { CalendarDays, ChartNoAxesColumn, ChevronRight, Inbox as InboxIcon, Menu as MenuIcon, Plus, Search, Settings as SettingsIcon, Sun, Telescope, Users, type LucideIcon } from 'lucide-react';
 import { ChatPanel } from './app/ChatPanel.tsx';
 import { Find } from './app/Find.tsx';
@@ -13,6 +14,7 @@ import { mine, quiet } from './app/alerts.tsx';
 import { beforeLeaving, loadMe, spaceOf, useAgent, useMe, useSession } from './app/session.ts';
 import { StoreProvider, focusOn, useStore, type Route } from './app/store.tsx';
 import { inbox } from './core/crm.ts';
+import { turnOf } from './core/motion.ts';
 import { Closing, GATES, Gate, Invite } from './pages/Gate.tsx';
 import { Onboarding } from './pages/Onboarding.tsx';
 import './app/app.css';
@@ -70,7 +72,7 @@ function App({ chat, show }: { chat: boolean; show: (on: boolean) => void }) {
     const f = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!document.querySelector('dialog[open]')) find(); } };
     document.addEventListener('keydown', f); return () => document.removeEventListener('keydown', f);
   }, []);
-  const link = ([id, label, I]: [string, string, LucideIcon], brief = false) => <a key={id} href={href(id)} aria-current={here === id ? 'page' : undefined} onClick={() => { if (route.page === id && !route.id) focusOn('h1'); }}><I aria-hidden className="i" /><span>{(brief && BRIEF[id]) || label}</span>{counts[id] > 0 && <b aria-label={`${counts[id]} waiting`}>{counts[id]}</b>}</a>;
+  const link = ([id, label, I]: [string, string, LucideIcon], brief = false) => <a key={id} href={href(id)} aria-current={here === id ? 'page' : undefined} onClick={() => { if (route.page === id && !route.id) focusOn('h1'); }}><I aria-hidden className="i" /><span>{(brief && BRIEF[id]) || label}</span>{counts[id] > 0 && <b key={counts[id]} aria-label={`${counts[id]} waiting`}>{counts[id]}</b>}</a>;
   const place = NAV.flat().find(([id]) => id === here)?.[1] ?? TITLES[here] ?? TITLES[route.page] ?? '';
   const places = tabs && <nav className="places" aria-label={`In ${NAV.flat().find((x) => x[0] === here)![1]}`}>{tabs.map(([id, label]) => <a key={id} href={href(id)} aria-current={route.page === id ? 'page' : undefined}>{label}</a>)}</nav>;
   const page = <main key={`${route.page}/${['inbox', 'settings'].includes(route.page) ? '' : route.id ?? ''}`}><PausedNote page={route.page} /><Sub.Provider value={places}>{route.page === 'more' ? <More find={find} /> : Page ? <Suspense fallback={<Loading title={TITLES[route.page]} />}><Page /></Suspense> : <div className="page"><h1 tabIndex={-1}>There is no page here</h1><a className="btn" href={href(START)}>Go to {TITLES[START]}</a></div>}</Sub.Provider></main>;
@@ -127,13 +129,18 @@ function Root() {
   useEffect(() => {
     const at = () => (location.hash.length > 2 ? location.hash : ''), named = (hash: string) => hash || `#/${START}`, main = () => document.querySelector<HTMLElement>('.stage main');
     let now = at(), top = 0, link = '', back: { top: number; link: string } | null = null;
-    const scrolled = (e: Event) => { if (e.target === main()) top = main()!.scrollTop; }, clicked = (e: Event) => { link = (e.target as HTMLElement).closest?.('.stage main a[href^="#"]')?.getAttribute('href') ?? ''; };
+    const scrolled = (e: Event) => { if (e.target === main()) top = main()!.scrollTop; }, clicked = (e: Event) => { link = (e.target as HTMLElement).closest?.('.stage main a[href^="#"]')?.getAttribute('href') ?? ''; card(e.target as HTMLElement); };
+    // The card that was pressed is the one that grows into the person's page.
+    const card = (el: HTMLElement) => { document.querySelectorAll<HTMLElement>('.pgrid > li').forEach((li) => li.style.removeProperty('view-transition-name')); el.closest?.<HTMLElement>('.pgrid > li')?.style.setProperty('view-transition-name', 'person'); };
     const f = () => {
       const t = trail.current, to = named(at());
       // Going back to the page before returns to the same place on it, with the cursor on the row that was opened.
       if (t.at(-1)?.hash === to) back = t.pop()!; else { t.push({ hash: named(now), top, link }); back = null; }
-      now = to; top = 0; link = ''; set(read());
-      if (matchMedia(NARROW).matches) setChat(false); // there it covers the whole page
+      const paint = () => { set(read()); if (matchMedia(NARROW).matches) setChat(false); /* there it covers the whole page */ };
+      // The old page turns into the new one where the browser can do that and the person has not asked for less motion.
+      document.documentElement.dataset.turn = turnOf(now, to);
+      if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(() => flushSync(paint)).finished.catch(() => {}); else paint();
+      now = to; top = 0; link = '';
       const go = back; setTimeout(() => { const m = main(); if (!go || !m) return; m.scrollTop = go.top; top = go.top; const a = go.link && m.querySelector<HTMLElement>(`a[href="${CSS.escape(go.link).replace(/\\([#/])/g, '$1')}"]`); if (a) a.focus({ preventScroll: true }); }, 70);
     };
     addEventListener('hashchange', f); document.addEventListener('scroll', scrolled, true); document.addEventListener('click', clicked, true);

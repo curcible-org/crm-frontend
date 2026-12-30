@@ -1,6 +1,6 @@
 // The studio's own mailbox: approving an email to a customer, the follow-ups, the pause, and what does not work.
 import { useEffect, useState } from 'react';
-import { ArrowLeft, CirclePause, CirclePlay, Sparkles } from 'lucide-react';
+import { ArrowLeft, Check, CirclePause, CirclePlay, Sparkles } from 'lucide-react';
 import { STUDIO, shortDate } from '../core/model.ts';
 import { type Row } from '../core/rules.ts';
 import { ApiError, del, get, patch, post, put, said } from './api.ts';
@@ -24,7 +24,7 @@ export function useMail(row: Row) {
 export interface Plan { plan: 'on' | 'none'; on: string; none: string }
 /** Exactly what goes out, and the button that sends it. */
 export function Approve({ row, w, mail, plan, back, done, children }: { row: Row; w: ReturnType<typeof useWrite>; mail: MailOf; plan: Plan; back: () => void; done: () => void; children: (error?: string) => React.ReactNode }) {
-  const { newKey, fresh, kept } = useStore(), e = row.event!, p = `${row.id}:mail:`, f = useSave(p), [key, setKey] = useKept(`${p}key`, newKey), [follow, setFollow] = useKept(`${p}follow`, false), whole = w.text.trim() + mail.ending, x = f.errors;
+  const { newKey, fresh, kept } = useStore(), e = row.event!, p = `${row.id}:mail:`, f = useSave(p), [key, setKey] = useKept(`${p}key`, newKey), [follow, setFollow] = useKept(`${p}follow`, false), whole = w.text.trim() + mail.ending, x = f.errors, [sent, setSent] = useState(0); // the width the button had when the email went, for it to close from
   const send = async () => {
     const ok = await f.save({ next: plan.plan === 'on' ? !plan.on && 'Choose a day.' : !plan.none.trim() && 'Say why no reminder is needed.' }, async () => {
       try {
@@ -34,6 +34,8 @@ export function Approve({ row, w, mail, plan, back, done, children }: { row: Row
     });
     if (!ok) return;
     for (const k of ['learn', 'words', 'copied', 'subject', 'tpl', 'to']) kept.delete(`${row.id}:${k}`);
+    // The button says it went, for a moment. Reading the records again comes after it, as that puts the next thing in this one's place.
+    setSent(f.ref.current?.querySelector<HTMLElement>('.btn.main')?.offsetWidth || 1); if (!matchMedia('(prefers-reduced-motion: reduce)').matches) await new Promise((r) => setTimeout(r, 700));
     await fresh(); done();
   };
   return <form className="preview" ref={f.ref} noValidate onSubmit={(v) => { v.preventDefault(); void send(); }}><FormError text={x?.form ?? x?.subject ?? x?.to} />
@@ -42,7 +44,7 @@ export function Approve({ row, w, mail, plan, back, done, children }: { row: Row
     {mail.follow && <Tick label={`If they do not answer, write again by itself after ${mail.follow.join(' and ')} days`} checked={follow} set={setFollow} />}
     {mail.paused && <p role="status">Sending is paused. An owner can start it again in Settings.</p>}
     <p className="hint">{mail.test ? 'This is the test mailbox: nobody will receive it.' : 'It goes out as soon as you press the button, and cannot be called back.'}</p>
-    <p className="acts"><button className="btn main" type="submit" disabled={f.busy || mail.paused}>{f.busy ? 'Sending' : 'Approve and send'}</button><button type="button" className="btn" disabled={f.busy} onClick={back}><ArrowLeft aria-hidden className="i" />Change the words</button></p></form>;
+    <p className="acts"><button className={`btn main ${sent ? 'ticked' : ''}`} style={sent ? { '--w': `${sent}px` } as React.CSSProperties : undefined} type="submit" disabled={f.busy || !!sent || mail.paused}>{sent ? <><Check aria-hidden className="i" /><span className="sr">Sent</span></> : f.busy ? 'Sending' : 'Approve and send'}</button><button type="button" className="btn" disabled={f.busy || !!sent} onClick={back}><ArrowLeft aria-hidden className="i" />Change the words</button></p></form>;
 }
 export const subjectOf = (w: ReturnType<typeof useWrite>, mail: MailOf, row: Row) => (w.subject ?? (mail.subject || `${row.event!.title}, ${STUDIO}`)).trim();
 /** The assistant writes a first version. It is not told who the customer is. */
@@ -51,7 +53,7 @@ export function Draft({ row, w }: { row: Row; w: ReturnType<typeof useWrite> }) 
   const note = w.drafted && <p className="note" role="status"><span>Wayland wrote this when their message came in. Read it and change what isn’t right. Nothing is sent.</span></p>;
   if (!on) return note || null;
   const ask = async () => { setBusy(true); try { w.use((await post<{ text: string }>(at(row.id, 'draft'))).text, '', 'The assistant wrote this. Read it and change what isn’t right. Nothing is sent.'); } catch (e) { say(said(e), true); } finally { setBusy(false); } };
-  return <>{note}<p className="acts"><button type="button" className="btn" aria-describedby="draftnote" disabled={busy} onClick={() => void ask()}><Sparkles aria-hidden className="i" />{busy ? 'Writing' : w.drafted ? 'Write another draft' : 'Write a draft for me'}</button></p><p className="hint" id="draftnote">Don’t use this when they write about health, money or legal matters. An AI company reads their message, without their name.</p></>;
+  return <>{note}<p className="acts"><button type="button" className="btn" aria-describedby="draftnote" aria-busy={busy} disabled={busy} onClick={() => void ask()}><Sparkles aria-hidden className="i" />{busy ? 'Writing' : w.drafted ? 'Write another draft' : 'Write a draft for me'}</button></p><p className="hint" id="draftnote">Don’t use this when they write about health, money or legal matters. An AI company reads their message, without their name.</p></>;
 }
 /** An email whose fate is not known. Only a person who looks in the mailbox can say. */
 export function Unsettled({ row, mail, again }: { row: Row; mail: MailOf; again: () => void }) {
