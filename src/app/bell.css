@@ -1,0 +1,29 @@
+/* The bell in the top bar and its list. On a phone the list uses the whole page under the bar. */
+.topbar:has(.bell.open) { position: relative; z-index: 26; }
+.bell { position: relative; flex: none; } .bellbtn { position: relative; color: var(--ink); } .bellbtn .i { width: 21px; height: 21px; }
+.belln { position: absolute; top: 1px; right: 0; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; background: var(--brand); color: var(--on-brand); font-size: 12px; font-weight: 700; line-height: 19px; text-align: center; box-shadow: 0 0 0 2px var(--panel); }
+.bellbox { position: absolute; right: 0; top: calc(100% + 10px); z-index: 26; width: 400px; max-height: min(640px, calc(100dvh - 96px)); display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 18px 50px rgb(25 15 18 / .2); overflow: hidden; }
+.bellbox header { flex: none; display: flex; align-items: center; gap: 4px; min-height: 60px; padding: 8px 12px 4px 20px; } .bellbox h2 { flex: 1; font-size: var(--f3); } .bellshut { display: none; }
+.belllist { flex: 1 1 auto; overflow: auto; overscroll-behavior: contain; padding: 0 8px 8px; } .belllist h3 { padding: 10px 12px 4px; font-size: var(--f1); font-weight: 600; color: var(--ink-3); } .belllist ul { list-style: none; margin: 0; padding: 0; }
+.bellnone { padding: 32px 12px; text-align: center; color: var(--ink-3); }
+.noterow { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 56px; padding: 10px 12px; border-radius: 12px; color: var(--ink); text-decoration: none; } .noterow:hover { background: var(--page); }
+.notepic { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--sunken); color: var(--ink-2); } .notepic .i { width: 18px; height: 18px; }
+.noterow.new .notepic { background: var(--sel-bg); color: var(--brand-ink); } .noterow.late .notepic { background: var(--bad-soft); color: var(--bad-ink); } .noterow.care .notepic { background: var(--warn-bg); color: var(--warn-ink); }
+.notetxt { min-width: 0; overflow-wrap: anywhere; } .notetxt b { display: block; font-weight: 500; line-height: 1.35; } .noterow.new .notetxt b { font-weight: 700; } .notetxt small { display: block; font-size: var(--f1); color: var(--ink-3); }
+.noterow time { display: flex; align-items: center; gap: 8px; font-size: var(--f1); color: var(--ink-3); white-space: nowrap; } .noterow.new time::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--brand); }
+.bellbox footer { flex: none; border-top: 1px solid var(--line); padding: 6px 8px; } .bellbox footer .btn { width: 100%; justify-content: flex-start; gap: 8px; }
+@container frame (max-width: 600px) {
+  .bell { position: static; }
+  .bellbox { inset: 100% 0 auto; width: auto; height: calc(100dvh - 100%); max-height: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; padding-bottom: env(safe-area-inset-bottom); transform-origin: 60% 0; }
+  .bellshut { display: inline-flex; } .bellbox header { padding-left: 16px; } .belllist { padding-inline: 4px; }
+  /* The small arrow under the bell, so that the page is seen to hang from it. */
+  .bell.open .bellbtn::after { content: ''; position: absolute; left: calc(50% - 8px); bottom: -13px; width: 16px; height: 16px; rotate: 45deg; background: var(--panel); border: 1px solid var(--line); border-right-color: transparent; border-bottom-color: transparent; border-radius: 3px 0 0; z-index: 27; }
+}
+@media (prefers-reduced-motion: no-preference) { .bellbox { animation: bellopen .16s ease-out; } @keyframes bellopen { from { opacity: 0; transform: translateY(-8px) scaleY(.98); } } }
+
+/* Settings: one row for each kind, a switch for the app and one for email */
+.choices { width: 100%; border-collapse: collapse; } .choices th, .choices td { padding: 10px 0; border-top: 1px solid var(--line); text-align: left; } .choices thead :is(th, td) { border-top: 0; padding-top: 0; font-size: var(--f1); font-weight: 600; color: var(--ink-3); }
+.choices :is(th, td):not(:first-child) { width: 76px; text-align: center; } .choices tbody th { font-size: var(--f2); font-weight: 600; } .choices tbody tr { height: 52px; } .choices small { color: var(--ink-3); font-size: var(--f1); }
+.switch { position: relative; width: 52px; height: 30px; padding: 0; border: 0; border-radius: 15px; background: var(--border); cursor: pointer; vertical-align: middle; transition: background-color .15s; }
+.switch::before { content: ''; position: absolute; inset: -9px 0; } .switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: translate .15s; }
+.switch[aria-pressed=true] { background: var(--ok); } .switch[aria-pressed=true]::after { translate: 22px 0; }

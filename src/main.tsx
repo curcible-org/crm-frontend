@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useRef, useState, type ComponentType } from 
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { CalendarDays, ChartNoAxesColumn, ChevronRight, Inbox as InboxIcon, Menu as MenuIcon, Plus, Search, Settings as SettingsIcon, Sun, Telescope, Users, type LucideIcon } from 'lucide-react';
+import { Bell } from './app/bell.tsx';
 import { ChatPanel } from './app/ChatPanel.tsx';
 import { Find } from './app/Find.tsx';
 import { Forms } from './app/forms.tsx';
@@ -23,6 +24,7 @@ document.documentElement.dataset.theme = localStorage.getItem('theme') === 'dark
 import './app/stage2.css';
 import './app/work.css';
 import './app/look.css';
+import './app/bell.css';
 
 // Six places and Settings. Pages about the same thing sit together as tabs under one name.
 const NAV: [string, string, LucideIcon][][] = [
@@ -92,6 +94,7 @@ function App({ chat, show }: { chat: boolean; show: (on: boolean) => void }) {
           <button className="search" title={`Find a person or a page (${MAC ? '⌘' : 'Ctrl'} K)`} onClick={find}><Search aria-hidden className="i" /><span>Find a person or a page</span></button>
           <span className="tbgap" />
           {agent && <button className={`status ${busy ? 'busy' : ''}`} aria-label={`Wayland is ${busy ? 'working' : 'up to date'}. See what it did`} onClick={did}><i aria-hidden className="live" /><span aria-hidden>{busy ? 'Wayland is working' : 'Wayland is up to date'}</span></button>}
+          <Bell />
           {agent && (home ? <a className="btn askw on" aria-current="page" href={(kept.get(LAST) as string) || href(START)}><span className="wsmark" aria-hidden><Mark size={15} /></span>Ask Wayland</a>
             : <button className={`btn askw ${beside ? 'on' : ''}`} aria-pressed={!!beside} onClick={() => show(!chat)}><span className="wsmark" aria-hidden><Mark size={15} /></span>Ask Wayland</button>)}
         </header>
