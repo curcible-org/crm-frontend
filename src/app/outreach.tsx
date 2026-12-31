@@ -17,34 +17,33 @@ const path = (l: FoundLead, x: string) => `/leads/${encodeURIComponent(l.id)}/${
 const Out = ({ to, children, cls = 'link' }: { to: string; children: ReactNode; cls?: string }) => <a className={cls} href={to} target="_blank" rel="noopener noreferrer">{children}</a>;
 type P = { lead: FoundLead; /** reads the lead again */ again: () => void };
 
-const FROM = { post: 'They wrote it in their post', hand: 'Added by your business' };
-/** How to reach them, and where each detail comes from. */
+/** How to reach them. */
 export function Contact({ lead: l, again }: P) {
-  const [open, setOpen] = useState(false), p = `${l.id}:contact:`, from = (k: 'name' | 'email' | 'phone' | 'profile') => { const x = l.contact?.from?.[k]; return <small>{x ? FROM[x] : 'Found by the search'}</small>; };
+  const [open, setOpen] = useState(false), p = `${l.id}:contact:`;
   const profile = profileOf(l), site = web(l.website), at = postOf(l), none = !l.email && !l.phone;
   // Puts the number on the phone's dial pad; the person presses call themselves. A 10-digit number is in the US or Canada.
   const dial = `tel:${digits(l.phone ?? '').length === 10 ? '+1' : ''}${(l.phone ?? '').replace(/[^\d+]/g, '')}`;
   if (open) return <Edit lead={l} p={p} shut={() => { setOpen(false); focusOn('.reach h2'); }} again={again} />;
   return <section className="facts reach"><h2 tabIndex={-1}>How to reach them</h2>
-    <dl>{l.contact?.name && <div><dt>Name</dt><dd>{l.contact.name}{from('name')}</dd></div>}
-      {l.phone && <div><dt>Phone</dt><dd><a className="link" href={dial}>{l.phone}</a>{from('phone')}</dd></div>}
-      {l.email && <div><dt>Email</dt><dd>{l.email}{from('email')}</dd></div>}
-      {profile && <div><dt>Profile</dt><dd><Out to={profile}>Open their profile</Out>{from('profile')}</dd></div>}</dl>
+    <dl>{l.contact?.name && <div><dt>Name</dt><dd>{l.contact.name}</dd></div>}
+      {l.phone && <div><dt>Phone</dt><dd><a className="link" href={dial}>{l.phone}</a></dd></div>}
+      {l.email && <div><dt>Email</dt><dd>{l.email}</dd></div>}
+      {profile && <div><dt>Profile</dt><dd><Out to={profile}>Open their profile</Out></dd></div>}</dl>
     {none && <p className="hint">No email or phone number is known.{askedIn(l) && at && ` Open the ${askedIn(l)}, and add what they wrote about themselves.`}</p>}
-    <p className="acts">{l.phone && <a className="btn" href={dial}><Phone aria-hidden className="i" />Call {l.phone}</a>}{askedIn(l) && at ? <Out to={at} cls="btn">Open the {askedIn(l)}</Out> : site && <Out to={site} cls="btn">Open their website</Out>}<button className="btn" onClick={() => setOpen(true)}>{none ? 'Add contact details' : 'Change'}</button></p></section>;
+    <p className="acts">{l.phone && <a className="btn" href={dial}><Phone aria-hidden className="i" />Call</a>}{askedIn(l) && at ? <Out to={at} cls="btn">Open the {askedIn(l)}</Out> : site && <Out to={site} cls="btn">Open their website</Out>}<button className="btn" onClick={() => setOpen(true)}>{none ? 'Add contact details' : 'Change'}</button></p></section>;
 }
 function Edit({ lead: l, p, shut, again }: P & { p: string; shut: () => void }) {
   const f = useSave(p), x = f.errors, [words, setWords] = useKept(`${p}words`, ''), [name, setName] = useKept(`${p}name`, l.contact?.name ?? ''), [email, setEmail] = useKept(`${p}email`, l.email ?? ''), [phone, setPhone] = useKept(`${p}phone`, l.phone ?? ''), [profile, setProfile] = useKept(`${p}profile`, l.social_url ?? '');
   const read = (text: string) => { const got = foundIn(text); setWords(text); if (got.email && !email) setEmail(got.email); if (got.phone && !phone) setPhone(got.phone); };
   const save = async () => { if (await f.save({ phone: !!phone.trim() && digits(phone).length !== 10 && 'Enter a 10-digit number.' }, async () => { await post(path(l, 'contact'), { name, email, phone, profile: profile.trim() || !l.has_profile || l.social_url ? profile : null, words }); return 'Contact details saved. Nothing was sent.'; })) { again(); void loadLeads(); shut(); } };
   return <section className="facts reach"><h2 tabIndex={-1}>How to reach them</h2><form ref={f.ref} noValidate onSubmit={(e) => { e.preventDefault(); void save(); }}><FormError text={x?.form} />
-    {askedIn(l) && <Field label={`Text of their ${askedIn(l)}`} error={x?.words} hint={`Copy it from the ${askedIn(l)}. An email or phone number in it is filled in below. It replaces what the search found.`}>{(a) => <textarea {...a} rows={4} maxLength={5000} value={words} onChange={(e) => read(e.target.value)} />}</Field>}
+    {askedIn(l) && <Field label={`Text of their ${askedIn(l)}`} error={x?.words} hint={`Copy it from the ${askedIn(l)}. An email or phone number in it is filled in below.`}>{(a) => <textarea {...a} rows={4} maxLength={5000} value={words} onChange={(e) => read(e.target.value)} />}</Field>}
     <Field label="Name" error={x?.name}>{(a) => <input {...a} type="text" autoComplete="off" maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
     <Field label="Email address" error={x?.email}>{(a) => <input {...a} type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />}</Field>
     <Field label="Phone number" error={x?.phone}>{(a) => <input {...a} type="tel" autoComplete="off" value={phone} onChange={(e) => setPhone(e.target.value)} />}</Field>
     <Field label="Link to their profile" error={x?.profile} hint={l.has_profile && !l.social_url ? 'We already have one. Type here only to replace it.' : 'Open their name and copy the address.'}>{(a) => <input {...a} type="url" autoComplete="off" value={profile} onChange={(e) => setProfile(e.target.value)} />}</Field>
     <p className="hint">Add only what they shared themselves.</p>
-    <p className="acts"><button className="btn" type="submit" disabled={f.busy}>{f.busy ? 'Saving' : 'Save details'}</button><button className="btn" type="button" onClick={shut}>Back</button></p></form></section>;
+    <p className="acts"><button className="btn" type="submit" disabled={f.busy} aria-busy={f.busy}>{f.busy ? 'Saving' : 'Save details'}</button><button className="btn" type="button" onClick={shut}>Back</button></p></form></section>;
 }
 
 /** The one message to them: written, looked over, approved. Afterwards, what was sent. */
@@ -79,7 +78,7 @@ export function Write({ lead: l, again }: P) {
     setTick(btn.offsetWidth || 1); if (!matchMedia('(prefers-reduced-motion: reduce)').matches) await new Promise((r) => setTimeout(r, 700));
     return words;
   }).then(done);
-  const go = (words: string, label: string, went: string) => <button className={`btn main ${tick ? 'ticked' : ''}`} style={tick ? { '--w': `${tick}px` } as CSSProperties : undefined} disabled={f.busy} onClick={(e) => void send(words, e.currentTarget)}>{tick ? <><Check aria-hidden className="i" /><span className="sr">{went}</span></> : f.busy ? 'Sending' : label}</button>;
+  const go = (words: string, label: string, went: string) => <button className={`btn main ${tick ? 'ticked' : ''}`} style={tick ? { '--w': `${tick}px` } as CSSProperties : undefined} disabled={f.busy} aria-busy={f.busy && !tick} onClick={(e) => void send(words, e.currentTarget)}>{tick ? <><Check aria-hidden className="i" /><span className="sr">{went}</span></> : f.busy ? 'Sending' : label}</button>;
   // One press copies the words and opens their page. It opens only after the copy worked, so nobody arrives there with nothing to paste; where the browser blocks the new tab, the Open button of the next step does it.
   const copy = async () => { let hand = false; try { await navigator.clipboard.writeText(whole); } catch { hand = true; } setByHand(hand); if (!hand && (chat ?? there)) window.open((chat ?? there)!, '_blank', 'noopener,noreferrer'); turn(true); };
   return <section className="facts writeto preview"><h2 tabIndex={-1}>{!look ? 'Write to them' : email ? 'Approve this email' : 'Now send it yourself'}</h2><FormError text={x?.form ?? x?.to} />
@@ -89,7 +88,7 @@ export function Write({ lead: l, again }: P) {
       <div className={wayland ? 'draft' : undefined}>{wayland && <By />}<Field label="Message" hint={`${typed !== null || ai ? '' : writing ? 'Wayland is writing this for them. ' : 'The app wrote this from what it knows about them. '}Read it, and change what isn’t right.`}>{(a) => <textarea {...a} rows={7} maxLength={4500} value={text} aria-busy={writing} placeholder={writing ? 'Wayland is writing…' : undefined} onChange={(e) => { if (!moved) setMeant(who); setBy(wayland && e.target.value.trim() ? 'ai' : 'me'); setText(e.target.value); }} />}</Field></div>
       {l.email && !mail && <p className="hint">No mailbox is connected yet. An owner can do that in Settings, under Email. Copy the message, or <a className="link" href={`mailto:${encodeURIComponent(l.email)}`}>write from your own mailbox</a>.</p>}
       {email && moved && <div role="status"><p>The name or address changed after these words were written. Read them before you send them to {l.email}.</p><p className="acts"><button type="button" className="btn" onClick={() => setMeant(who)}>Use these words</button></p></div>}
-      <p className="acts">{email ? <button className="btn" disabled={!text.trim() || !subject.trim() || !!gap || moved} onClick={() => turn(true)}><Mail aria-hidden className="i" />Look it over</button> : <button className="btn" disabled={!text.trim() || !!gap} onClick={() => void copy()}><Copy aria-hidden className="i" />{chat ? 'Copy and open the chat' : there ? `Copy and open ${app}` : 'Copy the message'}</button>}{agent && <button className="btn" disabled={writing} onClick={() => void write(own ? typed! : '')}><PenLine aria-hidden className="i" />{writing ? 'Wayland is writing' : own ? 'Improve my wording' : ai ? 'Write another' : 'Ask Wayland for a draft'}</button>}{typed === null && ai && <button className="btn quiet" onClick={() => { setText(usual); setBy('me'); }}>Use the usual message</button>}</p>
+      <p className="acts">{email ? <button className="btn" disabled={!text.trim() || !subject.trim() || !!gap || moved} onClick={() => turn(true)}><Mail aria-hidden className="i" />Look it over</button> : <button className="btn" disabled={!text.trim() || !!gap} onClick={() => void copy()}><Copy aria-hidden className="i" />{chat ? 'Copy and open the chat' : there ? `Copy and open ${app}` : 'Copy the message'}</button>}{agent && <button className="btn" disabled={writing} aria-busy={writing} onClick={() => void write(own ? typed! : '')}><PenLine aria-hidden className="i" />{writing ? 'Wayland is writing' : own ? 'Improve my wording' : ai ? 'Write another' : 'Ask Wayland for a draft'}</button>}{typed === null && ai && <button className="btn quiet" onClick={() => { setText(usual); setBy('me'); }}>Use the usual message</button>}</p>
       {gap && <p className="hint" role="status">Fill in {gap} before you go on.</p>}
       {!l.form_link && <p className="hint">An owner can open the website form in Settings. New drafts then have a link to it, and what people send there arrives in your Inbox.</p>}
       <p className="hint">Nothing is sent yet.</p></>

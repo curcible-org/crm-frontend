@@ -2,23 +2,23 @@
 import { useSyncExternalStore } from 'react';
 import { get, post, said } from './api.ts';
 
-/** How good a lead is for this studio. The server works it out, with the reasons and where the amount comes from. */
-export interface Opportunity { score: number; value_low: number | null; value_high: number | null; per?: 'job' | 'hour' | 'day'; currency: string | null; /* whole cents */ basis: 'stated' | 'studio' | 'unknown'; reasons: string[] }
+/** What a lead may pay, and why it fits this business. The server works it out. */
+export interface Opportunity { value_low: number | null; value_high: number | null; per?: 'job' | 'hour' | 'day'; currency: string | null; /* whole cents */ basis: 'stated' | 'studio' | 'unknown'; reasons: string[] }
 export interface Saved { id: string; search: Search; every: 'off' | 'day' | 'week'; next_at?: string | null; /** used this month */ credits?: number; /** why it was skipped or stopped */ note?: string | null }
 export interface FoundLead {
-  id: string; name: string; score: number; reason: string | null; matched_service: string | null; location: string | null; phone: string | null; email: string | null; website: string | null; /** only when somebody of the business typed it */ social_url: string | null;
+  id: string; name: string; /** how well it fits */ match?: 'strong' | 'fair' | 'weak'; /** its place in the server's order, best first */ place?: number; reason: string | null; matched_service: string | null; location: string | null; phone: string | null; email: string | null; website: string | null; /** only when somebody of the business typed it */ social_url: string | null;
   /** what they published to ask for work. Nothing for a business that was only found */ asked_in?: 'post' | 'notice' | null; has_post?: boolean; has_profile?: boolean; has_chat?: boolean;
   intent?: 'asked' | 'likely' | 'cold' | null; proof?: string | null; created_at?: string; posted_at?: string | null;
   status?: 'new' | 'taken' | 'deferred' | 'dismissed'; revisit_on?: string | null; blocked?: boolean; event_id?: string | null; their_words?: string | null; facts?: string | null; opportunity?: Opportunity | null; wanted_on?: string | null; /** asked, fits, and nobody has opened or handled it yet */ good_new?: boolean;
-  /** their name, and where a detail is from when it is not from the search */ contact?: { name: string | null; from?: Partial<Record<'name' | 'email' | 'phone' | 'profile', 'post' | 'hand'>> } | null;
+  contact?: { name: string | null } | null;
   outreach_state?: 'sending' | 'sent' | 'unknown' | null; /** the first message as the assistant wrote it */ draft?: string | null; outreach?: Outreach | null; /** the studio's enquiry form, while it is open */ form_link?: string | null; /** the studio's mailbox. Nothing without one */ mail?: { from: string; footer: string; test: boolean } | null;
 }
 /** The message to them, as it was approved. */
 export interface Outreach { channel: 'email' | 'by_hand'; to: string | null; from: string | null; subject: string | null; text: string; by: string; at: string; test: boolean }
 export interface Search { type: 'individual' | 'business'; city: string; radius_miles: number; services: string[]; details?: string; target_clients?: string[]; experience_level?: string | null; portfolio_url?: string | null }
 export type Stage = 'planning' | 'searching' | 'checking' | 'scoring' | 'done';
-export interface Run { run_id: string; status: string; errors: string[]; /** how far it is, from 0 to 100 */ progress?: { stage: Stage; percent: number; /** it waits for its turn, and is ready in about so long */ minutes?: number }; /** some of it did not work, so leads can be missing */ partial?: boolean; /** why finds were left out, and how many */ left_out?: Record<string, number>; created_at: string; finished_at: string | null; search?: Search | null; /** what it took. Nothing while that is not known */ credits?: number | null; new_leads?: number; leads?: FoundLead[] }
-export interface Searches { runs: Run[]; credits: { left: number; most: number; /** set aside for the search that runs now */ held?: number }; /** new ones that searches brought */ leads: { week: number; week_most: number; month: number; month_most: number }; /** the credits that one search can take at most */ search_most: number; saved?: Saved[]; /** the server's sentence, while no search can start */ paused?: string | null }
+export interface Run { run_id: string; status: string; errors: string[]; /** how far it is, from 0 to 100 */ progress?: { stage: Stage; percent: number; /** it waits for its turn, and is ready in about so long */ minutes?: number }; /** some of it did not work, so leads can be missing */ partial?: boolean; created_at: string; finished_at: string | null; search?: Search | null; /** what it took. Nothing while that is not known */ credits?: number | null; new_leads?: number; leads?: FoundLead[] }
+export interface Searches { runs: Run[]; credits: { left: number; most: number; /** set aside for the search that runs now */ held?: number }; /** new ones that searches brought */ leads: { week: number; week_most: number; month: number; month_most: number }; saved?: Saved[]; /** the server's sentence, while no search can start */ paused?: string | null }
 interface Found { leads: FoundLead[] | null; searches: Searches | null; offline: boolean }
 export const count = (n: number) => n.toLocaleString('en-US');
 export const over = (r: Run) => r.status === 'completed' || r.status === 'failed';
@@ -38,7 +38,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 export async function loadLeads() {
   const here = where, turn = ++asked;
   try {
-    const leads = await still(get<FoundLead[]>('/leads')); if (turn < shown) return; // a late answer never replaces a newer one
+    const leads = (await still(get<FoundLead[]>('/leads'))).map((l, place) => ({ ...l, place })); if (turn < shown) return; // a late answer never replaces a newer one
     shown = turn; if (found.offline || !same(leads, found.leads)) set({ leads, offline: false });
   } catch { if (here === where && turn > shown) set({ offline: true }); }
 }
@@ -108,19 +108,14 @@ export function suggest(kept: Map<string, unknown>, values: Record<string, unkno
 }
 /** Whether somebody has changed something in the form since it was filled in. */
 export const changed = (kept: Map<string, unknown>, keys: string[]) => keys.some((k) => kept.has(k) && JSON.stringify(kept.get(k)) !== JSON.stringify(kept.get(`${k}:suggested`)));
-/** Why finds were left out: "Left out 5: 3 from another country, 2 too old." */
-export function leftOut(r: Run): string {
-  const all = Object.entries(r.left_out ?? {}).sort((a, b) => b[1] - a[1]); return all.length ? `Left out ${all.reduce((n, [, k]) => n + k, 0)}: ${all.map(([w, n]) => `${n} ${w}`).join(', ')}.` : '';
-}
 /** What to read and do next while there are no leads: it depends on how the last search went. */
 export function emptyText(runs: Run[]): [title: string, text: string] {
   const r = runs[0];
   if (!r) return ['No leads found yet', 'Say what you do and where, then press Find leads. The best opportunities come first.'];
   if (!over(r)) return ['Looking for leads', 'They appear here when it is done. You can leave this page.'];
   if (r.status === 'failed') return ['The last search did not work', 'Wait a few minutes, then search again. Your choices are kept.'];
-  const out = leftOut(r), why = out && `${out} `;
-  if (r.partial) return ['Nothing found this time', `${why}Part of the search did not work. Search again later, or ${WIDER}.`];
-  return ['Nothing found this time', `${why}${WIDER[0].toUpperCase()}${WIDER.slice(1)}.`];
+  if (r.partial) return ['Nothing found this time', `Part of the search did not work. Search again later, or ${WIDER}.`];
+  return ['Nothing found this time', `${WIDER[0].toUpperCase()}${WIDER.slice(1)}.`];
 }
 const WIDER = 'try a longer distance, a bigger city nearby or more kinds of work';
 /** What a finished search is missing, in a sentence or two. */

@@ -21,10 +21,10 @@ if (REAL) {
   globalThis.fetch = (async (url: any, init: any = {}) => { const r = await real(url, { ...init, headers: { ...init.headers, cookie: jar } }), c = r.headers.get('set-cookie'); if (c) jar = c.split(';')[0]; return r; }) as typeof fetch;
 }
 const stamp = Date.now().toString(36), password = `practice-${stamp}`, key = () => crypto.randomUUID(), line = (text: string, amount: string, less = false): Typed => ({ text, amount, less });
-/** The password is chosen with the link, which a development backend gives in its answer. */
-const signUp = async ({ password: chosen, ...who }: { name: string; email: string; password: string; studio?: string; invite?: string }) => { const { link } = await post<{ link: string }>('/auth/sign-up', who); await post('/auth/new-password', { access_token: link.split('/').at(-1), password: chosen }); };
+/** The password is chosen with the link, which a server for development gives at once. */
+const signUp = async ({ studio, ...body }: { name: string; email: string; studio?: string; invite?: string }) => { const { link } = await post<{ link: string }>('/auth/sign-up', body); await post('/auth/new-password', { access_token: link.split('/').at(-1), join: !!body.invite, studio, password }); };
 async function studio(tag: string) {
-  jar = ''; await signUp({ name: 'Rae Lin', email: `${tag}-${stamp}@example.com`, password, studio: `${tag} ${stamp}` }); setWorkspace((await get<any>('/me')).workspace.id);
+  jar = ''; await signUp({ name: 'Rae Lin', email: `${tag}-${stamp}@example.com`, studio: `${tag} ${stamp}` }); setWorkspace((await get<any>('/me')).workspace.id);
   await put('/workspace', { services: ['wedding', 'family_portraits'], timezone: 'America/Toronto' }); const sync = new Sync(); await sync.refresh();
   const send = (c: Record<string, unknown>) => sync.run({ key: key(), ...c } as AnyCommand), run = async (c: Record<string, unknown>) => { const r = await send(c); assert.ok(r.ok, `${c.type}: ${r.message} ${JSON.stringify(r.errors)}`); return r; };
   const add = async (name: string, address: string) => { const id = (await run({ type: 'addEnquiry', name, via: 'text', address, celebration: 'Wedding', city: 'Toronto', day: addDays(TODAY, 120), referral: '', words: 'Hello.' })).subjectId!; return id; };
@@ -53,7 +53,7 @@ test('step 1: the price list, and quotes that never change afterwards', only, as
 const bad = (status: number, words: RegExp) => (e: ApiError) => e.status === status && words.test(e.message);
 /** The steps reach the development backends one after the other. */
 const has = async (path: string) => get(path).then(() => true, (e: ApiError) => e.status !== 404);
-async function join(tag: string) { const owner = jar, { link } = await post<{ link: string }>('/invites', { email: `ben-${tag}-${stamp}@example.com`, role: 'member', name: 'Ben Ode', shoots: true }), here = (await get<any>('/me')).workspace.id; jar = ''; await signUp({ name: 'Ben Ode', email: `ben-${tag}-${stamp}@example.com`, password, invite: link.split('/').at(-1) }); const ben = jar; return { as: (who: 'owner' | 'ben') => { jar = who === 'owner' ? owner : ben; setWorkspace(here); } }; }
+async function join(tag: string) { const owner = jar, { link } = await post<{ link: string }>('/invites', { email: `ben-${tag}-${stamp}@example.com`, role: 'member', name: 'Ben Ode', shoots: true }), here = (await get<any>('/me')).workspace.id; jar = ''; await signUp({ name: 'Ben Ode', email: `ben-${tag}-${stamp}@example.com`, invite: link.split('/').at(-1) }); const ben = jar; return { as: (who: 'owner' | 'ben') => { jar = who === 'owner' ? owner : ben; setWorkspace(here); } }; }
 
 test('step 2: who did what, and allowing contact again', only, async (t) => {
   const { sync, send, run, add } = await studio('activity'); if (!(await has('/activity'))) return t.skip('this backend has no activity log');

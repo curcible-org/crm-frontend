@@ -32,12 +32,12 @@ test('a name that a stranger chose cannot stop every public reply', () => {
 });
 test('the password is chosen with the link, which says whose it is', async (t) => {
   await start(t);
-  const { link, status } = await post<any>('/auth/sign-up', { name: 'June', email: 'June@example.com', studio: 'June Studio' }), token = link.split('/').at(-1);
+  const { link, status } = await post<any>('/auth/sign-up', { name: 'June', email: 'June@example.com' }), token = link.split('/').at(-1);
   assert.equal(status, 'confirm_email'); await assert.rejects(get('/me'), (e: ApiError) => e.status === 401);
-  assert.deepEqual(await post('/auth/link', { access_token: token }), { email: 'june@example.com', joins: null });
-  await post('/auth/new-password', { access_token: token, password: 'long-enough-1' }); assert.equal((await get<any>('/me')).workspace.name, 'June Studio');
+  assert.deepEqual(await post('/auth/link', { access_token: token }), { email: 'june@example.com', first: true, joins: null });
+  await post('/auth/new-password', { access_token: token, password: 'long-enough-1', studio: 'June Studio' }); assert.equal((await get<any>('/me')).workspace.name, 'June Studio');
   await assert.rejects(post('/auth/link', { access_token: token }), (e: ApiError) => e.status === 400); // it works once
-  assert.deepEqual(await post('/auth/sign-up', { name: 'X', email: 'owner@example.com', studio: 'X' }), { status: 'confirm_email' }); // says nothing about accounts
+  assert.deepEqual(await post('/auth/sign-up', { name: 'X', email: 'owner@example.com' }), { status: 'confirm_email' }); // says nothing about accounts
 });
 test('nobody becomes an owner without saying yes', async (t) => {
   const api = await start(t); await enter('owner@example.com'); const them = api.spaces.s1.team.find((m: any) => m.user === 'u2')!;

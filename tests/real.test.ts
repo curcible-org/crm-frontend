@@ -18,13 +18,13 @@ if (REAL) {
 }
 type Me = { user: { email: string }; workspace: { id: string; name: string }; workspaces: { id: string }[] };
 const now = Date.now().toString(36), password = `practice-${now}`, key = () => crypto.randomUUID();
+/** The password is chosen with the link, which a server for development gives at once. */
+const signUp = async ({ studio, ...body }: { name: string; email: string; studio?: string; invite?: string }) => { const { link } = await post<{ link: string }>('/auth/sign-up', body); await post('/auth/new-password', { access_token: link.split('/').at(-1), join: !!body.invite, studio, password }); };
 const refused = (status: number) => (e: unknown) => e instanceof ApiError && e.status === status;
 
-/** The password is chosen with the link, which a development backend gives in its answer. */
-const signUp = async ({ password: chosen, ...who }: { name: string; email: string; password: string; studio?: string; invite?: string }) => { const { link } = await post<{ link: string }>('/auth/sign-up', who); await post('/auth/new-password', { access_token: link.split('/').at(-1), password: chosen }); };
 test('every request of the pages is understood by the real backend', only, async (t) => {
   const email = `new-${now}@example.com`;
-  await signUp({ name: 'Rae Lin', email, password, studio: `Studio ${now}` });
+  await signUp({ name: 'Rae Lin', email, studio: `Studio ${now}` });
   await post('/auth/sign-out'); await post('/auth/sign-in', { email, password });
   await post('/auth/reset', { email });
   const me = await get<Me>('/me'); setWorkspace(me.workspace.id);
@@ -38,7 +38,7 @@ test('every request of the pages is understood by the real backend', only, async
     await patch(`/team/${m.id}`, { name: 'Nico Vale', role_title: 'Second photographer', shoots: true });
     await patch('/team/you', { name: 'Rae Lin', role_title: '', shoots: true });
     await get('/team'); await del(`/team/${m.id}`);
-    assert.ok((await get<unknown[]>('/connections')).length);
+    await assert.rejects(get('/connections'), (e: ApiError) => e.status === 404); // only for who runs the service
     await run({ type: 'capacity', usual: 1, most: 2 });
     await run({ type: 'day', day: addDays(TODAY, 90), limit: 0, why: 'Family holiday' }); await run({ type: 'day', day: addDays(TODAY, 90), limit: null, why: '' });
     await run({ type: 'signOff', text: 'Warmly, Rae' });
@@ -90,7 +90,7 @@ test('every request of the pages is understood by the real backend', only, async
     await run({ type: 'dismissLead', leadId: l.id, reason: '' }); await run({ type: 'restoreLead', leadId: l.id });
     await run({ type: 'takeLead', leadId: l.id }); await run({ type: 'untakeLead', leadId: l.id });
     // Somebody known only by a post: its title stands where the name would be, and stays after the name is known.
-    const post1 = leads.find((x) => x.source.startsWith('reddit') && x.status !== 'taken'); assert.ok(post1, 'no post was found');
+    const post1 = leads.find((x) => x.asked_in === 'post' && x.status !== 'taken'); assert.ok(post1, 'no post was found');
     const id = (await run({ type: 'takeLead', leadId: post1.id })).subjectId!, taken = () => sync.state!.events.find((e) => e.id === id)!; assert.equal(taken().contactId, null); assert.ok(taken().headline);
     const title = taken().headline; await run({ type: 'contact', eventId: id, name: 'Grace Moon', channel: 'email', address: 'grace.moon@example.com' }); assert.ok(taken().contactId); assert.equal(taken().headline, title);
     const saved = await post<{ id: string }>('/saved-searches', { search: s.runs[0].search, every: 'off' });
@@ -103,10 +103,8 @@ test('every request of the pages is understood by the real backend', only, async
   await t.test('an invitation, and somebody in two studios', async () => {
     const guest = `guest-${now}@example.com`, made = await post<{ link: string }>('/invites', { email: guest, role: 'member', name: 'Ira Moss', shoots: true }), token = made.link.split('/').at(-1)!, owner = jar;
     jar = ''; assert.equal((await post<{ email: string }>('/invites/look', { token })).email, guest);
-    await signUp({ name: 'Ira Moss', email: guest, password, studio: `Guest ${now}` });
-    // An open invitation comes before a business of their own: somebody else could have signed them up for that one.
-    assert.equal((await post<Me>('/invites/accept', { token })).workspaces.length, 1); await post('/workspaces', { name: `Guest ${now}`, timezone: 'America/Toronto' });
-    const at = await get<Me>('/me'); assert.equal(at.workspaces.length, 2);
+    await signUp({ name: 'Ira Moss', email: guest, studio: `Guest ${now}` });
+    const at = await post<Me>('/invites/accept', { token }); assert.equal(at.workspaces.length, 2);
     const other = at.workspaces.find((w) => w.id !== me.workspace.id)!; assert.equal((await post<Me>('/workspace/switch', { id: other.id })).workspace.id, other.id);
     await assert.rejects(post('/auth/new-password', { access_token: 'not-a-link', password }), (e: ApiError) => e.status < 500 && e.status !== 422);
     jar = owner;
@@ -115,7 +113,7 @@ test('every request of the pages is understood by the real backend', only, async
     type Closed = Me & { workspace: { deleted_on?: string | null } };
     await assert.rejects(post('/workspace/delete', { name: me.workspace.name, password: 'wrong-password' }), (e: ApiError) => e.status !== 401 && /password/i.test(e.message));
     await assert.rejects(post('/workspace/delete', { name: 'Another', password }), (e: ApiError) => e.status === 422 && /name/.test(e.message));
-    await assert.rejects(post('/me/delete', { password }), (e: ApiError) => /only owner/.test(e.message));
+    await assert.rejects(post('/me/delete', { password }), (e: ApiError) => /business/.test(e.message));
     await post('/workspace/delete', { name: me.workspace.name, password });
     await assert.rejects(get('/state'), (e: ApiError) => e.status === 403 && e.code === 'closing');
     const at = await get<Closed>('/me'); assert.equal(at.workspace.id, me.workspace.id); const left = (Date.parse(at.workspace.deleted_on!) - Date.now()) / 864e5; assert.ok(left > 6.9 && left < 7.1);

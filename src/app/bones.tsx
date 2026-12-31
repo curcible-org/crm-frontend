@@ -1,7 +1,7 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 
 /** What stands in a page's place while it is on its way: grey shapes inside the page's own containers, so the page keeps its form and nothing jumps when the real parts arrive. */
-export type Shape = 'rows' | 'today' | 'inbox' | 'cards' | 'table' | 'board' | 'week' | 'month' | 'due' | 'reports' | 'settings' | 'record' | 'person' | 'line' | 'few' | 'notes' | 'form' | 'step';
+export type Shape = 'rows' | 'today' | 'inbox' | 'cards' | 'table' | 'board' | 'week' | 'month' | 'due' | 'reports' | 'settings' | 'record' | 'person' | 'line' | 'figures' | 'few' | 'notes' | 'form' | 'step';
 
 const B = ({ w, h, c }: { w?: number | string; h?: number; c?: string }) => <i className={c ? `bone ${c}` : 'bone'} style={{ width: w, height: h }} />;
 const times = (n: number, f: (i: number) => ReactNode) => Array.from({ length: n }, (_, i) => f(i));
@@ -19,9 +19,9 @@ const DRAW: Record<Shape, () => ReactNode> = {
   rows: () => <div className="bonerows">{times(5, (i) => <div className="boneitem" key={i}>{lines(i)}</div>)}</div>,
   // The card with the one thing to do, and the order and the next jobs beside it
   today: () => <div className="qgrid">
-    <section className="card qneed">{head(180)}
+    <div className="qmain"><section className="card qneed">{head(180)}
       <div className="qwho"><B c="round" w={40} h={40} />{lines(0)}</div>
-      <div className="work"><B c="soft" w="70%" h={88} /><B h={40} /><B h={200} />{buttons}</div></section>
+      <div className="work"><B c="soft" w="70%" h={88} /><B h={40} /><B h={200} />{buttons}</div></section></div>
     <aside className="qside">
       <section className="card">{head(96)}{times(3, (i) => <div className="boneitem" key={i}><B c="round" w={24} h={24} />{lines(i + 1)}</div>)}</section>
       <section className="card">{head(112)}{times(2, (i) => <div className="boneitem" key={i}><B w={48} h={48} />{lines(i + 3)}</div>)}</section></aside></div>,
@@ -42,6 +42,7 @@ const DRAW: Record<Shape, () => ReactNode> = {
   record: () => <><header className="pvhead"><B c="round" w={48} h={48} /><span className="bonecol"><B w={200} h={24} /><B w={260} /></span></header>{person}</>,
   person: () => person,
   line: () => <B c="pill" h={40} />,
+  figures: () => <div className="planleft">{times(3, (i) => <div key={i}><B w={96} h={20} /><B w={72} h={24} /></div>)}</div>,
   // A part of a page that reads by itself: a short list, or a few boxes to fill in with their button
   few: () => <div className="bonecol wide">{times(3, (i) => <span className="bonecol" key={i}><B w={W[i]} h={16} /><B w={W[i + 2]} /></span>)}</div>,
   // The list under the bell
@@ -51,8 +52,29 @@ const DRAW: Record<Shape, () => ReactNode> = {
   form: () => <div className="bonecol wide">{times(2, (i) => <span className="bonecol" key={i}><B w={120 + i * 48} /><B h={40} /></span>)}<B c="pill" w={128} h={40} /></div>,
 };
 
+/** The bones hand over to what they stood for: a copy of them stays above it for one sweep of the light, which wipes them away and uncovers the real parts (data-goes and data-comes in motion.css). */
+function handOver(bones: HTMLElement) {
+  const room = bones.parentElement, before = new Set(room?.children), copy = bones.cloneNode(true) as HTMLElement, { offsetLeft: left, offsetTop: top, offsetWidth: width, offsetHeight: height } = bones;
+  // React takes the bones away and puts the parts in right after this.
+  queueMicrotask(() => {
+    const came = room?.isConnected && !bones.isConnected ? [...room.children].filter((x) => !before.has(x)) : [];
+    if (!room || !came.length) return;
+    copy.dataset.goes = ''; copy.inert = true; copy.removeAttribute('role'); Object.assign(copy.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
+    for (const x of came) x.setAttribute('data-comes', '');
+    room.append(copy);
+    copy.addEventListener('animationend', (e) => { if (e.target !== copy) return; copy.remove(); for (const x of came) x.removeAttribute('data-comes'); });
+  });
+}
 /** `what` is said to a screen reader once. Without it the shapes are decoration beside another status. */
-export const Bones = ({ shape = 'rows', what }: { shape?: Shape; what?: string }) => <div className={`bones b-${shape}`} role={what ? 'status' : undefined}>{what && <span className="sr">Reading {what}</span>}<div aria-hidden>{DRAW[shape]()}</div></div>;
+export function Bones({ shape = 'rows', what }: { shape?: Shape; what?: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = box.current!, born = performance.now();
+    // What is there almost at once, or is out of sight, never showed its bones, so there is nothing to hand over.
+    return () => { if (performance.now() - born > 160 && el.offsetWidth && !matchMedia('(prefers-reduced-motion: reduce)').matches) handOver(el); };
+  }, []);
+  return <div ref={box} className={`bones b-${shape}`} role={what ? 'status' : undefined}>{what && <span className="sr">Reading {what}</span>}<div aria-hidden>{DRAW[shape]()}</div></div>;
+}
 
 const TABS = <nav className="tabs" aria-hidden style={{ overflow: 'hidden' }}>{[96, 120, 84, 104].map((w) => <B key={w} c="pill" w={w} h={32} />)}</nav>;
 const TOOLS = <div className="tools" aria-hidden><B c="pill" w={320} h={40} /><B c="pill" w={128} h={40} /><B c="pill" w={128} h={40} /></div>;
@@ -63,7 +85,7 @@ const PAGE: Record<string, [Shape, string, boolean?]> = { followups: ['due', 'fo
 export function PageBones({ page, title, head, tabs, month }: { page: string; title: string; head: ReactNode; tabs?: ReactNode; month?: boolean }) {
   const what = title.toLowerCase(), h1 = <h1 className="sr" tabIndex={-1}>{title}</h1>;
   if (page === 'today') return <div className="page today">{h1}<header className="dayhead"><div aria-hidden><B w={152} h={16} /><B w={280} h={32} /></div>{tabs && <div className="acts">{tabs}</div>}</header><Bones shape="today" what={what} /></div>;
-  if (page === 'inbox') return <div className="inbox"><section className="talks">{head}{TABS}<div className="find" aria-hidden><B c="pill" h={40} /></div><Bones shape="inbox" what={what} /></section><section className="rec wait"><div className="page record"><Bones shape="record" /></div></section></div>;
+  if (page === 'inbox') return <div className="inbox"><section className="talks">{head}{TABS}<div className="findrow" aria-hidden><div className="find"><B c="pill" h={40} /></div><B c="round" w={40} h={40} /></div><Bones shape="inbox" what={what} /></section><section className="rec wait"><div className="page record"><Bones shape="record" /></div></section></div>;
   if (page === 'record') return <div className="page record">{h1}<Bones shape="record" what={what} /></div>;
   if (page === 'finder') return <div className="page finder">{head}<div aria-hidden><B h={40} /></div><section className="card allleads"><header className="cardhead" aria-hidden><B w={96} h={24} /></header>{TABS}<Bones what={what} /></section></div>;
   if (page === 'import') return <div className="page importing">{head}<Bones shape="step" what={what} /></div>;

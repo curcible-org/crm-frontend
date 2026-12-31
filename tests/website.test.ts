@@ -37,7 +37,7 @@ test('21.2: the same page twice is one enquiry, and changed words are a new one'
 test('21.3 and 21.6: a held one gets the same kind of answer, and a person decides', async (t) => {
   const { sync, path } = await start(t), good = await visit(path, typed()), before = sync.state!.events.length;
   for (const [x, o] of [[{ website: 'x' }, {}], [{}, { old: 1000 }], [{ words: 'http://a http://b http://c' }, {}]] as any[]) { const v = await visit(path, typed(x), o); assert.equal(v.status, 200); assert.deepEqual(Object.keys(v.body), Object.keys(good.body)); }
-  const held = await get<any[]>('/form/held'); assert.deepEqual(held.map((h) => h.why), [['links'], ['fast'], ['hidden']]); await sync.refresh(); assert.equal(sync.state!.events.length, before + 1);
+  const held = await get<any[]>('/form/held'); assert.ok(held.length === 3 && held.every((h) => h.changed === false && !('why' in h))); await sync.refresh(); assert.equal(sync.state!.events.length, before + 1);
   const r = await post<any>(`/form/held/${held[0].id}`, { real: true }); await sync.refresh(); assert.ok(sync.state!.events.some((e) => e.id === r.event_id)); await post(`/form/held/${held[1].id}`, { real: false }); assert.equal((await get<any[]>('/form/held')).length, 1);
   await assert.rejects(post(`/form/held/${held[0].id}`, { real: true }), (e: ApiError) => e.status === 404);
 });

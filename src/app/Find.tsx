@@ -2,7 +2,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { around, index, search, type Hit } from '../core/customers.ts';
-import { LEAVES } from './forms.tsx';
+import { LEAVES } from './parts.tsx';
 import { useFound } from './found.ts';
 import { service } from './leadchat.ts';
 import { useStore } from './store.tsx';
@@ -14,7 +14,14 @@ export function Find({ shut, pages = [] }: { shut: () => void; /** the app's pag
   const { state, load, go } = useStore(), { leads } = useFound(), id = useId(), box = useRef<HTMLDialogElement>(null), list = useRef<HTMLDivElement>(null), [q, setQ] = useState(''), [at, setAt] = useState(0), [whole, setWhole] = useState('');
   const all = useMemo(() => index(state, leads ?? [], service), [state, leads]), t = q.trim().toLowerCase(), found = t.length < 2 ? [] : pages.filter(([, title]) => title.toLowerCase().includes(t)).map(([page, title]): Place => ({ key: `page:${page}`, title, detail: 'Page', page, id: '' })), groups = useMemo((): { group: string; hits: Place[] }[] => [...search(all, q), ...(found.length ? [{ group: 'Pages', hits: found }] : [])], [all, q, found.length]);
   const shown = groups.map((g) => ({ ...g, options: [...g.hits.slice(0, whole === g.group ? MANY : FEW).map((hit): Option => ({ hit })), ...(g.hits.length > FEW && whole !== g.group ? [{ more: g.group, n: g.hits.length }] : [])] })), flat = shown.flatMap((g) => g.options), here = Math.min(at, flat.length - 1), total = groups.reduce((n, g) => n + g.hits.length, 0);
-  useEffect(() => { const d = box.current; if (d && !d.open) d.showModal(); }, []);
+  useEffect(() => {
+    const d = box.current; if (!d || d.open) return; d.showModal();
+    // It unrolls out of the search in the top bar, a field or on a phone an icon, and rolls back into it.
+    const from = document.querySelector('.topbar .search')?.getBoundingClientRect(); if (!from?.width) return;
+    const top = Math.max(8, from.top - 12), left = Math.max(12, Math.min(from.left, innerWidth - d.offsetWidth - 12)), px = (n: number) => `${Math.max(0, n)}px`;
+    d.style.margin = `${top}px auto auto ${left}px`;
+    d.style.setProperty('--cut', `inset(${px(from.top - top)} ${px(left + d.offsetWidth - from.right)} calc(100% - ${px(from.bottom - top)}) ${px(from.left - left)} round 24px)`);
+  }, []);
   useEffect(() => { list.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }); }, [here, whole, q]);
   const choose = (o?: Option) => { if (!o) return; if (o.more !== undefined) { setWhole(o.more); return; } box.current?.close(); go(o.hit.page, o.hit.id || undefined); };
   const key = (e: React.KeyboardEvent) => {

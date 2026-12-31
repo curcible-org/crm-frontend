@@ -7,6 +7,7 @@ import { setTeam, type Member, type Studio } from '../src/core/studio.ts';
 import { files } from './files.ts';
 import { mail } from './mail.ts';
 import { notices } from './notices.ts';
+import { setup } from './setup.ts';
 import { formOf, inside, open, shown } from './website.ts';
 import { dueSteps, ensureWays, later, listOf, owing, told, worthOf } from './stage2.ts';
 import { SAMPLE_NOW, makeStudio } from '../tests/sample.ts';
@@ -14,20 +15,21 @@ import { SAMPLE_NOW, makeStudio } from '../tests/sample.ts';
 type Any = Record<string, any>;
 interface Space { w: Any; state: Studio; version: number; team: Any[]; invites: Any[]; leads: Any[]; runs: Any[]; talk: Record<string, Any[]>; spent: number; saved: Any[]; touched: Record<string, number>; receipts: Record<string, Any>; log: Any[]; offers?: Record<string, string> }
 const CLASH = 'Someone else changed this while you were working. Check it, then save again.';
-const MOST = 0.6; // what one practice search can cost
+const MOST = 1200; // what one practice search can cost
+const PLAN = { name: 'Standard', credits_a_month: 10000, leads_a_week: 5, leads_a_month: 25 };
 export const PASSWORD = 'practice-only-1';
 const digits = (x: string) => x.replace(/\D/g, '').slice(-10), same = (a = '', b = '') => !!a && !!b && (a.includes('@') ? a.toLowerCase() === b.toLowerCase() : digits(a) === digits(b));
 const blank = (): Studio => { const s = makeStudio(); return { ...s, contacts: [], events: [], tasks: [], sources: [], restrictions: [], jobs: [], history: [], threads: {}, bookings: {}, archive: [], moreDays: {}, known: {}, looksAfter: {}, strays: [], partners: [], signOff: '', capacity: { ...s.capacity, days: {} } }; };
 // shortcut: the real backend knows more ways to write one profile.
 const pageOf = (l: Any): string | undefined => l.social_url?.toLowerCase().replace(/^https?:\/\/(www\.|m\.)?|\/$/g, '');
-const lead = (id: string, name: string, x: Any = {}) => ({ id, name, score: 6, reason: 'They hold events in the area.', matched_service: 'events', asked_in: null, has_post: true, has_profile: !!x.social_url, has_chat: false, location: 'Toronto, ON, Canada', phone: null, email: null, website: null, social_url: null, intent: 'cold', proof: null, status: 'new', revisit_on: null, blocked: false, event_id: null, posted_at: null, created_at: '2026-12-13T15:00:00Z', their_words: null, facts: null, opportunity: null, wanted_on: null, ...x });
+const lead = (id: string, name: string, x: Any = {}) => ({ id, name, score: 6, reason: 'They hold events in the area.', matched_service: 'events', asked_in: null, has_post: !!x.asked_in, has_profile: !!x.social_url, has_chat: false, location: 'Toronto, ON, Canada', phone: null, email: null, website: null, social_url: null, intent: 'cold', proof: null, status: 'new', revisit_on: null, blocked: false, event_id: null, posted_at: null, created_at: '2026-12-13T15:00:00Z', their_words: null, facts: null, opportunity: null, wanted_on: null, ...x });
 const worth = (score: number, basis: string, low: number | null, high: number | null, ...reasons: string[]) => ({ opportunity: { score, value_low: low && low * 100, value_high: high && high * 100, per: 'job', currency: low == null ? null : 'CAD', basis, reasons } });
 
 export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
-  const space = (id: string, w: Any, state: Studio, team: Any[]): Space => ({ w: { id, timezone: 'America/Toronto', country: 'CA', currency: 'CAD', allowance_usd: 5, services: [], service_areas: [], portfolio_url: null, lowest: [], ...w }, state: ensureWays({ ...state, receipts: {} }), version: 1, team, invites: [], leads: [], runs: [], talk: {}, spent: 0, saved: [], touched: {}, receipts: {}, log: [] });
+  const space = (id: string, w: Any, state: Studio, team: Any[]): Space => ({ w: { id, timezone: 'America/Toronto', country: 'CA', currency: 'CAD', plan: PLAN, services: [], service_areas: [], portfolio_url: null, lowest: [], ...w }, state: ensureWays({ ...state, receipts: {} }), version: 1, team, invites: [], leads: [], runs: [], talk: {}, spent: 0, saved: [], touched: {}, receipts: {}, log: [] });
   const write = (s: Space, me: Any, kind: string, what: string, subject_id?: string, reason?: string) => { s.log.unshift({ id: `a${s.log.length + 1}`, at: api.now, member_id: me.id, by: me.name, kind, what, subject_id, reason }); };
   const member = (id: string, user: string | null, name: string, role: string, role_title: string) => ({ id, user, name, role, role_title, shoots: true, signs_in: !!user });
-  const users: Any[] = [{ id: 'u1', name: 'Asha Raman', email: 'owner@example.com', password: PASSWORD, at: 's1' }, { id: 'u2', name: 'Kiran Dsouza', email: 'member@example.com', password: PASSWORD, at: 's1' }, { id: 'u3', name: 'Omar Haddad', email: 'empty@example.com', password: PASSWORD, at: 's2' }];
+  const users: Any[] = [{ id: 'u1', name: 'Asha Raman', email: 'owner@example.com', password: PASSWORD, at: 's1' }, { id: 'u2', name: 'Kiran Dsouza', email: 'member@example.com', password: PASSWORD, at: 's1' }, { id: 'u3', name: 'Omar Haddad', email: 'empty@example.com', password: PASSWORD, at: 's2' }, { id: 'u4', name: 'new', email: 'new@example.com', password: PASSWORD, at: 's4' }];
   // In the store nobody is "you": the owner is m1.
   const full = swap(makeStudio(), 'you', 'm1') as Studio;
   for (const e of full.events) if (e.owner && !full.looksAfter[e.id]) full.looksAfter[e.id] = 'm1';
@@ -36,6 +38,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     s1: space('s1', { name: 'Studio North' }, full, [member('m1', 'u1', 'Asha Raman', 'owner', 'Photographer'), member('kiran', 'u2', 'Kiran Dsouza', 'member', 'Photographer'), member('mel', null, 'Mel Tran', 'member', 'Second photographer')]),
     s2: space('s2', { name: 'Studio South' }, blank(), [member('m9', 'u3', 'Omar Haddad', 'owner', '')]),
     s3: space('s3', { name: 'Studio West' }, blank(), [member('m8', 'u1', 'Asha Raman', 'owner', '')]),
+    s4: space('s4', { name: 'My business', onboarded: false }, blank(), [member('m7', 'u4', 'new', 'owner', '')]),
   };
   spaces.s1.w.services = ['wedding', 'events', 'family_portraits'];
   // What the app did by itself, for the panel and the line on Today.
@@ -48,12 +51,12 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     lead('f5', 'Lakeside Club', { phone: '(647) 555-0111', blocked: true }), lead('f6', 'Pine Studio Rentals', { status: 'dismissed' }),
   ];
   const ask = { type: 'individual', city: 'Toronto', radius_miles: 25, services: ['wedding', 'events'], details: '', target_clients: [], experience_level: null, portfolio_url: null };
-  spaces.s1.runs = [{ run_id: 'r1', status: 'completed', errors: [], partial: true, progress: { stage: 'done', percent: 100 }, left_out: {}, created_at: '2026-12-13T14:56:00Z', finished_at: '2026-12-13T15:00:00Z', search: ask, cost_usd: 0.31, new_leads: 6 }]; spaces.s1.spent = 0.31;
-  const sessions: Record<string, string> = {}, links: Record<string, Any> = {}; let n = 1; const id = (p: string) => `${p}${++n}x`;
-  const api = { spaces, users, sessions, now, down: '' as '' | 'before' | 'after', slow: 0, paused: '', invited: false, requests: [] as { method: string; path: string; body: any }[], lastInvite: '' };
+  spaces.s1.runs = [{ run_id: 'r1', status: 'completed', errors: [], partial: true, progress: { stage: 'done', percent: 100 }, created_at: '2026-12-13T14:56:00Z', finished_at: '2026-12-13T15:00:00Z', search: ask, credits: 620, new_leads: 6 }]; spaces.s1.spent = 620;
+  const sessions: Record<string, string> = {}; let n = 1; const id = (p: string) => `${p}${++n}x`;
+  const api = { spaces, users, sessions, now, down: '' as '' | 'before' | 'after', slow: 0, paused: '', invited: false, /** who runs the service */ operators: ['u3'], requests: [] as { method: string; path: string; body: any }[], lastInvite: '' };
   const refuse = (status: number, detail: string, code?: string, more?: Any): never => { throw { status, detail, code, more }; };
 
-  const view = (s: Space, me: Any) => { const { receipts: _, failNextSave: _f, ...state } = swap(s.state, me.id, 'you') as Any; state.money = owing(s.state, api.now.slice(0, 10)); state.due = dueSteps(s.state, api.now.slice(0, 10)); state.checklist = listOf(s.state); state.merges = (state.merges ?? []).map(({ other: _o, ...m }: Any) => m); return { state, version: s.version, now: api.now, team: s.team.map(({ user: _u, ...m }) => ({ ...m, id: m.id === me.id ? 'you' : m.id })) }; };
+  const view = (s: Space, me: Any) => { const { receipts: _, failNextSave: _f, sources: _s, jobs: _j, conditions: _c, seq: _q, mails: _m, ...state } = swap(s.state, me.id, 'you') as Any; state.money = owing(s.state, api.now.slice(0, 10)); state.due = dueSteps(s.state, api.now.slice(0, 10)); state.checklist = listOf(s.state); state.merges = (state.merges ?? []).map(({ other: _o, ...m }: Any) => m); return { state, version: s.version, now: api.now, team: s.team.map(({ user: _u, ...m }) => ({ ...m, id: m.id === me.id ? 'you' : m.id })) }; };
   function command(s: Space, me: Any, c: AnyCommand & Any, seen: number) {
     const answer = (r: Any) => { const { team: _, ...v } = view(s, me); return { ...r, ...v }; }, no = (errors: Record<string, string>, more: Any = {}) => answer({ ok: false, message: Object.values(errors)[0], errors, ...more });
     const was = s.receipts[c.key]; if (was) return was.what === JSON.stringify(c) ? answer({ ok: true, message: 'Already saved. Nothing was repeated.', replayed: true, subject_id: was.subject }) : no({ form: 'This action was already used with different details.' });
@@ -98,19 +101,20 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     if (path === '/auth/sign-up' && method === 'GET') return { invited: api.invited };
     if (path === '/auth/sign-up') { if (api.invited && !body.invite) refuse(403, 'You need an invitation to make an account here.');
       const inv = body.invite && Object.values(spaces).flatMap((s) => s.invites.map((i) => ({ s, i }))).find((x) => x.i.token === body.invite);
-      if (body.invite && !inv) refuse(404, 'This invitation does not work any more.'); 
-      // The password is chosen with the link, and only then a business is made. Somebody with an account gets no link.
-      if (users.some((u) => u.email === body.email.toLowerCase())) return { status: 'confirm_email' };
-      const link = id('link'); links[link] = { ...body, email: body.email.toLowerCase() }; return { status: 'confirm_email', link: `http://127.0.0.1:5190/#/new-password/${link}` };
+      if (body.invite && !inv) refuse(404, 'This invitation does not work any more.'); if (users.some((u) => u.email === body.email.toLowerCase())) return { status: 'confirm_email' }; // somebody with an account gets no link, and nobody is told
+      const u: Any = { id: id('u'), name: body.name, email: body.email.toLowerCase(), password: null, first: true, link: id('link'), invite: inv?.i.token }; users.push(u);
+      return { status: 'confirm_email', link: `http://x/#/${inv ? 'join' : 'new-password'}/${u.link}` };
     }
-    const begin = (link: string) => { const x = links[link], inv = x.invite && Object.values(spaces).flatMap((s) => s.invites.map((i) => ({ s, i }))).find((y) => y.i.token === x.invite); delete links[link];
-      const u: Any = { id: id('u'), name: x.name, email: x.email, password: body.password }; users.push(u);
-      if (inv) { u.at = inv.s.w.id; inv.s.team.push({ ...member(id('m'), u.id, x.name, inv.i.role, ''), shoots: inv.i.shoots }); inv.s.invites = inv.s.invites.filter((x) => x !== inv.i); inv.s.version++; } else { u.at = id('s'); spaces[u.at] = space(u.at, { name: x.studio }, blank(), [member(id('m'), u.id, x.name, 'owner', '')]); }
-      start(u); return { status: 'signed_in' };
-    };
     if (path === '/auth/reset') return {};
-    if (path === '/auth/link') return { joins: Object.values(spaces).find((s) => s.invites.some((i) => i.token === links[body.access_token]?.invite))?.w.name ?? null, email: links[body.access_token]?.email ?? (body.access_token === 'good' ? users[0].email : refuse(400, 'This link does not work any more. Ask for a new one.')) };
-    if (path === '/auth/new-password') { strong(); if (links[body.access_token]) return begin(body.access_token); if (body.access_token !== 'good') refuse(400, 'This link does not work any more. Ask for a new one.'); users[0].password = body.password; start(users[0]); return { status: 'signed_in' }; }
+    if (path === '/auth/link' || path === '/auth/new-password') {
+      const u = body.access_token === 'good' ? users[0] : users.find((x) => x.link && x.link === body.access_token) ?? refuse(400, 'This link has ended. Ask for a new one.');
+      const s = body.join && u.invite && Object.values(spaces).find((x) => x.invites.some((i) => i.token === u.invite));
+      if (path === '/auth/link') return { email: u.email, first: !!u.first, joins: s ? s.w.name : null };
+      strong(); const inv = s && s.invites.find((i: Any) => i.token === u.invite);
+      if (inv) { u.at = s.w.id; s.team.push({ ...member(id('m'), u.id, u.name, inv.role, ''), shoots: inv.shoots }); s.invites = s.invites.filter((x: Any) => x !== inv); s.version++; }
+      else if (u.first && !body.join) { if (!body.studio) refuse(422, 'Enter the name of your business.'); u.name = body.name || u.name; u.at = id('s'); spaces[u.at] = space(u.at, { name: body.studio, ...(body.timezone && { timezone: body.timezone }) }, blank(), [member(id('m'), u.id, u.name, 'owner', '')]); }
+      Object.assign(u, { password: body.password, first: false, link: '', invite: '' }); start(u); return { status: 'signed_in' };
+    }
     const given = () => Object.values(spaces).find((x) => x.invites.some((i) => i.token === body.token)) ?? refuse(404, 'This invitation does not work any more.');
     if (path === '/invites/look') { const s = given(); return { studio: s.w.name, email: s.invites.find((i) => i.token === body.token)!.email }; }
     if (!user) return refuse(401, 'Sign in first.');
@@ -133,9 +137,10 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     const named = q?.headers['x-workspace'];
     if (path !== '/me' && path !== '/workspace/switch' && path !== '/invites/accept' && q && (named ? named !== s.w.id : method !== 'GET')) return refuse(409, 'Another business is open now.', 'other_studio');
     if (s.w.deleted_on && path !== '/me' && path !== '/workspace/switch') return refuse(403, 'This business is being deleted.', 'closing');
-    const me = s.team.find((m) => m.user === user.id)!, owner = () => { if (me.role !== 'owner') refuse(403, 'Only an owner can do this.'); }, who = () => ({ offer: s.offers?.[me.id] ?? null, user: { id: user.id, name: user.name, email: user.email }, workspace: { ...s.w, role: me.role }, workspaces: mine().map((x) => ({ id: x.w.id, name: x.w.name, deleted_on: x.w.deleted_on ?? null, role: x.team.find((m) => m.user === user.id)!.role })) });
-    const real = (x: string) => (x === 'you' ? me.id : x), searches = () => ({ runs: s.runs, spent_usd: s.spent, allowance_usd: s.w.allowance_usd, search_most_usd: MOST, unknown_cost_runs: s.runs.filter((r) => r.cost_usd == null && r.finished_at).length, saved: s.saved, paused: api.paused || null }), weighed = (l: Any) => ({ ...l, opportunity: worthOf(l, s.state) }), shown = (l: Any) => { const { their_words: _t, facts: _f, ...x } = weighed(l); return x; };
-    { const x = inside(s, me, method, path, body, api.now) ?? mail(s, me, method, path, body, api.now) ?? notices(s, me, method, path, body) ?? files(s, me, user, method, path, body, api.now, (kind, what) => write(s, me, kind, what)); if (x !== undefined) return x; }
+    const me = s.team.find((m) => m.user === user.id)!, owner = () => { if (me.role !== 'owner') refuse(403, 'Only an owner can do this.'); }, runs = api.operators.includes(user.id), operator = () => { owner(); if (!runs) refuse(404, 'Not found.'); }, who = () => ({ offer: s.offers?.[me.id] ?? null, ...(runs && { operator: true }), user: { id: user.id, name: user.name, email: user.email }, workspace: { ...s.w, plan: undefined, role: me.role }, workspaces: mine().map((x) => ({ id: x.w.id, name: x.w.name, deleted_on: x.w.deleted_on ?? null, role: x.team.find((m) => m.user === user.id)!.role })) });
+    const real = (x: string) => (x === 'you' ? me.id : x), searches = () => ({ runs: s.runs, credits: { left: PLAN.credits_a_month - s.spent - (s.runs.some((r) => !r.finished_at) ? MOST : 0), most: PLAN.credits_a_month, held: s.runs.some((r) => !r.finished_at) ? MOST : 0 }, leads: { week: 2, week_most: PLAN.leads_a_week, month: 6, month_most: PLAN.leads_a_month }, saved: s.saved, paused: api.paused || null }), weighed = ({ score: _s, run: _r, opened: _o, category: _c, ...l }: Any) => { const o = worthOf(l, s.state), { score = 0, ...rest } = (o ?? {}) as Any; return { ...l, opportunity: o && rest, match: score >= 70 ? 'strong' : score >= 50 ? 'fair' : 'weak' }; }, best = (all: Any[]) => all.map((l) => [l, worthOf(l, s.state)?.score ?? l.score / 100] as const).sort((x, y) => y[1] - x[1]).map(([l]) => l), shown = (l: Any) => { const { their_words: _t, facts: _f, ...x } = weighed(l); return x; };
+    if (path === '/lead-key' || path === '/form/alerts') operator(); if (path === '/form/alerts') return [];
+    { const x = inside(s, me, method, path, body, api.now) ?? mail(s, me, method, path, body, api.now) ?? notices(s, me, method, path, body) ?? setup(s, me, method, path, body) ?? files(s, me, user, method, path, body, api.now, (kind, what) => write(s, me, kind, what)); if (x !== undefined) return x; }
     const [, a, b] = path.split('/');
     switch (`${method} /${a}${b ? '/:id' : ''}`) {
       case 'GET /me': case 'POST /invites/:id': return who();
@@ -144,7 +149,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
       case 'GET /own-calendar': return diaries[user.id] ?? { can_connect: true, on: false, read_at: null, problem: null, partly: false, busy: [] };
       case 'PUT /own-calendar': { const no = 'This link could not be read. Check that it is the private link to your calendar, in iCal format.'; if (!/^(https|webcal):\/\/\S+\.\S+/i.test(String(body.link ?? '').trim())) refuse(422, no, undefined, { errors: { link: no } }); return (diaries[user.id] = { can_connect: true, on: true, read_at: new Date().toISOString(), problem: null, partly: false, busy: [['2026-12-15T09:00', '2026-12-15T10:30'], ['2026-12-17T13:00', '2026-12-17T14:00'], ['2026-12-17T16:30', '2026-12-18T00:00'], ['2026-12-19T00:00', '2026-12-20T00:00'], ['2026-12-27T10:00', '2026-12-27T12:00']] }); }
       case 'DELETE /own-calendar': delete diaries[user.id]; return {};
-      case 'GET /activity/:id': case 'GET /activity': { const app = b === 'app'; if (!app) owner(); const m = query.get('member'), k = query.get('kind'), all = s.log.filter((x) => (app ? x.member_id === null : (!m || x.member_id === real(m)) && (!k || x.kind === k))), from = query.get('before') ? all.findIndex((x) => x.id === query.get('before')) + 1 : 0, page = all.slice(from, from + 50), named = (i: string) => { const p = s.state.contacts.find((x) => x.id === i), e = s.state.events.find((x) => x.id === i), a = s.state.archive.find((x) => x.id === i); return p ? p.name : e ? s.state.contacts.find((x) => x.id === e.contactId)?.name ?? e.headline ?? 'Name not known' : a?.name ?? 'a deleted customer'; }; return { entries: page.map(({ member_id: _m, subject_id, ...x }) => ({ ...x, reason: x.reason ?? null, subject: subject_id ? { id: subject_id, name: named(subject_id) } : null })), more: all.length > from + 50 }; }
+      case 'GET /activity/:id': case 'GET /activity': { const app = b === 'app'; if (!app) operator(); const m = query.get('member'), k = query.get('kind'), all = s.log.filter((x) => (app ? x.member_id === null : (!m || x.member_id === real(m)) && (!k || x.kind === k))), from = query.get('before') ? all.findIndex((x) => x.id === query.get('before')) + 1 : 0, page = all.slice(from, from + 50), named = (i: string) => { const p = s.state.contacts.find((x) => x.id === i), e = s.state.events.find((x) => x.id === i), a = s.state.archive.find((x) => x.id === i); return p ? p.name : e ? s.state.contacts.find((x) => x.id === e.contactId)?.name ?? e.headline ?? 'Name not known' : a?.name ?? 'a deleted customer'; }; return { entries: page.map(({ member_id: _m, subject_id, id, at, what, ...x }) => ({ id, at, what, ...(!app && { ...x, reason: x.reason ?? null }), subject: subject_id ? { id: subject_id, name: named(subject_id) } : null })), more: all.length > from + 50 }; }
       case 'PUT /workspace': owner(); write(s, me, 'settings', `changed ${Object.keys(body).map((x) => x.replaceAll('_', ' ')).join(', ')}`); if (['services', 'service_areas', 'portfolio_url'].some((k) => k in body && JSON.stringify(body[k] ?? null) !== JSON.stringify(s.w[k] ?? null))) s.w.search_changed_at = new Date().toISOString(); Object.assign(s.w, body); s.version++; return who().workspace;
       case 'GET /team': return { members: view(s, me).team, invites: s.invites.map(({ token: _, shoots: _s, name: _n, ...i }) => i) };
       case 'POST /team': owner(); s.team.push(member(id('m'), null, body.name, 'member', body.role_title)); s.version++; return {};
@@ -153,19 +158,20 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
       case 'DELETE /team/:id': { owner(); const m = real(b); s.team = s.team.filter((x) => x.id !== m); const shoots = s.state.events.filter((e) => e.stage === 'booked' && s.state.bookings[e.id]?.by === m).map((e) => ({ event_id: e.id, name: s.state.contacts.find((c) => c.id === e.contactId)!.name, day: e.day })); for (const e of s.state.events) if (s.state.looksAfter[e.id] === m && e.stage !== 'booked') { e.owner = null; delete s.state.looksAfter[e.id]; } s.version++; return { shoots }; }
       case 'POST /invites': { owner(); write(s, me, 'team', 'invited a person'); const token = id('token'); api.lastInvite = token; s.invites = s.invites.filter((x) => x.email !== body.email.toLowerCase()); const i = { id: id('i'), token, email: body.email.toLowerCase(), role: body.role, name: body.name, shoots: body.shoots, expires_at: '2026-12-21T15:00:00Z' }; s.invites.push(i); return { link: `http://127.0.0.1:5190/#/invite/${token}`, expires_at: i.expires_at }; }
       case 'DELETE /invites/:id': owner(); s.invites = s.invites.filter((i) => i.id !== b); return {};
-      case 'GET /connections': return [{ name: 'Claude', connected: true }, { name: 'Lead search', connected: true }];
+      case 'GET /platform': operator(); return { studios: Object.values(spaces).map((x) => ({ name: x.w.name, problems: [], costs: { searches_usd: x.spent / 1000, assistant_usd: 0.08 } })), used: { searches_usd: 0.62, assistant_usd: 0.24 }, limits: { searches_usd: 30, assistant_usd: 30 } };
+      case 'GET /connections': operator(); return [{ name: 'Claude', connected: true }, { name: 'Lead search', connected: true }];
       case 'GET /state': return Number(query.get('since')) === s.version && (query.get('on') ?? api.now.slice(0, 10)) === api.now.slice(0, 10) ? null : view(s, me);
       case 'POST /commands': return command(s, me, body.command, body.seen);
-      case 'GET /leads': return s.leads.map(shown);
+      case 'GET /leads': return best(s.leads).map(shown);
       case 'GET /leads/:id': { const l = s.leads.find((x) => x.id === b); return l ? { ...weighed(l), form_link: formOf(s).on ? `${shown(formOf(s)).link}?l=${l.id}` : null, mail: { from: 'studio@example.com', test: true, footer: `\n\n--\n${s.w.name}\n1 Test Street, Test City\nReply “stop” and we will not write to you again.` } } : refuse(404, 'Not found.'); }
       case 'GET /searches': return searches();
-      case 'GET /searches/:id': { const r = s.runs.find((x) => x.run_id === b); return r ? { ...r, leads: s.leads.filter((l) => l.run === b).map(shown) } : refuse(404, 'Not found.'); }
+      case 'GET /searches/:id': { const r = s.runs.find((x) => x.run_id === b); return r ? { ...r, leads: best(s.leads.filter((l) => l.run === b)).map(shown) } : refuse(404, 'Not found.'); }
       case 'POST /searches': { if (api.paused) refuse(402, api.paused);
-        if (s.runs.some((r) => !r.finished_at)) refuse(409, 'A search is already running. Wait until it is done.'); if (s.spent + MOST > s.w.allowance_usd) refuse(402, 'This month’s allowance is used up. An owner can raise it in Settings.');
-        const r: Any = { run_id: id('r'), status: 'running', errors: [], partial: false, progress: { stage: 'searching', percent: 30 }, left_out: {}, created_at: new Date().toISOString(), finished_at: null, search: body, cost_usd: null, new_leads: 0 }; s.runs.unshift(r);
+        if (s.runs.some((r) => !r.finished_at)) refuse(409, 'A search is already running. Wait until it is done.'); if (s.spent + MOST > PLAN.credits_a_month) refuse(402, 'The credits of this month are used up.');
+        const r: Any = { run_id: id('r'), status: 'running', errors: [], partial: false, progress: { stage: 'searching', percent: 30 }, created_at: new Date().toISOString(), finished_at: null, search: body, credits: null, new_leads: 0 }; s.runs.unshift(r);
         const add = (name: string, x: Any) => { s.leads.push(lead(id('f'), name, { run: r.run_id, created_at: new Date().toISOString(), ...x })); };
         setTimeout(() => add('Garden party in June', { score: 9, good_new: true, intent: 'asked', asked_in: 'post', ...worth(93, 'stated', 1800, 1800, 'They asked an hour ago and name a price.') }), 1500).unref();
-        setTimeout(() => { add('Willow House', { score: 8, email: 'willow@example.com' }); Object.assign(r, { status: 'completed', finished_at: new Date().toISOString(), cost_usd: 0.22, new_leads: 2 }); r.progress = { stage: 'done', percent: 100 }; s.spent += 0.22; }, 9000).unref(); return { run_id: r.run_id };
+        setTimeout(() => { add('Willow House', { score: 8, email: 'willow@example.com' }); Object.assign(r, { status: 'completed', finished_at: new Date().toISOString(), credits: 440, new_leads: 2 }); r.progress = { stage: 'done', percent: 100 }; s.spent += 440; }, 9000).unref(); return { run_id: r.run_id };
       }
       case 'POST /customers/:id': if (path.endsWith('/opened')) return {};
         return refuse(404, 'Not found.');
@@ -176,7 +182,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
           if (path.endsWith('/draft')) { if (l.blocked) refuse(409, 'Do not contact: this person is on your list.'); if (body.text) return { text: `${body.text.trim()} (put better)` }; if (!l.draft || body.again) l.draft = `Hi ${l.contact?.name?.split(' ')[0] ?? 'there'}, I saw what you wrote about ${l.matched_service ?? 'your plans'}. My rate is [your rate]. (practice draft ${(l.drafts = (l.drafts ?? 0) + 1)})`; return { text: l.draft }; }
           if (path.endsWith('/message/settle')) { Object.assign(l, body.sent ? { outreach_state: 'sent' } : { outreach_state: null, outreach: null }); return {}; }
           if (path.endsWith('/message')) { if (l.blocked) refuse(409, 'Do not contact: this person is on your list. Nothing was sent.'); if (l.outreach_state) refuse(409, 'A message to this person is already on record. Nothing was sent.', 'written'); const mail = body.channel === 'email'; Object.assign(l, { outreach_state: 'sent', outreach: { channel: body.channel, to: mail ? body.to : null, from: mail ? 'studio@example.com' : null, subject: mail ? body.subject : null, text: body.text, by: me.name, at: api.now, test: mail } }); return { state: 'sent' }; } } break;
-      case 'POST /saved-searches': owner(); s.saved.push({ id: id('w'), search: body.search, every: body.every, next_at: null, spent_usd: 0 }); return {};
+      case 'POST /saved-searches': owner(); s.saved.push({ id: id('w'), search: body.search, every: body.every, next_at: null, credits: 0 }); return {};
       case 'PATCH /saved-searches/:id': owner(); Object.assign(s.saved.find((x) => x.id === b)!, { every: body.every, next_at: body.every === 'off' ? null : '2026-12-15T12:00:00Z' }); return {};
       case 'DELETE /saved-searches/:id': owner(); s.saved = s.saved.filter((x) => x.id !== b); return {};
       case 'GET /conversation': return { messages: s.talk[user.id] ?? [] };

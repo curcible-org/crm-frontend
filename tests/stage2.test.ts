@@ -13,7 +13,7 @@ import { lineOf, quoteText, quotesOf, total, type Typed } from '../src/core/stag
 let jar = ''; const real = fetch;
 globalThis.fetch = (async (url: any, init: any = {}) => { const r = await real(url, { ...init, headers: { ...init.headers, cookie: jar } }), c = r.headers.get('set-cookie'); if (c) jar = c.split(';')[0]; return r; }) as typeof fetch;
 const enter = async (email: string) => { jar = ''; await post('/auth/sign-in', { email, password: PASSWORD }); setWorkspace((await get<any>('/me')).workspace.id); const sync = new Sync(); await sync.refresh(); return sync; };
-async function start(t: any) { const { api, server } = makeApi(); await new Promise<void>((f) => server.listen(0, '127.0.0.1', f)); setBase(`http://127.0.0.1:${(server.address() as AddressInfo).port}`); t.after(() => { server.closeAllConnections(); server.close(); }); return { api, sync: await enter('owner@example.com') }; }
+async function start(t: any) { const { api, server } = makeApi(); api.operators = ['u1']; await new Promise<void>((f) => server.listen(0, '127.0.0.1', f)); setBase(`http://127.0.0.1:${(server.address() as AddressInfo).port}`); t.after(() => { server.closeAllConnections(); server.close(); }); return { api, sync: await enter('owner@example.com') }; }
 let n = 0; const key = () => `s${++n}`;
 const wedding = (x = {}) => ({ type: 'package' as const, key: key(), name: 'Wedding, 8 hours', service: 'wedding', includes: ['Two photographers', 'One album'], amount: '3,200', currency: 'CAD' as const, ...x });
 const line = (text: string, amount: string, less = false): Typed => ({ text, amount, less });
@@ -49,6 +49,12 @@ test('15.1 and 15.2: every action is in the log once, refused ones are not, and 
   const r = await member.run(add); await member.run(add); await member.run({ type: 'note', key: key(), eventId: r.subjectId!, text: ' ' }); jar = owner; await sync.run(wedding());
   const all = (await get<any>('/activity')).entries, of = (what: string) => all.filter((x: any) => x.what === what); assert.equal(of('added an enquiry').length, 1); assert.equal(of('wrote a note').length, 0); assert.equal(of('added an enquiry')[0].subject.name, 'Grace Holt');
   assert.ok(!/0199|Somewhere|Grace/.test(JSON.stringify(all.map((x: any) => x.what)))); const his = (await get<any>('/activity?member=kiran')).entries; assert.ok(his.length && his.every((x: any) => x.by === 'Kiran Dsouza'));
+});
+test('an owner who does not run the service gets no score, no source and none of the operator’s pages', async (t) => {
+  const { api } = await start(t); api.operators = [];
+  for (const path of ['/activity', '/connections', '/platform', '/lead-key', '/form/alerts']) await assert.rejects(get(path), /Not found/, path);
+  const sent = JSON.stringify([await get('/me'), await get('/state'), await get('/leads'), await get('/leads/f2'), await get('/searches'), await get('/system'), await get('/activity/app')]);
+  assert.doesNotMatch(sent, /"(score|category|left_out|sources|jobs|conditions|mails|operator|plan|kind":"settings)"/);
 });
 test('15.3: a member cannot read the log', async (t) => { await start(t); await enter('member@example.com'); await assert.rejects(get('/activity'), /owner/); });
 test('15.4 and 15.5: lifting one block needs a reason and an owner', async (t) => {

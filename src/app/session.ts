@@ -1,6 +1,7 @@
 // Who is signed in, and in which studio. It lives outside React so a request can end the session from anywhere.
 import { useSyncExternalStore } from 'react';
 import { seenKeys } from '../core/did.ts';
+import type { Profile } from '../core/setup.ts';
 import { setStudio, setTrade } from '../core/model.ts';
 import { openFound } from './found.ts';
 import { setCountry } from './distance.ts';
@@ -10,10 +11,10 @@ import { ApiError, get, onRefused, onSignedOut, post, setWorkspace } from './api
 export type Role = 'owner' | 'member';
 /** The least a studio works for. One for each currency and way of paying. */
 export interface Lowest { currency: 'CAD' | 'USD'; per: 'job' | 'hour' | 'day'; cents: number }
-export interface Workspace { id: string; name: string; role: Role; timezone: string; country: 'CA' | 'US'; currency: 'CAD' | 'USD'; plan: { name: string; credits_a_month: number; leads_a_week: number; leads_a_month: number }; /** false: the server has the assistant and searches off */ assistant?: boolean; /** what they do, such as photographer */ trade?: string; services?: string[]; service_areas?: { city: string; radius_miles: number }[]; portfolio_url?: string | null; lowest?: Lowest[]; /** it is being deleted: until this moment an owner can keep it */ deleted_on?: string | null; /** when the place, the kinds of work or the website last changed */ search_changed_at?: string | null; /** false: the owner has not set the business up with Wayland yet */ onboarded?: boolean; /** who they want to reach, said while setting up */ target_clients?: string[] }
+export interface Workspace { id: string; name: string; role: Role; timezone: string; country: 'CA' | 'US'; currency: 'CAD' | 'USD'; /** false: the server has the assistant and searches off */ assistant?: boolean; /** what they do, such as photographer */ trade?: string; services?: string[]; service_areas?: { city: string; radius_miles: number }[]; portfolio_url?: string | null; lowest?: Lowest[]; /** it is being deleted: until this moment an owner can keep it */ deleted_on?: string | null; /** when the place, the kinds of work or the website last changed */ search_changed_at?: string | null; /** false: the owner has not set the business up with Wayland yet */ onboarded?: boolean; /** who they want to reach, said while setting up */ target_clients?: string[]; /** what else Wayland learnt in that talk, approved by the owner */ profile?: Profile }
 /** The studio of somebody who is in no other, while an owner can still bring it back. */
 export interface Deleted { said: string; name?: string; deleted_on?: string; owners?: string[] }
-export interface Me { user: { id: string; name: string; email: string }; /** somebody asked them to be an owner of the open business too */ offer?: string | null; workspace: Workspace; workspaces: { id: string; name: string; role: Role; deleted_on?: string | null }[] }
+export interface Me { /** runs the service: sees what no customer needs. Missing for everybody else */ operator?: boolean; /** somebody asked them to be an owner of the open business too */ offer?: string | null; user: { id: string; name: string; email: string }; workspace: Workspace; workspaces: { id: string; name: string; role: Role; deleted_on?: string | null }[] }
 interface Session { status: 'loading' | 'out' | 'in' | 'offline' | 'none'; me: Me | null; ended: boolean; left: string; deleted?: Deleted | null } // ended: it stopped while somebody was working. none: signed in, but in no studio. left: why another studio is open now
 
 let session: Session = { status: 'loading', me: null, ended: false, left: '' };
@@ -44,9 +45,9 @@ export const signedIn = async () => { set({ left: '' }); await loadMe(); tell();
 let leaving = async () => {};
 export const beforeLeaving = (f: () => Promise<void>) => { leaving = f; };
 /** The device forgets which step of the app this person saw last. It names no customer, but it says who used which business here. */
-const forgetSeen = (person?: string) => { if (person) for (const s of [localStorage, sessionStorage]) for (const k of seenKeys(Object.keys(s), person)) s.removeItem(k); };
+const forgetSeen = (person?: string, kinds?: string[]) => { if (person) for (const s of [localStorage, sessionStorage]) for (const k of seenKeys(Object.keys(s), person, kinds)) s.removeItem(k); };
 /** Nothing that somebody typed stays for the next person on this computer. */
-const forget = (person?: string) => { typed.clear(); forgetSeen(person); if (typeof sessionStorage !== 'undefined') for (const k of Object.keys(sessionStorage)) if (k.startsWith('setup:')) sessionStorage.removeItem(k); openFound(''); openChat(''); };
+const forget = (person?: string, kinds?: string[]) => { typed.clear(); forgetSeen(person, kinds); if (typeof sessionStorage !== 'undefined') for (const k of Object.keys(sessionStorage)) if (k.startsWith('setup:')) sessionStorage.removeItem(k); openFound(''); openChat(''); };
 export async function signOut() {
   const was = space() || session.status === 'none', person = session.me?.user.id;
   await leaving();
@@ -58,7 +59,7 @@ export async function signOut() {
 /** The studio was closed, or opened again. Every tab asks what is open now. */
 export const studioChanged = async () => { await loadMe(); tell(); };
 /** The account is gone. Nothing of this person stays in the page. */
-export function accountGone() { forget(session.me?.user.id); set({ status: 'out', me: null, ended: false, left: 'Your account was deleted.' }); tell(); }
+export function accountGone() { forget(session.me?.user.id, ['did', 'today']); set({ status: 'out', me: null, ended: false, left: 'Your account was deleted.' }); tell(); }
 export async function switchTo(id: string) { const me = await post<Me>('/workspace/switch', { id }); typed.clear(); location.hash = '#/'; enter(me); tell(); }
 export const changeWorkspace = (workspace: Workspace) => enter({ ...session.me!, workspace, workspaces: session.me!.workspaces.map((w) => (w.id === workspace.id ? { ...w, name: workspace.name } : w)) });
 onSignedOut(() => { if (session.status === 'in') set({ status: 'out', me: null, ended: true }); });
