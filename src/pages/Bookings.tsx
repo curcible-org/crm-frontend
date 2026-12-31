@@ -4,7 +4,7 @@ import { roomOn } from '../core/capacity.ts';
 import { partOf, stepsOf, ticked } from '../core/after.ts';
 import { cash, owedText, unsure } from '../core/payments.ts';
 import { TEAM, daysLeft, leadsFor, memberName } from '../core/studio.ts';
-import { Empty, Head, Pager, Places, Ready, Seg, Tile, Warnings } from '../app/parts.tsx';
+import { Empty, Head, Pager, Places, Ready, Tile, Warnings } from '../app/parts.tsx';
 import { useKept, useStore } from '../app/store.tsx';
 
 const PER_PAGE = 25;
@@ -14,8 +14,8 @@ export function Bookings() {
   const nextOf = (id: string) => { if (!state.bookings[id]?.done) return 'Did this job happen?'; const x = stepsOf(state, id).find((y) => !ticked(state, id, y)); return x ? <>{x.text}<small>{shortDate(x.due)}</small></> : 'Every step is done'; };
   return <><Warnings /><div className="page bookings">
     <Head title="Booked jobs" sub={load === 'ready' ? (all[0] ? `Next job ${daysLeft(all[0].day!)}` : 'No upcoming jobs') : ' '}>
-      <label className="inline"><span className="sr">Who does it</span><select value={by} onChange={(e) => { setBy(e.target.value); setPage(0); }}><option value="">Anybody</option>{TEAM.filter((m) => m.shoots).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
-      <Seg label="Show" value={show} set={(v) => { setShow(v); setPage(0); }} options={[['next', `Upcoming (${all.length})`], ['deposit', `No deposit (${no.length})`], ['after', `After the job (${after.length})`], ['finished', `Finished (${finished.length})`]]} /></Head>
+      <label className="inline"><span className="sr">Who does it</span><select value={by} onChange={(e) => { setBy(e.target.value); setPage(0); }}><option value="">Anybody</option>{TEAM.filter((m) => m.shoots).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label></Head>
+    <nav className="tabs" aria-label="Show">{([['next', 'Upcoming', all], ['deposit', 'No deposit', no], ['after', 'After the job', after], ['finished', 'Finished', finished]] as const).map(([id, name, of]) => <button key={id} aria-pressed={show === id} onClick={() => { setShow(id); setPage(0); }}>{name}<span className="n">{of.length}</span></button>)}</nav>
     <Ready what="bookings" shape="table">{!list.length ? <Empty title={{ next: 'No upcoming jobs', deposit: 'Every deposit is recorded', after: 'Nothing is open after a job', finished: 'No finished jobs yet' }[show]} action={by ? <button className="btn" onClick={() => setBy('')}>Show everybody’s</button> : undefined}>{show === 'next' && !by ? 'A booking appears here when you confirm one on a customer’s record.' : show === 'finished' && !by ? 'A job is finished when it is marked as done and every step is ticked.' : ''}</Empty> : <>
       <table className="grid book"><caption className="sr">Confirmed jobs in date order</caption><thead><tr><th scope="col">Day</th><th scope="col">Customer</th><th scope="col">Event</th><th scope="col">Who does it</th><th scope="col">{past ? 'Next step' : 'Confirmed by'}</th><th scope="col" className="num">Amount</th><th scope="col" className="num">Still owed</th></tr></thead>
         <tbody>{list.slice(at * PER_PAGE, (at + 1) * PER_PAGE).map((l) => { const b = state.bookings[l.id], m = state.money?.[l.id], room = roomOn(state, l.day!); return <tr key={l.id} onClick={(e) => { if (!(e.target as HTMLElement).closest('a, button')) go('record', l.id); }}>

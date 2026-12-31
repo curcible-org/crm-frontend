@@ -8,7 +8,7 @@ import { EXAMPLE, formatCents, readAmount } from '../core/money.ts';
 import { blankLine, quoteText, quotesOf, signed, total, type Typed } from '../core/stage2.ts';
 import { CANCELLED, LOST, isRemote, reachText, type AnyCommand, type CrmCommand } from '../core/crm.ts';
 import { byWhom, TEAM, rowFor, sameDay, stamp, willSay, type BookCommand } from '../core/studio.ts';
-import { Places } from './parts.tsx';
+import { LEAVES, Places } from './parts.tsx';
 import { Lines, useCopy } from './quotes.tsx';
 import { EraseForm } from './erase.tsx';
 import { CustomerForm, MergeForm } from './people.tsx';
@@ -48,7 +48,7 @@ export function Shell({ name, errors, command, submit, onSubmit, after, onCancel
     <form ref={ref} data-form={name} noValidate onSubmit={(e: FormEvent) => { e.preventDefault(); if (submit) onSubmit(); }}>
       <div className="mid"><FormError text={errors?.form} />{errors?.form === CONFLICT && row && <Changed id={row.id} />}{children}
       {will && <p className="will"><strong>When you save:</strong> {will}</p>}</div>
-      <p className="acts">{submit && <button className="btn main" type="submit" disabled={busy}>{busy ? 'Saving' : submit}</button>}<button className="btn" type="button" onClick={() => { onCancel?.(); shut(); }}>{submit ? back : 'Close'}</button></p>
+      <p className="acts">{submit && <button className="btn main" type="submit" disabled={busy} aria-busy={busy}>{busy ? 'Saving' : submit}</button>}<button className="btn" type="button" onClick={() => { onCancel?.(); shut(); }}>{submit ? back : 'Close'}</button></p>
     </form>
   );
 }
@@ -306,8 +306,6 @@ export const firstField = (d: HTMLElement) => { const all = [...d.querySelectorA
 /** A form always opens at its top. When its first empty field is further down, typing starts at the first field instead.
  *  A customer that is changed starts there too: an empty note is not what they came for. */
 const start = (d: HTMLDialogElement, change = false) => { const mid = d.querySelector('.mid') ?? d, box = mid.getBoundingClientRect(), first = firstField(d), seen = !change && (!first || first.getBoundingClientRect().bottom <= box.bottom); (seen ? first : d.querySelector<HTMLElement>(':is(form, .pickone) :is(input, select, textarea):not(:disabled)'))?.focus({ preventScroll: true }); mid.scrollTop = 0; };
-/** How long a dialog takes to leave, as in look.css. */
-export const LEAVES = 200;
 /** What a form showed stays in sight while its dialog leaves, as a still copy. The form itself is gone at once, with everything it kept. */
 function Stays({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);

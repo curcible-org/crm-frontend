@@ -115,7 +115,7 @@ function Steps({ row, done, mail }: { row: Row; done: () => void } & M) {
       <When id={row.id} x={log} days={days} error={log.errors?.next} />
       <details className="plainopen" open={!!log.errors?.at}><summary>{call ? 'Called' : 'Sent'} {log.at === NOW ? 'just now' : `${log.at.slice(0, 10) === TODAY ? 'today' : longDate(log.at)} at ${clock(log.at)}`}. Change the time</summary><Field label="When it happened" error={log.errors?.at}>{(x) => <input {...x} type="datetime-local" max={NOW} value={log.at} onChange={(v) => log.setAt(v.target.value)} />}</Field></details>
       {log.will.length > 0 && <p className="will"><strong>When you save:</strong> {willSay(log.will)}</p>}
-      <p className="acts"><button className="btn main" type="submit" disabled={log.busy}>{log.busy ? 'Saving' : 'Save'}</button><button type="button" className="btn" onClick={() => to(step - 1)}><ArrowLeft aria-hidden className="i" />Back</button></p>
+      <p className="acts"><button className="btn main" type="submit" disabled={log.busy} aria-busy={log.busy}>{log.busy ? 'Saving' : 'Save'}</button><button type="button" className="btn" onClick={() => to(step - 1)}><ArrowLeft aria-hidden className="i" />Back</button></p>
     </form>}
   </section>;
 }

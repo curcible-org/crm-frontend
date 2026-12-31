@@ -1,10 +1,10 @@
 // What Wayland did by itself, as the server's log tells it: never a name, a number or anybody's words.
-export interface Did { id: string; at: string; kind: string; what: string; subject: { id: string; name: string } | null }
+export interface Did { id: string; at: string; what: string; subject: { id: string; name: string } | null }
 
 /** What came after the entry somebody saw last. The list has the newest first; a last one that is no longer in it means that all of it is new. */
 export const newSince = (list: Did[], last: string) => { const i = list.findIndex((x) => x.id === last); return i < 0 ? list : list.slice(0, i); };
-/** The keys the device keeps for one person, `did:<business>:<person>`, in every business of theirs. */
-export const seenKeys = (keys: string[], person: string) => keys.filter((k) => k.startsWith('did:') && k.endsWith(`:${person}`));
+/** The keys the device keeps for one person, `did:<business>:<person>`, in every business of theirs. `today:` keys, their layout of Today, are made the same way. */
+export const seenKeys = (keys: string[], person: string, kinds = ['did']) => keys.filter((k) => kinds.includes(k.split(':')[0]) && k.endsWith(`:${person}`));
 
 // shortcut: the kind of step is read from the server's wording (what the back end passes to activity.note without a person); a reworded or new step counts as "other step" until it is added here.
 const STEPS: [RegExp, string, string][] = [

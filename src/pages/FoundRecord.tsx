@@ -4,8 +4,8 @@ import { ArrowLeft, Ban } from 'lucide-react';
 import { shortDate } from '../core/model.ts';
 import { post as send } from '../app/api.ts';
 import { loadLeads, readLead, type FoundLead } from '../app/found.ts';
-import { Tile, Press } from '../app/parts.tsx';
-import { askedIn, eventOf, nameOf, needOf, on, paidBy, pays, postOf, profileOf, reasonsOf, saidIt, stageOf, town, wantedOn } from '../app/reallead.ts';
+import { Avatar, Cut, Tile, Press } from '../app/parts.tsx';
+import { eventOf, nameOf, matchOf, needOf, on, paidBy, pays, reasonsOf, saidIt, stageOf, town, wantedOn } from '../app/reallead.ts';
 import { Contact, Write } from '../app/outreach.tsx';
 import { useStore } from '../app/store.tsx';
 
@@ -15,21 +15,20 @@ export function FoundRecord({ lead: l }: { lead: FoundLead }) {
   useEffect(() => { let on = true; readLead(l.id).then((x) => on && setMore(x), () => undefined).finally(() => on && setAsked(true)); return () => { on = false; }; }, [l.id, turn]);
   useEffect(() => { if (l.good_new) send(`/leads/${encodeURIComponent(l.id)}/opened`, {}).then(loadLeads, () => undefined); }, [l.id, l.good_new]);
   const from = kept.get('from') === 'finder' ? ['finder', 'Find customers'] : kept.get('from') === 'wayland' ? ['wayland', 'Wayland'] : kept.get('from') === 'today' ? ['today', 'Today'] : ['leads', 'Enquiries'];
-  const name = nameOf(l), post = postOf(l), profile = profileOf(l), company = l.name.split(' | ').slice(1).join(', '), gone = l.status === 'dismissed', words = more?.their_words || l.proof, said = words && saidIt(l), facts = more?.facts || (said ? '' : words);
-  const out = (u: string, text: string, cls = 'link') => <a className={cls} href={u} target="_blank" rel="noopener noreferrer">{text}</a>;
-  return <div className="page record"><nav className="queue" aria-label="Back"><a className="link" href={href(from[0])}><ArrowLeft aria-hidden className="i" />{from[1]}</a></nav>
-    <header className="who"><Tile day={/^\d{4}-\d\d-\d\d$/.test(l.wanted_on ?? '') ? l.wanted_on! : null} note={wantedOn(l) || 'No date known'} size="big" /><div><h1 tabIndex={-1}>{name}</h1><p>{eventOf(l)}{town(l.location) && ` in ${town(l.location)}`}</p>{l.blocked && <span className="flag bad"><Ban aria-hidden className="i" />Do not contact</span>}</div></header>
+  const name = nameOf(l), company = l.name.split(' | ').slice(1).join(', '), gone = l.status === 'dismissed', words = more?.their_words || l.proof, said = words && saidIt(l), facts = more?.facts || (said ? '' : words);
+  return <><Cut /><div className="page record"><nav className="queue" aria-label="Back"><a className="link" href={href(from[0])}><ArrowLeft aria-hidden className="i" />{from[1]}</a></nav>
+    <header className="who">{wantedOn(l) ? <Tile day={/^\d{4}-\d\d-\d\d$/.test(l.wanted_on ?? '') ? l.wanted_on! : null} note={wantedOn(l)} size="big" /> : <Avatar name={name} />}<div><h1 tabIndex={-1}>{name}</h1><p>{eventOf(l)}{town(l.location) && ` in ${town(l.location)}`}</p>{l.blocked && <span className="flag bad"><Ban aria-hidden className="i" />Do not contact</span>}</div></header>
     <div className="split wide">
-      <div className="diary">{said && <section><h2>What they said</h2><blockquote className="said">{words}</blockquote></section>}
+      <div className="qmain"><div className="diary">{said && <section><h2>What they said</h2><blockquote className="said">{words}</blockquote></section>}
         {facts && <section><h2>What we know</h2><p>{facts}</p></section>}
-        <section><h2>Why this lead</h2>{reasonsOf(l).length ? <ul className="reasons">{reasonsOf(l).map((r) => <li key={r}>{r}</li>)}</ul> : <p>{l.reason || 'No reason was recorded.'}</p>}</section>{asked && !more && <p className="hint">The full text could not be read just now.</p>}</div>
+        <section><h2>Why this lead</h2>{reasonsOf(l).length ? <ul className="reasons">{reasonsOf(l).map((r) => <li key={r}>{r}</li>)}</ul> : <p>{l.reason || 'No reason was recorded.'}</p>}</section>{asked && !more && <p className="hint">The full text could not be read just now.</p>}</div>{!l.blocked && !gone && asked && more && <Write lead={{ ...l, ...more }} again={again} />}</div>
       <div className="beside"><section className="next"><h2 tabIndex={-1}>{gone ? 'This lead was dismissed' : l.status === 'deferred' ? `Put off until ${l.revisit_on ? shortDate(l.revisit_on) : 'later'}` : 'Is this one for you?'}</h2><p className="why">{gone ? 'You can bring it back.' : `${needOf(l)}.`}</p>
         {gone ? <p className="acts"><Press className="btn main" go={() => run({ type: 'restoreLead', key: newKey(), leadId: l.id })}>Bring back</Press></p>
           : <p className="acts">{!l.blocked && <button className="btn main" onClick={() => open('take', undefined, l.id)}>Take</button>}<button className="btn" onClick={() => open('deferLead', undefined, l.id)}>Put off</button><button className="btn" onClick={() => open('dismissLead', undefined, l.id)}>Dismiss</button>{!l.blocked && (l.has_profile || l.email || l.phone) && <button className="btn quiet" onClick={() => open('restrictLead', undefined, l.id)}><Ban aria-hidden className="i" />Do not contact</button>}</p>}</section>
         {l.blocked ? <section className="blocked"><p><strong><Ban aria-hidden className="i" />Do not contact</strong></p><p>Their profile, number or email is on your do not contact list.</p></section>
-          : !gone && asked && <><Contact lead={{ ...l, ...more }} again={again} />{more && <Write lead={{ ...l, ...more }} again={again} />}</>}
+          : !gone && asked && <Contact lead={{ ...l, ...more }} again={again} />}
         <section className="facts"><h2>Details</h2><dl>
-          <div><dt>Stage</dt><dd>{stageOf(l)}</dd></div><div><dt>When</dt><dd>{wantedOn(l) || 'Not known'}</dd></div><div><dt>Pays</dt><dd>{pays(l) ? `${pays(l)}. ${paidBy(l)}.` : 'Not known'}</dd></div><div><dt>Match</dt><dd>{l.opportunity ? `${l.opportunity.score} out of 100` : `${l.score} out of 10`}</dd></div>{company && <div><dt>Company</dt><dd>{company}</dd></div>}{l.location && <div><dt>Address</dt><dd>{l.location}</dd></div>}
-          {l.posted_at ? <div><dt>Posted</dt><dd>{on(l.posted_at)}</dd></div> : l.created_at && <div><dt>Found</dt><dd>{on(l.created_at)}</dd></div>}{post && !askedIn(l) && <div><dt>Listing</dt><dd>{out(post, 'Open')}</dd></div>}{profile && <div><dt>Profile</dt><dd>{out(profile, 'Open')}</dd></div>}</dl></section></div>
-    </div></div>;
+          <div><dt>Stage</dt><dd>{stageOf(l)}</dd></div>{wantedOn(l) && <div><dt>When</dt><dd>{wantedOn(l)}</dd></div>}{pays(l) && <div><dt>Pays</dt><dd>{pays(l)}. {paidBy(l)}.</dd></div>}<div><dt>Match</dt><dd>{matchOf(l)}</dd></div>{company && <div><dt>Company</dt><dd>{company}</dd></div>}{l.location && <div><dt>Address</dt><dd>{l.location}</dd></div>}
+          {l.posted_at ? <div><dt>Posted</dt><dd>{on(l.posted_at)}</dd></div> : l.created_at && <div><dt>Found</dt><dd>{on(l.created_at)}</dd></div>}</dl></section></div>
+    </div></div></>;
 }

@@ -20,7 +20,7 @@ const kept = {
   set: (x: Kept) => history.replaceState(x, ''),
 };
 const DOUBT = 'Your earlier enquiry may have reached us. We couldn’t confirm these changes.', DIRECT = 'Please contact us directly to check.';
-const show = (title: string, ...kids: Kid[]) => { const h = el('h1', { tabindex: '-1' }, title); main.replaceChildren(h, ...kids.filter((k): k is Node | string => !!k)); return h; };
+const show = (title: string, ...kids: Kid[]) => { main.className = ''; const h = el('h1', { tabindex: '-1' }, title); main.replaceChildren(h, ...kids.filter((k): k is Node | string => !!k)); return h; };
 
 function build(about: About, again: () => void) {
   let stamp = about.stamp, busy = false, sent: { h: string; parts: Node[] } | null = null;
@@ -99,9 +99,9 @@ function build(about: About, again: () => void) {
 async function start() {
   // For the pages without the form, after a reload.
   const doubt = () => kept.get()?.unsure && el('p', { class: 'doubt' }, `${DOUBT} ${DIRECT}`);
-  const closed = () => { document.title = 'This form is closed'; show('This form is closed', doubt()).focus(); }, retry = el('button', { type: 'button' }, 'Try again'); retry.addEventListener('click', () => void start());
+  const closed = () => { document.title = 'This form is closed'; show('This form is closed', doubt() || el('p', {}, 'New enquiries can’t be sent from here. Please contact the business directly.')).focus(); main.className = 'sad closed'; }, retry = el('button', { type: 'button' }, 'Try again'); retry.addEventListener('click', () => void start());
   if (!id) return closed();
   try { const r = await ask(); if (r.status === 404) closed(); else if (!r.ok) throw r; else build(await r.json() as About, closed); }
-  catch { show('The form did not load', doubt(), el('p', {}, 'Check your connection.'), retry); }
+  catch { show('The form did not load', doubt(), el('p', {}, 'Check your connection, then try again.'), retry); main.className = 'sad'; }
 }
 void start();

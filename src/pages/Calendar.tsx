@@ -25,7 +25,6 @@ export function Calendar() {
   return <div className="page calendar">
     <Head title="Calendar" sub={load === 'ready' ? clash.length ? `${clash.length} date ${clash.length === 1 ? 'conflict' : 'conflicts'}` : 'No date conflicts' : ' '} quiet={!clash.length}><Seg label="Show" value={as === 'month' ? 'month' : 'week'} set={setAs} options={[['week', 'Week'], ['month', 'Month']]} /><button className="btn main phone" onClick={() => open('add')}><Plus aria-hidden className="i" />New enquiry</button></Head>
     <Key />
-    <OwnCalendar />
     <Ready what="the calendar" shape={as === 'month' ? 'month' : 'week'}>{as === 'month' ? <Month /> : <Week />}</Ready>
     {/* The link is read from the server only when somebody opens this. */}
     <details className="plainopen callink" onToggle={(e) => setLink(e.currentTarget.open)}><summary>See these dates in the calendar on your phone</summary>{link && <CalendarLink />}</details>
@@ -58,14 +57,14 @@ function Cell({ d, u, care, out = false, wide = false }: { d: string; u?: DayUse
 function Week() {
   const { state } = useStore(), now = monday(TODAY), [w, setW] = useKept('c:week', now), use = new Map(dayUse(leadsFor(state)).map((u) => [u.day, u])), clash = new Set(contests(state).map((c) => c.day)), days = [...Array(7).keys()].map((i) => addDays(w, i));
   return <><Undated />
-    <section className="month days7"><header><button className="btn icon" aria-label="Week before" disabled={w <= now} onClick={() => setW(addDays(w, -7))}><ChevronLeft aria-hidden className="i" /></button><h2 aria-live="polite">{shortDate(w)} to {shortDate(days[6])}</h2><button className="btn icon" aria-label="Week after" onClick={() => setW(addDays(w, 7))}><ChevronRight aria-hidden className="i" /></button>{w !== now && <button className="btn quiet" onClick={() => setW(now)}>This week</button>}</header>
+    <section className="month days7"><header><button className="btn icon" aria-label="Week before" disabled={w <= now} onClick={() => setW(addDays(w, -7))}><ChevronLeft aria-hidden className="i" /></button><h2 aria-live="polite">{shortDate(w)} to {shortDate(days[6])}</h2><button className="btn icon" aria-label="Week after" onClick={() => setW(addDays(w, 7))}><ChevronRight aria-hidden className="i" /></button>{w !== now && <button className="btn quiet" onClick={() => setW(now)}>This week</button>}<OwnCalendar /></header>
       <ol>{days.map((d) => <li key={`h${d}`} aria-hidden className="dow">{weekday(d)}</li>)}{days.map((d) => <Cell key={d} d={d} u={use.get(d)} care={clash.has(d)} wide />)}</ol></section></>;
 }
 
 function Month() {
   const { state } = useStore(), [m, setM] = useKept('c:month', TODAY.slice(0, 7)), use = new Map(dayUse(leadsFor(state)).map((u) => [u.day, u])), clash = new Set(contests(state).map((c) => c.day)), first = `${m}-01`, start = monday(first);
   const days = [...Array(42).keys()].map((i) => addDays(start, i)).filter((d, i) => i < 35 || days42(start, m)); const now = TODAY.slice(0, 7);
-  return <section className="month"><header><button className="btn icon" aria-label="Month before" disabled={m <= now} onClick={() => setM(nextMonth(m, -1))}><ChevronLeft aria-hidden className="i" /></button><h2 aria-live="polite">{month(first, true)} {m.slice(0, 4)}</h2><button className="btn icon" aria-label="Month after" onClick={() => setM(nextMonth(m))}><ChevronRight aria-hidden className="i" /></button>{m !== now && <button className="btn quiet" onClick={() => setM(now)}>This month</button>}</header>
+  return <section className="month"><header><button className="btn icon" aria-label="Month before" disabled={m <= now} onClick={() => setM(nextMonth(m, -1))}><ChevronLeft aria-hidden className="i" /></button><h2 aria-live="polite">{month(first, true)} {m.slice(0, 4)}</h2><button className="btn icon" aria-label="Month after" onClick={() => setM(nextMonth(m))}><ChevronRight aria-hidden className="i" /></button>{m !== now && <button className="btn quiet" onClick={() => setM(now)}>This month</button>}<OwnCalendar /></header>
     <ol>{days.slice(0, 7).map((d) => <li key={`h${d}`} aria-hidden className="dow">{weekday(d)}</li>)}{days.map((d) => <Cell key={d} d={d} u={use.get(d)} care={clash.has(d)} out={d.slice(0, 7) !== m} />)}</ol></section>;
 }
 const days42 = (start: string, m: string) => addDays(start, 35).slice(0, 7) === m;

@@ -26,8 +26,9 @@ export const web = (u: string | null) => (u && /^https?:\/\//i.test(u) ? u : nul
 export const needOf = (l: FoundLead) => (l.intent === 'asked' ? `Asked for ${aTrade()}` : l.intent === 'likely' ? `May need ${aTrade()}` : l.intent === 'cold' ? 'Hasn’t asked yet' : 'Not checked yet');
 export const stepOf = (l: FoundLead) => (l.phone ? 'Call' : l.email ? 'Email' : askedIn(l) && l.has_post ? `Read the ${askedIn(l)}` : web(l.website) ? 'Visit their website' : l.has_profile ? 'See their profile' : 'Find a contact');
 const rank = (l: FoundLead) => (l.intent ? { asked: 3, likely: 2, cold: 1 }[l.intent] ?? 0 : 0);
-/** Best first. The server's order counts. A lead it has not weighed yet comes after, people who asked first. */
-export const first = (a: FoundLead, b: FoundLead) => (b.opportunity?.score ?? -1) - (a.opportunity?.score ?? -1) || rank(b) - rank(a) || b.score - a.score || a.name.localeCompare(b.name);
+/** Best first: the server's order. One without a place comes after, people who asked first. */
+export const first = (a: FoundLead, b: FoundLead) => (a.place ?? 1e9) - (b.place ?? 1e9) || rank(b) - rank(a) || a.name.localeCompare(b.name);
+export const matchOf = (l: FoundLead) => ({ strong: 'Strong match', fair: 'Possible match', weak: 'Weak match' })[l.match ?? 'weak'];
 export const ORDERS = [['best', 'Best first'], ['new', 'Newest'], ['pays', 'Pays most']] as const;
 export type Order = (typeof ORDERS)[number][0];
 const since = (l: FoundLead) => l.posted_at ?? l.created_at ?? '', top = (l: FoundLead) => l.opportunity?.value_high ?? l.opportunity?.value_low ?? -1;
@@ -64,11 +65,12 @@ export const age = (l: FoundLead, now = Date.now()) => {
   const h = Math.max(0, (now - Date.parse(since(l))) / 36e5); if (Number.isNaN(h)) return 'Not known';
   const say = (n: number, x: string) => `${n} ${x}${n === 1 ? '' : 's'} ago`; return h < 1 ? 'Within the hour' : h < 24 ? say(Math.floor(h), 'hour') : h < 24 * 60 ? say(Math.floor(h / 24), 'day') : say(Math.floor(h / 24 / 30), 'month');
 };
-export const on = (iso?: string | null) => (iso ? whenAt(iso).split(',').slice(0, 2).join(',') : '');
+/** Midnight in UTC means that only the day is known: it stays that day in every timezone. */
+export const on = (iso?: string | null) => (iso ? whenAt(iso.replace(/T00:00:00(\.0+)?(Z|\+00:00)$/, 'T12:00:00Z')).split(',').slice(0, 2).join(',') : '');
 /** Found leads somebody still has to decide about. One that was put off comes back on its day. */
 export const toCheck = (l: FoundLead) => (l.status ?? 'new') === 'new' || (l.status === 'deferred' && (l.revisit_on ?? '') <= TODAY);
 /** For Today. The server decides. Until it says, only people who asked and fit well count. */
-export const goodNew = (l: FoundLead) => l.good_new ?? (l.intent === 'asked' && (l.opportunity?.score ?? 0) >= 50);
+export const goodNew = (l: FoundLead) => l.good_new ?? (l.intent === 'asked' && l.match !== 'weak');
 export const kept = (l: FoundLead) => l.status !== 'taken' && l.status !== 'dismissed';
 /** Found this long ago and never looked at: it leaves the ones to check, and stays in the list under its own name. Nothing is stored for it. */
 const OLD_DAYS = 30, old = (l: FoundLead, now: number) => (l.status ?? 'new') === 'new' && now - Date.parse(l.created_at ?? '') > OLD_DAYS * 864e5;

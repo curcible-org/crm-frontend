@@ -50,7 +50,7 @@ dialog.finding { width: min(620px, calc(100vw - 24px)); max-width: none; margin:
 .book :is(td, th).dep, .book .dep { text-align: right; } .book .dep .link { margin-left: auto; } .quick { margin-top: -8px; } .book .nxt small { display: block; color: var(--ink-3); font-size: var(--f1); }
 @container stage (max-width: 720px) { .grid.folk tbody .nx:empty { display: none; } }
 @media (max-width: 560px) { .book .nxt { grid-column: 2 / 4; } }
-@media (max-width: 560px) { .bookings .head .acts .seg { display: grid; grid-template-columns: 1fr 1fr; flex: 1 1 100%; } .bookings .head .acts .seg button { margin: 0 -1px -1px 0; border-radius: 0; } }
+@media (max-width: 560px) { }
 
 /* Website form and calendar link */
 .copyrow { display: flex; gap: 8px; align-items: start; } .copyrow > :first-child { flex: 1; min-width: 0; } .copyrow textarea { font-size: var(--f2); } .note .copyrow, .note .field + .acts { margin-top: 4px; } .note .field + .acts { margin-top: 12px; }
@@ -73,7 +73,7 @@ input.sr:focus-visible + label.btn { outline: 3px solid var(--ring); outline-off
 @container stage (min-width: 1081px) { .offers tbody th { width: 38%; } }
 @container stage (min-width: 721px) and (max-width: 900px) { .offers .decide { flex-direction: column; } }
 /* The search in one line with its button, so the leads start higher. */
-@container stage (min-width: 721px) { .ask.plain .brief { flex: 1 1 0; min-width: 0; } .bookings .head .acts { flex: 1 1 100%; } .bookings .head { position: relative; } .bookings .head > div:first-child { padding-right: 64px; } .bookings .head .acts > .agentopen { position: absolute; right: 0; top: 4px; } }
+@container stage (min-width: 721px) { .ask.plain .brief { flex: 1 1 0; min-width: 0; } }
 /* One place for the assistant on a phone: beside the title, at the top. */
 @container stage (max-width: 720px) { .head:not(:has(.acts > :nth-child(2))) { align-items: flex-start; } .queue > span { white-space: nowrap; } .leads .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .leads .tools > .find { grid-column: 1 / -1; max-width: none; } .leads .tools > * { min-width: 0; } .leads .tools select { width: 100%; max-width: none; } .finder .tools.row { flex-wrap: wrap; } .finder .tools.row > label:first-child { flex: 1 1 100%; } }
 /* Contact details and the message on a found lead. */
