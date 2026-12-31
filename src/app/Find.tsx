@@ -2,6 +2,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { around, index, search, type Hit } from '../core/customers.ts';
+import { LEAVES } from './forms.tsx';
 import { useFound } from './found.ts';
 import { service } from './leadchat.ts';
 import { useStore } from './store.tsx';
@@ -23,7 +24,7 @@ export function Find({ shut, pages = [] }: { shut: () => void; /** the app's pag
     else if (n && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); setAt((here + (e.key === 'ArrowDown' ? 1 : n - 1)) % n); }
   };
   let i = -1;
-  return <dialog ref={box} className="finding" aria-label="Find a person or a page" onClose={shut} onClick={(e) => { if (e.target === box.current) box.current?.close(); }}><div className="inner">
+  return <dialog ref={box} className="finding" aria-label="Find a person or a page" onClose={() => setTimeout(shut, LEAVES)} onClick={(e) => { if (e.target === box.current) box.current?.close(); }}><div className="inner">
     <div className="findbox"><Search aria-hidden className="i" /><input type="search" autoFocus role="combobox" aria-expanded={flat.length > 0} aria-controls={`${id}l`} aria-autocomplete="list" aria-activedescendant={flat.length ? `${id}${here}` : undefined} aria-label="Find a customer, event, found lead, message or page" placeholder="Name, place, number, words or a page" autoComplete="off" value={q} onKeyDown={key} onChange={(e) => { setQ(e.target.value); setAt(0); setWhole(''); }} /><button className="btn icon" aria-label="Close" onClick={() => box.current?.close()}><X aria-hidden className="i" /></button></div>
     <p className={q.trim().length < 2 || !total ? 'hint' : 'sr'} role="status">{load !== 'ready' ? 'Reading your customers' : q.trim().length < 2 ? 'Type two letters or more, or four digits of a phone number.' : total ? `${total} found` : `Nothing contains “${q.trim()}”.`}</p>
     <div className="hits" id={`${id}l`} role="listbox" aria-label="Found" ref={list}>{shown.map((g) => <div key={g.group} role="group" aria-label={g.group}><p className="hitgroup" aria-hidden>{g.group}</p>{g.options.map((o) => { const n = ++i; return <div key={o.hit?.key ?? 'more'} id={`${id}${n}`} role="option" aria-selected={n === here} className={o.hit ? 'hit' : 'hit moreof'} onMouseMove={() => { if (at !== n) setAt(n); }} onClick={() => choose(o)}>{o.hit ? <><strong>{g.group === 'Messages' ? around(o.hit.title, q) : o.hit.title}</strong><span>{o.hit.detail}</span></> : <strong>Show all {Math.min(o.n, MANY)}{o.n > MANY && ` of ${o.n}`}</strong>}</div>; })}</div>)}</div>

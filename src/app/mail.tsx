@@ -7,10 +7,11 @@ import { ApiError, del, get, patch, post, put, said } from './api.ts';
 import { loadSearches, useFound } from './found.ts';
 import { words } from './leadchat.ts';
 import { Field, FormError, Tick } from './forms.tsx';
-import { Seg } from './parts.tsx';
+import { By, SavedHere, Seg, useSaved } from './parts.tsx';
 import { useSave } from './save.ts';
 import { useAgent, whenAt } from './session.ts';
 import { focusOn, useKept, useStore, type useWrite } from './store.tsx';
+import { Bones } from './bones.tsx';
 
 const at = (id: string, x: string) => `/records/${encodeURIComponent(id)}/${x}`;
 export interface Sent { id: string; at: string; by: string; to: string; subject: string; state: 'sending' | 'sent' | 'unknown' | 'returned' | 'failed'; text?: string }
@@ -34,13 +35,13 @@ export function Approve({ row, w, mail, plan, back, done, children }: { row: Row
       } catch (no) { if (no instanceof ApiError && no.status && no.status !== 500) setKey(newKey()); throw no; } // a clear no: the next press is a new try. Otherwise the same key, so it never goes out twice
     });
     if (!ok) return;
-    for (const k of ['learn', 'words', 'copied', 'subject', 'tpl', 'to']) kept.delete(`${row.id}:${k}`);
-    // The button says it went, for a moment. Reading the records again comes after it, as that puts the next thing in this one's place.
+    // The button says it went, for a moment. Reading the records again comes after it, as that puts the next thing in this one's place. So does forgetting the words, which are still on the page.
     if (went) { setSent(f.ref.current?.querySelector<HTMLElement>('.btn.main')?.offsetWidth || 1); if (!matchMedia('(prefers-reduced-motion: reduce)').matches) await new Promise((r) => setTimeout(r, 700)); }
+    for (const k of ['learn', 'words', 'copied', 'subject', 'tpl', 'ai', 'to']) kept.delete(`${row.id}:${k}`);
     await fresh(); done();
   };
   return <form className="preview" ref={f.ref} noValidate onSubmit={(v) => { v.preventDefault(); void send(); }}><FormError text={x?.form ?? x?.subject ?? x?.to} />
-    <dl><div><dt>To</dt><dd>{e.address}</dd></div><div><dt>From</dt><dd>{STUDIO}, {mail.from}</dd></div><div><dt>Subject</dt><dd>{subjectOf(w, mail, row)}</dd></div></dl><pre>{whole}</pre>
+    <dl><div><dt>To</dt><dd>{e.address}</dd></div><div><dt>From</dt><dd>{STUDIO}, {mail.from}</dd></div><div><dt>Subject</dt><dd>{subjectOf(w, mail, row)}</dd></div></dl>{w.wayland ? <div className={`draft ${sent ? 'settled' : ''}`}><By sent={sent > 0 && `Sent to ${e.address}`} /><p className="words">{whole}</p></div> : <pre>{whole}</pre>}
     <h3>When should we remind you?</h3>{children(x?.next)}
     {mail.follow && <Tick label={`If they do not answer, write again by itself after ${mail.follow.join(' and ')} days`} checked={follow} set={setFollow} />}
     {mail.paused && <p role="status">Sending is paused. An owner can start it again in Settings.</p>}
@@ -51,10 +52,9 @@ export const subjectOf = (w: ReturnType<typeof useWrite>, mail: MailOf, row: Row
 /** The assistant writes a first version. It is not told who the customer is. */
 export function Draft({ row, w }: { row: Row; w: ReturnType<typeof useWrite> }) {
   const on = useAgent(), { say } = useStore(), [busy, setBusy] = useState(false);
-  const note = w.drafted && <p className="note" role="status"><span>Wayland wrote this when their message came in. Read it and change what isn’t right. Nothing is sent.</span></p>;
-  if (!on) return note || null;
-  const ask = async () => { setBusy(true); try { w.use((await post<{ text: string }>(at(row.id, 'draft'))).text, '', 'The assistant wrote this. Read it and change what isn’t right. Nothing is sent.'); } catch (e) { say(said(e), true); } finally { setBusy(false); } };
-  return <>{note}<p className="acts"><button type="button" className="btn" aria-describedby="draftnote" aria-busy={busy} disabled={busy} onClick={() => void ask()}><Sparkles aria-hidden className="i" />{busy ? 'Writing' : w.drafted ? 'Write another draft' : 'Write a draft for me'}</button></p><p className="hint" id="draftnote">Don’t use this when they write about health, money or legal matters. An AI company reads their message, without their name.</p></>;
+  if (!on) return null;
+  const ask = async () => { setBusy(true); try { w.use((await post<{ text: string }>(at(row.id, 'draft'))).text, '', 'Wayland wrote this. Read it and change what isn’t right. Nothing is sent.', true); } catch (e) { say(said(e), true); } finally { setBusy(false); } };
+  return <><p className="acts"><button type="button" className="btn" aria-describedby="draftnote" aria-busy={busy} disabled={busy} onClick={() => void ask()}><Sparkles aria-hidden className="i" />{busy ? 'Writing' : w.wayland ? 'Write another draft' : 'Write a draft for me'}</button></p><p className="hint" id="draftnote">Don’t use this when they write about health, money or legal matters. An AI company reads their message, without their name.</p></>;
 }
 /** An email whose fate is not known. Only a person who looks in the mailbox can say. */
 export function Unsettled({ row, mail, again }: { row: Row; mail: MailOf; again: () => void }) {
@@ -87,14 +87,14 @@ export function PausedNote({ page }: { page: string }) {
 export const HOSTS = { private: ['Private Email', 'mail.privateemail.com', 'mail.privateemail.com'], gmail: ['Gmail', 'imap.gmail.com', 'smtp.gmail.com'], other: ['Other', '', ''] } as const;
 export function EmailSettings({ owner }: { owner: boolean }) {
   const { say } = useStore(), agent = useAgent(), { box, failed, read, set } = useBox(), [busy, setBusy] = useState(false), [sure, setSure] = useState(false), [change, setChange] = useState(false);
-  if (!box) return failed ? <p>Could not read this. <button className="link" onClick={read}>Try again</button></p> : <p role="status">Reading the mailbox</p>;
+  if (!box) return failed ? <p>Could not read this. <button className="link" onClick={read}>Try again</button></p> : <Bones shape="form" what="the mailbox" />;
   const act = async (f: () => Promise<Box>, words: string) => { setBusy(true); try { set(await f()); say(words); setSure(false); } catch (e) { say(said(e), true); } finally { setBusy(false); } };
   return <>
     <p className={box.error || box.paused ? 'note care' : box.connected ? 'note' : undefined} role="status"><span>{!box.connected ? 'No mailbox is connected. You copy each email and send it yourself.' : box.error ? `${box.address} does not work: ${box.error}` : `Emails go out from ${box.address}. ${box.last_read_at ? `Answers were last read ${whenAt(box.last_read_at)}.` : 'Answers are read every two minutes.'}`}</span></p>
     <h3>Pause</h3><p>{box.paused ? `${box.paused_by} paused all sending${box.paused_at ? `, ${whenAt(box.paused_at)}` : ''}. Answers still come in.` : 'Stops every email at once, follow-ups too. Answers still come in.'}</p>
     <p className="acts">{!box.paused ? <button className="btn" disabled={busy} onClick={() => void act(() => post<Box>('/mailbox/pause', { on: true }), 'All sending is paused.')}><CirclePause aria-hidden className="i" />Pause all sending</button> : owner ? <button className="btn main" disabled={busy} onClick={() => void act(() => post<Box>('/mailbox/pause', { on: false }), 'Sending is on again.')}><CirclePlay aria-hidden className="i" />Start sending again</button> : 'Only an owner can start it again.'}</p>
     {owner && <><h3>Mailbox</h3>{box.connected && !change ? <><p className="acts"><button className="btn" onClick={() => setChange(true)}>Change the mailbox</button><button className="btn" onClick={() => setSure(true)}>Disconnect</button></p>
-      {sure && <div className="note care"><div><p><strong>Disconnect {box.address}?</strong> The app forgets the password, and stops sending and reading. Conversations stay.</p><p className="acts"><button className="btn main" disabled={busy} onClick={() => void act(() => del<Box>('/mailbox'), 'The mailbox is disconnected.')}>Disconnect</button><button className="btn" onClick={() => setSure(false)}>Keep it</button></p></div></div>}</>
+      {sure && <div className="note care"><div><p><strong>Disconnect {box.address}?</strong> The app forgets the password, and stops sending and reading. Conversations stay.</p><p className="acts"><button className="btn danger" disabled={busy} onClick={() => void act(() => del<Box>('/mailbox'), 'The mailbox is disconnected.')}>Disconnect</button><button className="btn" onClick={() => setSure(false)}>Keep it</button></p></div></div>}</>
       : box.can_connect ? <Connect box={box} done={(b) => { set(b); setChange(false); focusOn('#set-email h2'); }} shut={box.connected ? () => setChange(false) : undefined} /> : <p>Connecting a mailbox is not set up on this server yet.</p>}
     <h3>Confirmation</h3><Confirmation key={`c${box.connected}`} box={box} set={set} />
     <h3>Follow-ups</h3><FollowUps key={String(box.connected)} box={box} set={set} />
@@ -104,11 +104,12 @@ export function EmailSettings({ owner }: { owner: boolean }) {
 }
 /** Everything the app does without being asked, in one list, each with its switch. */
 export function Alone({ owner }: { owner: boolean }) {
-  const { say, href } = useStore(), agent = useAgent(), { box, failed, read, set } = useBox(), { searches } = useFound(), [busy, setBusy] = useState(false), runs = (searches?.saved ?? []).filter((s) => s.every !== 'off');
+  const { say, href } = useStore(), agent = useAgent(), { box, failed, read, set } = useBox(), { searches } = useFound(), [busy, setBusy] = useState(false), [turned, setTurned] = useState<Record<string, boolean>>({}), [saved, setSaved] = useSaved(), runs = (searches?.saved ?? []).filter((s) => s.every !== 'off');
   useEffect(() => { void loadSearches(); }, []);
-  if (!box) return failed ? <p>Could not read this. <button className="link" onClick={read}>Try again</button></p> : <p role="status">Reading the switches</p>;
-  const act = async (f: () => Promise<unknown>, said_: string) => { setBusy(true); try { const b = await f(); if (b && typeof b === 'object' && 'draft_on' in b) set(b as Box); else await loadSearches(); say(said_); } catch (e) { say(said(e), true); } finally { setBusy(false); } };
-  const row = (what: string, on: boolean, does: string, f: () => Promise<unknown>, can = true) => <li key={what}><strong>{what}</strong><span>{on ? 'On. ' : 'Off. '}{does}{!can && !on && ' Needs a mailbox.'}</span>{owner && <button className="btn small" disabled={busy || (!can && !on)} aria-pressed={on} aria-label={`${on ? 'Turn off' : 'Turn on'}: ${what}`} onClick={() => void act(f, `${what}: ${on ? 'off' : 'on'}.`)}>{on ? 'Turn off' : 'Turn on'}</button>}</li>;
+  if (!box) return failed ? <p>Could not read this. <button className="link" onClick={read}>Try again</button></p> : <Bones shape="few" what="the switches" />;
+  // A switch shows its new side at the press and says Saved beside itself. If the server says no, it goes back and the reason is said.
+  const act = async (f: () => Promise<unknown>, said_: string, what = '', to = false) => { setBusy(true); if (what) setTurned({ [what]: to }); try { const b = await f(); if (b && typeof b === 'object' && 'draft_on' in b) set(b as Box); else await loadSearches(); if (what) setSaved(what); else say(said_); } catch (e) { say(said(e), true); } finally { setTurned({}); setBusy(false); } };
+  const row = (what: string, on: boolean, does: string, f: () => Promise<unknown>, can = true) => { const now = turned[what] ?? on; return <li key={what}><strong>{what}</strong><span>{what in turned ? 'Saving… ' : on ? 'On. ' : 'Off. ' /* the words are the server's: only the knob moves before it has answered */}{does}{!can && !now && ' Needs a mailbox.'}</span>{owner && <span className="onoff"><SavedHere on={saved === what} /><button className="btn small" disabled={busy || (!can && !on)} aria-busy={what in turned || undefined} aria-pressed={now} aria-label={`${now ? 'Turn off' : 'Turn on'}: ${what}`} onClick={() => void act(f, '', what, !on)}>{now ? 'Turn off' : 'Turn on'}</button></span>}</li>; };
   return <>
     {box.paused && <p className="note care" role="status"><span><strong>Sending is paused</strong>{box.paused_by && ` by ${box.paused_by}`}. No email below goes out until an owner starts it again in <a className="link" href={href('settings', 'email')}>Email</a>.</span></p>}
     <ul className="people">

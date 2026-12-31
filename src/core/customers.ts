@@ -3,7 +3,7 @@
 import { cash, sums } from './payments.ts';
 import { TODAY, daysBetween, eventDate, type Channel, type EventRec } from './model.ts';
 import { stored } from './money.ts';
-import { digits, labelOf, placed, restrictionFor } from './rules.ts';
+import { digits, labelOf, placed, restrictionFor, type Row } from './rules.ts';
 import type { Archived, Msg, Studio } from './studio.ts';
 
 export interface Way { id: string; kind: 'phone' | 'email'; address: string }
@@ -12,6 +12,13 @@ export interface Merge { id: string; keep_id: string; name: string; other_id?: s
 export const kindOfWay = (c: Channel): Way['kind'] => (c === 'email' ? 'email' : 'phone');
 export const sameWay = (a: Pick<Way, 'kind' | 'address'>, b: Pick<Way, 'kind' | 'address'>) => a.kind === b.kind && (a.kind === 'email' ? a.address.trim().toLowerCase() === b.address.trim().toLowerCase() : digits(a.address) === digits(b.address));
 export const blockedWay = (s: Studio, w: Way) => restrictionFor(s, w.kind === 'email' ? 'email' : 'text', w.address) ?? restrictionFor(s, w.kind, w.address);
+/** The number to call about an enquiry: the customer's own, or the one they wrote from. Never one that is marked do not contact, also when the enquiry came another way. */
+export function phoneToCall(s: Studio, row: Row): string {
+  const e = row.event;
+  if (!e || row.blocked) return '';
+  const ways: Way[] = [...(customers(s).get(e.contactId ?? '')?.ways ?? []), ...(e.address && (e.channel === 'phone' || e.channel === 'text') ? [{ id: '', kind: 'phone' as const, address: e.address }] : [])];
+  return ways.find((w) => w.kind === 'phone' && !blockedWay(s, w))?.address ?? '';
+}
 
 export interface Part { event: EventRec; closed: Archived | null }
 export interface Customer { id: string; name: string; ways: Way[]; note: string; from: string; parts: Part[]; next: Part | null; last: string; lists: List[]; open: string }

@@ -26,7 +26,7 @@ export function Calendar() {
     <Head title="Calendar" sub={load === 'ready' ? clash.length ? `${clash.length} date ${clash.length === 1 ? 'conflict' : 'conflicts'}` : 'No date conflicts' : ' '} quiet={!clash.length}><Seg label="Show" value={as === 'month' ? 'month' : 'week'} set={setAs} options={[['week', 'Week'], ['month', 'Month']]} /><button className="btn main phone" onClick={() => open('add')}><Plus aria-hidden className="i" />New enquiry</button></Head>
     <Key />
     <OwnCalendar />
-    <Ready what="the calendar">{as === 'month' ? <Month /> : <Week />}</Ready>
+    <Ready what="the calendar" shape={as === 'month' ? 'month' : 'week'}>{as === 'month' ? <Month /> : <Week />}</Ready>
     {/* The link is read from the server only when somebody opens this. */}
     <details className="plainopen callink" onToggle={(e) => setLink(e.currentTarget.open)}><summary>See these dates in the calendar on your phone</summary>{link && <CalendarLink />}</details>
   </div>;

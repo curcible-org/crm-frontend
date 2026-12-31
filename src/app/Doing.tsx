@@ -35,7 +35,7 @@ function Card({ a, item, row }: { a: Action; item: number; row: Row }) {
     let told = ''; const c = commandOf({ ...a, own }, e, x);
     if (a.kind === 'note' && !x.text.trim()) { f.setErrors({ text: 'Write something first.' }); return; }
     if (!(await f.send(c, '', (m) => { told = m; }))) return;
-    if (a.kind === 'answered') for (const k of ['learn', 'words', 'copied', 'subject', 'tpl', 'to']) kept.delete(`${row.id}:${k}`);
+    if (a.kind === 'answered') for (const k of ['learn', 'words', 'copied', 'subject', 'tpl', 'ai', 'to']) kept.delete(`${row.id}:${k}`);
     settle(item, a.id, { saved: told || 'Saved.' });
   };
   const days = ([['Tomorrow', TOMORROW], ['In 3 days', addDays(TODAY, 3)], ['In a week', addDays(TODAY, 7)]] as const).filter(([, d]) => !e.day || d < e.day || e.stage === 'booked'), more = a.kind === 'payment' && !!money && (readAmount(x.amount).cents ?? 0) > money.owed, past = !!a.happened_on && a.happened_on < TODAY;

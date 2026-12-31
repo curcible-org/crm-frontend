@@ -1,4 +1,5 @@
 // The form on the studio's website: its settings for an owner, and the doubtful enquiries that a person has to look at.
+import { Press } from './parts.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Copy } from 'lucide-react';
 import { HEARD, shortDate, type Channel } from '../core/model.ts';
@@ -10,6 +11,7 @@ import { Field, FormError, Tick } from './forms.tsx';
 import { useSave } from './save.ts';
 import { studioTime, whenAt } from './session.ts';
 import { BY, focusOn, useKept, useStore } from './store.tsx';
+import { Bones } from './bones.tsx';
 
 export interface WebForm { on: boolean; link: string | null; frame_code: string | null; welcome: string; thanks: string; ask: string[]; privacy_url: string | null; elsewhere: string; sites: string[]; calls?: Calls | null; last_enquiry_at: string | null; limited_at: string | null; held: number }
 export interface Held { id: string; at: string; name: string; words: string; why: string[]; kind: string; day: string; place: string; reply_by: Channel; address: string; other?: string | null; heard?: string | null }
@@ -23,7 +25,7 @@ export function useCopy() { const { say } = useStore(); return async (text: stri
 export function Website() {
   const [data, setData] = useState<WebForm | null>(null), [failed, setFailed] = useState(false), load = () => { setFailed(false); get<WebForm>('/form').then(setData, () => setFailed(true)); };
   useEffect(load, []);
-  if (!data) return failed ? <p>Could not read this. <button className="link" onClick={load}>Try again</button></p> : <p role="status">Reading the form</p>;
+  if (!data) return failed ? <p>Could not read this. <button className="link" onClick={load}>Try again</button></p> : <Bones shape="form" what="the form" />;
   return <WebsiteForm data={data} set={setData} />;
 }
 /** Staff alerts about enquiries that are late, failed or uncertain. The enquiries themselves are saved. */
@@ -51,7 +53,7 @@ function WebsiteForm({ data, set }: { data: WebForm; set: (f: WebForm) => void }
       <Tagged link={data.link} />
       {data.sites.length > 0 && data.frame_code && <Field label="Code to show it inside your website">{(a) => <span className="copyrow"><textarea {...a} readOnly rows={3} value={data.frame_code!} onFocus={(e) => e.target.select()} /><button type="button" className="btn" onClick={() => void copy(data.frame_code!, 'Code')}><Copy aria-hidden className="i" />Copy code</button></span>}</Field>}
       <p className="acts"><a className="btn" href={data.link} target="_blank" rel="noopener noreferrer">Open the form<span className="sr"> in a new page</span></a><button type="button" className="btn" onClick={() => setSure('renew')}>Make a new link</button><button type="button" className="btn" onClick={() => setSure('off')}>Close the form</button></p>
-      {sure && <div className="note care"><div><p><strong>{sure === 'off' ? 'Close the form?' : 'Make a new link?'}</strong> {sure === 'off' ? 'Visitors see that it is closed. You can open it again with the same link.' : 'The old link stops at once. Put the new one on your website.'}</p><p className="acts"><button type="button" className="btn main" onClick={() => void act(sure === 'off' ? () => put<WebForm>('/form', { ...kept_, on: false }) : () => post<WebForm>('/form/renew'), sure === 'off' ? 'The form is closed.' : 'The new link is ready. The old one no longer works.')}>{sure === 'off' ? 'Close the form' : 'Make a new link'}</button><button type="button" className="btn" onClick={() => setSure('')}>Keep it</button></p></div></div>}</>}
+      {sure && <div className="note care"><div><p><strong>{sure === 'off' ? 'Close the form?' : 'Make a new link?'}</strong> {sure === 'off' ? 'Visitors see that it is closed. You can open it again with the same link.' : 'The old link stops at once. Put the new one on your website.'}</p><p className="acts"><Press className="btn main" go={() => act(sure === 'off' ? () => put<WebForm>('/form', { ...kept_, on: false }) : () => post<WebForm>('/form/renew'), sure === 'off' ? 'The form is closed.' : 'The new link is ready. The old one no longer works.')}>{sure === 'off' ? 'Close the form' : 'Make a new link'}</Press><button type="button" className="btn" onClick={() => setSure('')}>Keep it</button></p></div></div>}</>}
     <form ref={f.ref} data-form="website" noValidate onSubmit={(e) => { e.preventDefault(); void save(); }}><FormError text={x?.form ?? x?.ask} />
       <Field label="Welcome" error={x?.welcome} hint="Shown above the form">{(a) => <textarea {...a} rows={2} maxLength={1000} value={welcome} onChange={(e) => setWelcome(e.target.value)} />}</Field>
       <Field label="Thank you" error={x?.thanks} hint="Shown after sending">{(a) => <textarea {...a} rows={2} maxLength={1000} value={thanks} onChange={(e) => setThanks(e.target.value)} />}</Field>
@@ -82,5 +84,5 @@ export function HeldOne({ h, read }: { h: Held; read: () => void }) {
     <aside className="reply" aria-label="What to do"><section className="next"><h2 tabIndex={-1}>{h.why.includes('changed') ? 'Add these changes to their enquiry?' : 'Is this a real enquiry?'}</h2><p className="why">Deleted after 30 days.</p>
       <dl><div><dt>Held because</dt><dd>{reasons(h.why).join('. ')}</dd></div><div><dt>Answer by</dt><dd>{BY[h.reply_by]}, {h.address}</dd></div>{h.other && <div><dt>Or by</dt><dd>{h.other}</dd></div>}{h.heard && <div><dt>Found you through</dt><dd>{h.heard}</dd></div>}</dl>
       <p className="acts"><button className="btn main" disabled={busy} onClick={() => void decide(true)}>{h.why.includes('changed') ? 'Add the changes' : 'It is real'}</button>{!sure && <button className="btn" disabled={busy} onClick={() => { setSure(true); focusOn('.heldsure button'); }}>Remove</button>}</p>
-      {sure && <div className="note care heldsure"><div><p><strong>Remove this enquiry?</strong> What was sent is deleted and can’t be brought back.</p><p className="acts"><button className="btn" disabled={busy} onClick={() => void decide(false)}>Remove it</button><button className="btn quiet" onClick={() => { setSure(false); focusOn('.next h2'); }}>Keep it</button></p></div></div>}</section></aside></>;
+      {sure && <div className="note care heldsure"><div><p><strong>Remove this enquiry?</strong> What was sent is deleted and can’t be brought back.</p><p className="acts"><button className="btn danger" disabled={busy} onClick={() => void decide(false)}>Remove it</button><button className="btn quiet" onClick={() => { setSure(false); focusOn('.next h2'); }}>Keep it</button></p></div></div>}</section></aside></>;
 }

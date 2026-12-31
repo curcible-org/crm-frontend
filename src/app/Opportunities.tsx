@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Ban } from 'lucide-react';
 import { TODAY, addDays } from '../core/model.ts';
 import { Pager } from './parts.tsx';
-import { type FoundLead } from './found.ts';
+import { mark, type FoundLead } from './found.ts';
 import { ORDERS, first, goodNew, nameOf, needOf, pays, seen, settle, toCheck, town, wantedOn, titleOf, againstOf, type Order as By } from './reallead.ts';
 import { useKept, useStore } from './store.tsx';
 
@@ -17,11 +17,14 @@ export function Decide({ lead: l, later }: { lead: FoundLead; later?: boolean })
     going.current = true;
     const row = from.closest('tr, li'), near = row?.nextElementSibling ?? row?.previousElementSibling;
     setBusy(true);
+    // The lead moves at once. If the server says no, it comes back and the message says why.
+    const back = mark(l.id, type === 'takeLead' ? { status: 'taken' } : type === 'dismissLead' ? { status: 'dismissed' } : type === 'deferLead' ? { status: 'deferred', revisit_on: addDays(TODAY, 7) } : { status: 'new', revisit_on: null });
+    // The row goes away, so the keyboard moves to the next lead instead of back to the top.
+    setTimeout(() => { if (document.activeElement === document.body) (near?.isConnected ? near.querySelector<HTMLElement>('a') : document.querySelector<HTMLElement>('.stage h1'))?.focus(); }, 60);
     // The server wants a reason for putting a lead off. One press gives this one; the form on the lead's own page asks for a day and a reason.
     const r = await run(type === 'dismissLead' ? { type, key: newKey(), leadId: l.id, reason: '' } : type === 'deferLead' ? { type, key: newKey(), leadId: l.id, on: addDays(TODAY, 7), reason: 'Later' } : { type, key: newKey(), leadId: l.id }, type === 'takeLead');
     going.current = false; setBusy(false);
-    // The row goes away, so the keyboard moves to the next lead instead of back to the top.
-    if (r.ok) setTimeout(() => { if (document.activeElement === document.body) (near?.isConnected ? near.querySelector<HTMLElement>('a') : document.querySelector<HTMLElement>('.stage h1'))?.focus(); }, 60);
+    if (!r.ok) back();
     if (type === 'takeLead' && !r.ok) { kept.set(`${l.id}:take:found`, r.matches); open('take', undefined, l.id); } // somebody on file may be the same person, and only a person can tell
   };
   if (l.status === 'dismissed' || (l.status === 'deferred' && !toCheck(l))) return <button className="btn small" disabled={busy} onClick={(e) => void go('restoreLead', e.currentTarget)} aria-label={`Bring back ${name}`}>Bring back</button>;
