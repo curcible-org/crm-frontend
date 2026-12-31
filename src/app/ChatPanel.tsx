@@ -96,10 +96,10 @@ function Offer({ id, search, busy }: { id: number; search: Wanted; busy?: boolea
     {clients(search).length > 0 && <p>Looking for {clients(search).join(', ')}</p>}
     <label className="also"><span>Details to look for</span><textarea rows={2} maxLength={500} disabled={busy} placeholder="Style, season, who to avoid…" value={search.details ?? ''} onChange={(e) => edit(id, { ...search, details: e.target.value })} /></label>
     <div className="workas"><span>You work as</span><Seg label="You work as" value={search.type} set={(t) => { if (!busy) edit(id, { ...search, type: t }); }} options={[['individual', 'Individual'], ['business', 'Company']]} /><small>{search.type === 'individual' ? 'Looks for people first' : 'Looks for businesses first'}</small></div>
-    <small>Takes about 4 minutes and uses some of this month’s search allowance.</small>
+    <small>Takes about 4 minutes and uses credits.</small>
     <div className="acts"><button className="btn main" disabled={busy} onClick={() => begin(id, search)}>{busy ? 'Starting…' : 'Start search'}</button><button className="btn" disabled={busy} onClick={() => decline(id)}>Not now</button></div></section>;
 }
-/** What a search is doing now, and how many leads it has so far. Where it looks is not said. */
+/** What a search is doing now, and how many leads it brought. Where it looks is not said. */
 export function Progress({ search, run, brief }: { search: Wanted; run: Run; /** the page already says what is searched */ brief?: boolean }) {
   const done = over(run), [, tick] = useState(0), far = useRef(0), n = run.new_leads ?? 0;
   useEffect(() => { if (done) return; const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t); }, [done]);
@@ -107,7 +107,7 @@ export function Progress({ search, run, brief }: { search: Wanted; run: Run; /**
   far.current = Math.max(far.current, run.progress?.percent ?? (done ? 100 : 2));
   const s = Math.max(0, Math.round(((run.finished_at ? Date.parse(run.finished_at) : Date.now()) - Date.parse(run.created_at)) / 1000)), at = Math.max(0, STAGES.findIndex(([id]) => id === run.progress?.stage)), failed = run.status === 'failed', second = far.current >= SECOND;
   const time = <span className="took">{Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}</span>, count = <p className="sofar" role="status"><strong>{n}</strong> {n === 1 ? 'lead' : 'leads'} found</p>;
-  return <section className="chatcard searching" aria-label="Search progress"><header><div><h2>{failed ? 'Search failed' : done ? 'Search finished' : second ? 'Looking for more leads' : STAGES[at][2]}</h2><p>{!brief && <>{full(search)} · </>}{time}</p></div>{!failed && count}</header>
+  return <section className="chatcard searching" aria-label="Search progress"><header><div><h2>{failed ? 'Search failed' : done ? 'Search finished' : second ? 'Looking for more leads' : STAGES[at][2]}</h2><p>{!brief && <>{full(search)} · </>}{time}</p></div>{done && !failed && count}</header>
     {!done && <div className={`stages ${second ? 'more' : ''}`} role="progressbar" aria-label="How far the search is" aria-valuemin={0} aria-valuemax={100} aria-valuenow={far.current} aria-valuetext={second ? 'Looking for more leads' : STAGES[at][2]}>{STAGES.map(([id, title, , from, to], i) => { const past = i < at || second; return <div key={id} className={i === at && !second ? 'now' : past ? 'did' : ''}><b><i style={{ width: `${past ? 100 : Math.max(0, Math.min(100, (far.current - from) / (to - from) * 100))}%` }} /></b><span>{past && <Check aria-hidden className="i" />}{title}</span></div>; })}</div>}
     {failed && <p className="err">{run.errors[0] ?? 'The search stopped.'}</p>}</section>;
 }

@@ -4,7 +4,7 @@ import { ArrowLeft, Check, CirclePause, CirclePlay, Sparkles } from 'lucide-reac
 import { STUDIO, shortDate } from '../core/model.ts';
 import { type Row } from '../core/rules.ts';
 import { ApiError, del, get, patch, post, put, said } from './api.ts';
-import { loadSearches, useFound } from './found.ts';
+import { count, loadSearches, useFound } from './found.ts';
 import { words } from './leadchat.ts';
 import { Field, FormError, Tick } from './forms.tsx';
 import { By, SavedHere, Seg, useSaved } from './parts.tsx';
@@ -116,7 +116,7 @@ export function Alone({ owner }: { owner: boolean }) {
       {agent && row('Drafts for new messages', box.draft_on, 'Writes a first answer when a customer’s message comes in, and keeps it for you to approve.', () => put<Box>('/mailbox/drafts', { on: !box.draft_on }))}
       {row('Confirmation after the website form', box.confirm_on, 'Sends one short email that says the enquiry arrived.', () => put<Box>('/mailbox/confirmation', { on: !box.confirm_on, text: box.confirm }), box.connected)}
       {row('Follow-ups', box.follow_on, `Writes again after ${box.steps.map((s) => s.days).join(' and ')} days, at most twice, and only for an email where you tick it.`, () => put<Box>('/mailbox/follow-ups', { on: !box.follow_on, steps: box.steps }), box.connected)}
-      {agent && runs.map((s) => <li key={s.id}><strong>Search for new customers</strong><span>On, every {s.every}. {words(s.search)}.{s.next_at && ` Next ${whenAt(s.next_at)}.`} It stays within the month’s allowance.</span>{owner && <button className="btn small" disabled={busy} aria-pressed aria-label={`Turn off: search for ${words(s.search)}`} onClick={() => void act(() => patch(`/saved-searches/${encodeURIComponent(s.id)}`, { every: 'off' }), 'That search runs only when you ask.')}>Turn off</button>}</li>)}
+      {agent && runs.map((s) => <li key={s.id}><strong>Search for new customers</strong><span>On, every {s.every}. {words(s.search)}.{s.next_at && ` Next ${whenAt(s.next_at)}.`}</span>{owner && <button className="btn small" disabled={busy} aria-pressed aria-label={`Turn off: search for ${words(s.search)}`} onClick={() => void act(() => patch(`/saved-searches/${encodeURIComponent(s.id)}`, { every: 'off' }), 'That search runs only when you ask.')}>Turn off</button>}</li>)}
       {agent && !runs.length && <li><strong>Search for new customers</strong><span>Off. Wayland looks only when you ask.</span><a className="btn small" href={href('finder')}>Open Find customers</a></li>}
     </ul>
     <p className="hint">Without a switch: a connected mailbox is read every two minutes{agent && ', and a first message is written for a found lead when you open it'}. Neither sends anything. The words of the emails are in <a className="link" href={href('settings', 'email')}>Email</a>.</p>
@@ -163,9 +163,9 @@ function FollowUps({ box, set }: { box: Box; set: (b: Box) => void }) {
 
 interface Problem { what: string; detail?: string; where?: string; at?: string | null; event_id?: string }
 interface Costs { searches_usd: number; assistant_usd: number }
-export interface System { problems: Problem[]; costs: Costs; allowance_usd: number; operator: boolean }
+export interface System { problems: Problem[]; credits: { searches: number; assistant: number }; operator: boolean }
 interface Platform { studios: { name: string; problems: string[]; costs: Costs | null }[]; used: Costs; limits: Costs }
-export const usd = (x: number) => `US$${x.toFixed(2)}`;
+const usd = (x: number) => `US$${x.toFixed(2)}`;
 export function Problems() {
   const { href } = useStore(), [data, setData] = useState<System | null>(null), [failed, setFailed] = useState(false), [all, setAll] = useState<Platform | null>(null);
   const load = () => { setFailed(false); get<System>('/system').then((x) => { setData(x); if (x.operator) get<Platform>('/platform').then(setAll, () => undefined); }, () => setFailed(true)); };
@@ -174,7 +174,7 @@ export function Problems() {
   if (!data) return failed ? <p>Could not read this. <button className="link" onClick={load}>Try again</button></p> : <p role="status">Looking for problems</p>;
   return <>{data.problems.length ? <ul className="people">{data.problems.map((x, i) => { const to = x.event_id ? href('record', x.event_id) : x.where && place[x.where] ? href(...place[x.where]) : undefined; return <li key={i}><strong>{x.what}</strong><span>{[x.detail, x.at && (x.at.length > 16 ? whenAt(x.at) : shortDate(x.at))].filter(Boolean).join('. ')}</span>{to && <a className="btn small" href={to} aria-label={`Open: ${x.what}`}>Open</a>}</li>; })}</ul> : <p className="note" role="status">No problems found.</p>}
     <p className="acts"><button className="btn" onClick={load}>Look again</button></p>
-    <h3>Costs this month</h3><dl className="plaindl"><div><dt>Searches</dt><dd>{usd(data.costs.searches_usd)} of {usd(data.allowance_usd)}</dd></div><div><dt>Assistant and drafts</dt><dd>{usd(data.costs.assistant_usd)}</dd></div></dl>
+    <h3>Credits used this month</h3><dl className="plaindl"><div><dt>Searches</dt><dd>{count(data.credits.searches)}</dd></div><div><dt>Assistant and drafts</dt><dd>{count(data.credits.assistant)}</dd></div></dl>
     {all && <><h3>All businesses</h3><p>Only you see this. Searches: {usd(all.used.searches_usd)} of {usd(all.limits.searches_usd)}. Assistant: {usd(all.used.assistant_usd)} of {usd(all.limits.assistant_usd)}.</p>
       <ul className="people">{all.studios.map((s, i) => <li key={i}><strong>{s.name}</strong><span>{s.problems.length ? s.problems.join('. ') : 'No problems found'}</span><span>{s.costs ? usd(s.costs.searches_usd + s.costs.assistant_usd) : 'Costs not read'}</span></li>)}</ul></>}</>;
 }

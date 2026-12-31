@@ -289,7 +289,7 @@ button.wsum:hover { background: var(--card-hi); } .wsum > span:nth-child(2) { fl
 .pgrid small.due { margin-top: auto; }
 /* Find customers */
 .ask { background: none; border: 0; box-shadow: none; padding: 0; margin: -12px 0 12px; align-items: center; } .ask.plain { row-gap: 8px; }
-.brief { font-size: var(--f2); color: var(--ink-2); } .meter { font-size: var(--f1); margin-bottom: 12px; }
+.brief { font-size: var(--f2); color: var(--ink-2); } .left { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 0 0 12px; font-size: var(--f1); } .left > div { display: flex; gap: 8px; padding: 0; border: 0; font-size: inherit; } .left dt { color: var(--ink-2); } .left dd { margin: 0; } .onhold { margin: -4px 0 12px; }
 .lastrun, .lastrun.note { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 24px; padding: 16px 16px; border: 0; border-radius: 16px; background: var(--card); box-shadow: none; margin-bottom: 16px; }
 .lastrun.care { background: var(--warn-bg); color: var(--warn-ink); } .note.weekly { margin-bottom: 12px; align-items: center; }
 .checknow { margin-bottom: 0; } .checknow .hint { margin: -8px 0 24px; } .checknow .sidehead { margin-bottom: 12px; } .checknow h2 { margin: 0; } @media (hover: none) { .slide { display: none; } }

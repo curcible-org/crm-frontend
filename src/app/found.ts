@@ -4,7 +4,7 @@ import { get, post, said } from './api.ts';
 
 /** How good a lead is for this studio. The server works it out, with the reasons and where the amount comes from. */
 export interface Opportunity { score: number; value_low: number | null; value_high: number | null; per?: 'job' | 'hour' | 'day'; currency: string | null; /* whole cents */ basis: 'stated' | 'studio' | 'unknown'; reasons: string[] }
-export interface Saved { id: string; search: Search; every: 'off' | 'day' | 'week'; next_at?: string | null; spent_usd?: number; /** why it was skipped or stopped */ note?: string | null }
+export interface Saved { id: string; search: Search; every: 'off' | 'day' | 'week'; next_at?: string | null; /** used this month */ credits?: number; /** why it was skipped or stopped */ note?: string | null }
 export interface FoundLead {
   id: string; name: string; score: number; reason: string | null; matched_service: string | null; location: string | null; phone: string | null; email: string | null; website: string | null; /** only when somebody of the business typed it */ social_url: string | null;
   /** what they published to ask for work. Nothing for a business that was only found */ asked_in?: 'post' | 'notice' | null; has_post?: boolean; has_profile?: boolean; has_chat?: boolean;
@@ -17,9 +17,10 @@ export interface FoundLead {
 export interface Outreach { channel: 'email' | 'by_hand'; to: string | null; from: string | null; subject: string | null; text: string; by: string; at: string; test: boolean }
 export interface Search { type: 'individual' | 'business'; city: string; radius_miles: number; services: string[]; details?: string; target_clients?: string[]; experience_level?: string | null; portfolio_url?: string | null }
 export type Stage = 'planning' | 'searching' | 'checking' | 'scoring' | 'done';
-export interface Run { run_id: string; status: string; errors: string[]; /** how far it is, from 0 to 100 */ progress?: { stage: Stage; percent: number }; /** some of it did not work, so leads can be missing */ partial?: boolean; /** why finds were left out, and how many */ left_out?: Record<string, number>; created_at: string; finished_at: string | null; search?: Search | null; cost_usd?: number | null; new_leads?: number; leads?: FoundLead[] }
-export interface Searches { runs: Run[]; spent_usd: number; allowance_usd: number; unknown_cost_runs: number; /** what one search can cost at most. Missing from an older server */ search_most_usd?: number | null; saved?: Saved[]; /** the server's sentence, while no search can start */ paused?: string | null }
+export interface Run { run_id: string; status: string; errors: string[]; /** how far it is, from 0 to 100 */ progress?: { stage: Stage; percent: number }; /** some of it did not work, so leads can be missing */ partial?: boolean; /** why finds were left out, and how many */ left_out?: Record<string, number>; created_at: string; finished_at: string | null; search?: Search | null; /** what it took. Nothing while that is not known */ credits?: number | null; new_leads?: number; leads?: FoundLead[] }
+export interface Searches { runs: Run[]; credits: { left: number; most: number; /** set aside for the search that runs now */ held?: number }; /** new ones that searches brought */ leads: { week: number; week_most: number; month: number; month_most: number }; /** the credits that one search can take at most */ search_most: number; saved?: Saved[]; /** the server's sentence, while no search can start */ paused?: string | null }
 interface Found { leads: FoundLead[] | null; searches: Searches | null; offline: boolean }
+export const count = (n: number) => n.toLocaleString('en-US');
 export const over = (r: Run) => r.status === 'completed' || r.status === 'failed';
 
 let found: Found = { leads: null, searches: null, offline: false }, where = '', timer: ReturnType<typeof setTimeout> | undefined;
@@ -83,7 +84,7 @@ export const refreshFound = () => { if (Date.now() - readAt > 2000) loadFound();
 export const readLead = (id: string) => still(get<FoundLead>(`/leads/${encodeURIComponent(id)}`));
 export const readSearch = (id: string) => still(get<Run>(`/searches/${encodeURIComponent(id)}`));
 let starting: ReturnType<typeof begin> | null = null;
-/** A search costs money: a second press while the first is being sent gets the first one's answer. */
+/** A search takes credits: a second press while the first is being sent gets the first one's answer. */
 export const startSearch = (s: Search) => (starting ??= begin(s).finally(() => { starting = null; }));
 async function begin(s: Search): Promise<{ id: string } | { problem: string }> {
   const here = where;
@@ -107,11 +108,6 @@ export function suggest(kept: Map<string, unknown>, values: Record<string, unkno
 }
 /** Whether somebody has changed something in the form since it was filled in. */
 export const changed = (kept: Map<string, unknown>, keys: string[]) => keys.some((k) => kept.has(k) && JSON.stringify(kept.get(k)) !== JSON.stringify(kept.get(`${k}:suggested`)));
-/** Under the monthly amount in Settings: what one search can cost, and whether the typed amount allows one. */
-export function costText(most: number | null | undefined, typed: string) {
-  if (!most) return '';
-  return `One search can cost up to US$${(Math.ceil(most * 100 - 1e-6) / 100).toFixed(2)}.${typed.trim() && Number(typed) < most ? ' Your amount is less than that, so no search will start.' : ''}`;
-}
 /** Why finds were left out: "Left out 5: 3 from another country, 2 too old." */
 export function leftOut(r: Run): string {
   const all = Object.entries(r.left_out ?? {}).sort((a, b) => b[1] - a[1]); return all.length ? `Left out ${all.reduce((n, [, k]) => n + k, 0)}: ${all.map(([w, n]) => `${n} ${w}`).join(', ')}.` : '';
@@ -120,7 +116,7 @@ export function leftOut(r: Run): string {
 export function emptyText(runs: Run[]): [title: string, text: string] {
   const r = runs[0];
   if (!r) return ['No leads found yet', 'Say what you do and where, then press Find leads. The best opportunities come first.'];
-  if (!over(r)) return ['Looking for leads', 'They appear here as they are found. You can leave this page.'];
+  if (!over(r)) return ['Looking for leads', 'They appear here when it is done. You can leave this page.'];
   if (r.status === 'failed') return ['The last search did not work', 'Wait a few minutes, then search again. Your choices are kept.'];
   const out = leftOut(r), why = out && `${out} `;
   if (r.partial) return ['Nothing found this time', `${why}Part of the search did not work. Search again later, or ${WIDER}.`];
