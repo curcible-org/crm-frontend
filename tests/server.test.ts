@@ -181,7 +181,15 @@ test('a paused search and a missing invitation are said in the server’s words'
   const { api } = await start(t); api.paused = 'Searches are paused until January 1.'; assert.equal((await get<any>('/searches')).paused, api.paused);
   await assert.rejects(post('/searches', { type: 'individual', city: 'Toronto', radius_miles: 25, services: ['wedding'] }), (e: ApiError) => e.status === 402 && e.message === api.paused);
   api.invited = true; jar = ''; assert.deepEqual(await get('/auth/sign-up'), { invited: true });
-  await assert.rejects(post('/auth/sign-up', { name: 'June Park', email: 'june@example.com', password: 'long-enough-1', studio: 'June Studio' }), (e: ApiError) => e.status === 403 && /invitation/.test(e.message));
+  await assert.rejects(post('/auth/sign-up', { name: 'June Park', email: 'june@example.com', studio: 'June Studio' }), (e: ApiError) => e.status === 403 && /invitation/.test(e.message));
+});
+test('the password is chosen with the emailed link, and only then somebody is in', async (t) => {
+  await start(t); jar = '';
+  const email = 'june@example.com', { link } = await post<{ link: string }>('/auth/sign-up', { name: 'June Park', email, studio: 'June Studio' }), access_token = link.split('/').at(-1)!, password = 'long-enough-1';
+  await assert.rejects(get('/me'), (e: ApiError) => e.status === 401); await assert.rejects(post('/auth/sign-in', { email, password }), /not right/);
+  assert.deepEqual(await post('/auth/link', { access_token }), { email, first: true, joins: null });
+  await post('/auth/new-password', { access_token, password }); assert.equal((await get<any>('/me')).workspace.name, 'June Studio');
+  await assert.rejects(post('/auth/link', { access_token }), /ended/);
 });
 test('24.7: a deleted studio closes for everybody, an owner can keep it, and its only owner can leave', async (t) => {
   const { api } = await start(t), gone = { name: 'studio north ', password: PASSWORD };

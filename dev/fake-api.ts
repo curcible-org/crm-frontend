@@ -97,14 +97,21 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     if (path === '/auth/sign-in') { const u = users.find((x) => x.email === body.email?.toLowerCase() && x.password === body.password); if (!u) return refuse(400, 'The email or the password is not right.'); start(u); { const x = spaces[u.at], m = x?.team.find((y) => y.user === u.id); if (m) write(x, m, 'sign_in', 'signed in'); } return { status: 'signed_in' }; }
     if (path === '/auth/sign-up' && method === 'GET') return { invited: api.invited };
     if (path === '/auth/sign-up') { if (api.invited && !body.invite) refuse(403, 'You need an invitation to make an account here.');
-      strong(); const inv = body.invite && Object.values(spaces).flatMap((s) => s.invites.map((i) => ({ s, i }))).find((x) => x.i.token === body.invite);
+      const inv = body.invite && Object.values(spaces).flatMap((s) => s.invites.map((i) => ({ s, i }))).find((x) => x.i.token === body.invite);
       if (body.invite && !inv) refuse(404, 'This invitation does not work any more.'); if (users.some((u) => u.email === body.email.toLowerCase())) refuse(400, 'There is already an account with this email. Sign in instead.');
-      const u: Any = { id: id('u'), name: body.name, email: body.email.toLowerCase(), password: body.password }; users.push(u);
-      if (inv) { u.at = inv.s.w.id; inv.s.team.push({ ...member(id('m'), u.id, body.name, inv.i.role, ''), shoots: inv.i.shoots }); inv.s.invites = inv.s.invites.filter((x) => x !== inv.i); inv.s.version++; } else { u.at = id('s'); spaces[u.at] = space(u.at, { name: body.studio }, blank(), [member(id('m'), u.id, body.name, 'owner', '')]); }
-      start(u); return { status: 'signed_in' };
+      const u: Any = { id: id('u'), name: body.name, email: body.email.toLowerCase(), password: null, first: true, link: id('link'), invite: inv?.i.token }; users.push(u);
+      if (!inv) { u.at = id('s'); spaces[u.at] = space(u.at, { name: body.studio }, blank(), [member(id('m'), u.id, body.name, 'owner', '')]); }
+      return { status: 'confirm_email', link: `http://x/#/new-password/${u.link}` };
     }
     if (path === '/auth/reset') return {};
-    if (path === '/auth/new-password') { strong(); if (body.access_token !== 'good') refuse(400, 'This link does not work any more. Ask for a new one.'); users[0].password = body.password; start(users[0]); return { status: 'signed_in' }; }
+    if (path === '/auth/link' || path === '/auth/new-password') {
+      const u = body.access_token === 'good' ? users[0] : users.find((x) => x.link && x.link === body.access_token) ?? refuse(400, 'This link has ended. Ask for a new one.');
+      const s = u.invite && Object.values(spaces).find((x) => x.invites.some((i) => i.token === u.invite));
+      if (path === '/auth/link') return { email: u.email, first: !!u.first, joins: s ? s.w.name : null };
+      strong(); const inv = s && s.invites.find((i: Any) => i.token === u.invite);
+      if (inv) { u.at = s.w.id; s.team.push({ ...member(id('m'), u.id, u.name, inv.role, ''), shoots: inv.shoots }); s.invites = s.invites.filter((x: Any) => x !== inv); s.version++; }
+      Object.assign(u, { password: body.password, first: false, link: '', invite: '' }); start(u); return { status: 'signed_in' };
+    }
     const given = () => Object.values(spaces).find((x) => x.invites.some((i) => i.token === body.token)) ?? refuse(404, 'This invitation does not work any more.');
     if (path === '/invites/look') { const s = given(); return { studio: s.w.name, email: s.invites.find((i) => i.token === body.token)!.email }; }
     if (!user) return refuse(401, 'Sign in first.');

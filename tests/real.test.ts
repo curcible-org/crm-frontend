@@ -18,11 +18,13 @@ if (REAL) {
 }
 type Me = { user: { email: string }; workspace: { id: string; name: string }; workspaces: { id: string }[] };
 const now = Date.now().toString(36), password = `practice-${now}`, key = () => crypto.randomUUID();
+/** The password is chosen with the link, which a server for development gives at once. */
+const signUp = async (body: { name: string; email: string; studio?: string; invite?: string }) => { const { link } = await post<{ link: string }>('/auth/sign-up', body); await post('/auth/new-password', { access_token: link.split('/').at(-1), password }); };
 const refused = (status: number) => (e: unknown) => e instanceof ApiError && e.status === status;
 
 test('every request of the pages is understood by the real backend', only, async (t) => {
   const email = `new-${now}@example.com`;
-  await post('/auth/sign-up', { name: 'Rae Lin', email, password, studio: `Studio ${now}` });
+  await signUp({ name: 'Rae Lin', email, studio: `Studio ${now}` });
   await post('/auth/sign-out'); await post('/auth/sign-in', { email, password });
   await post('/auth/reset', { email });
   const me = await get<Me>('/me'); setWorkspace(me.workspace.id);
@@ -101,7 +103,7 @@ test('every request of the pages is understood by the real backend', only, async
   await t.test('an invitation, and somebody in two studios', async () => {
     const guest = `guest-${now}@example.com`, made = await post<{ link: string }>('/invites', { email: guest, role: 'member', name: 'Ira Moss', shoots: true }), token = made.link.split('/').at(-1)!, owner = jar;
     jar = ''; assert.equal((await post<{ email: string }>('/invites/look', { token })).email, guest);
-    await post('/auth/sign-up', { name: 'Ira Moss', email: guest, password, studio: `Guest ${now}` });
+    await signUp({ name: 'Ira Moss', email: guest, studio: `Guest ${now}` });
     const at = await post<Me>('/invites/accept', { token }); assert.equal(at.workspaces.length, 2);
     const other = at.workspaces.find((w) => w.id !== me.workspace.id)!; assert.equal((await post<Me>('/workspace/switch', { id: other.id })).workspace.id, other.id);
     await assert.rejects(post('/auth/new-password', { access_token: 'not-a-link', password }), (e: ApiError) => e.status < 500 && e.status !== 422);
