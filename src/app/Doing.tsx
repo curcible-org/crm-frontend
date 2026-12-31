@@ -1,6 +1,7 @@
 // An action that Wayland prepared. It shows exactly what will be saved, every part can be changed, and only Save writes anything.
 import { useEffect, useRef } from 'react';
 import { Check } from 'lucide-react';
+import { stepsOf } from '../core/after.ts';
 import { commandOf, momentOf, type Action, type Filled } from '../core/doing.ts';
 import { LOST } from '../core/crm.ts';
 import { NOW, TODAY, addDays, longDate } from '../core/model.ts';
@@ -20,16 +21,16 @@ export function Doing({ a, item }: { a: Action; item: number }) {
   const { state } = useStore(), row = rowFor(state, a.record_id), said = useRef<HTMLParagraphElement>(null), was = useRef(a.saved);
   useEffect(() => { if (a.saved && !was.current) said.current?.focus(); }, [a.saved]);
   if (a.saved) return <p className="didit" ref={said} tabIndex={-1}><Check aria-hidden className="i" />{typeof a.saved === 'string' ? a.saved : 'Saved.'}</p>;
-  return a.gone || !row?.event ? null : <Card a={a} item={item} row={row} />;
+  return a.gone || !row?.event || (a.kind === 'step' && !stepsOf(state, row.id).some((x) => x.id === a.step_id)) ? null : <Card a={a} item={item} row={row} />;
 }
 function Card({ a, item, row }: { a: Action; item: number; row: Row }) {
-  const { state, run, kept } = useStore(), e = row.event!, who = labelOf(state, e), first = firstOf(row), p = `do:${a.id}:`, money = state.money?.[e.id];
+  const { state, run, kept } = useStore(), e = row.event!, who = labelOf(state, e), first = firstOf(row), step = a.kind === 'step' ? stepsOf(state, e.id).find((x) => x.id === a.step_id) : undefined, p = `do:${a.id}:`, money = state.money?.[e.id];
   if (!kept.has(`${p}key`)) kept.set(`${p}key`, a.id);
   // A customer who waits for an answer gets one before a follow-up is planned: until then a reminder is for the business itself.
   const own = a.kind === 'remind' && (a.own || openTasks(state, e.id).some(owesAnswer)), nobody = !e.owner && (a.kind === 'answered' || a.kind === 'remind');
   const f = useForm(p, () => undefined), bad = f.errors, ref = useErrorFocus(bad);
   const [x, set] = useKept<Filled>(`${p}x`, () => ({ text: a.kind === 'close' && !LOST.includes(a.text) ? '' : a.text, at: momentOf(a.happened_on), plan: 'on', on: a.remind_on ?? (a.kind === 'answered' ? TOMORROW : ''), none: '', amount: a.amount, how: a.how || usual(state, e.id), sure: false, over: false })), put = (y: Partial<Filled>) => set({ ...x, ...y });
-  const title = { answered: e.channel === 'phone' ? `You called ${first}` : `You answered ${first}`, replied: `${cap(first)} replied`, remind: own ? 'A reminder for you' : `Follow up with ${first}`, note: 'A note', done: 'The job is done', step: `Done: ${a.text}`, payment: `${cap(first)} paid`, close: 'Close this enquiry' }[a.kind];
+  const title = { answered: e.channel === 'phone' ? `You called ${first}` : `You answered ${first}`, replied: `${cap(first)} replied`, remind: own ? 'A reminder for you' : `Follow up with ${first}`, note: 'A note', done: 'The job is done', step: `Done: ${step?.text ?? ''}`, payment: `${cap(first)} paid`, close: 'Close this enquiry' }[a.kind];
   const save = async () => {
     if (nobody && !(await run({ type: 'assign', key: `${a.id}:mine`, eventIds: [e.id], to: 'you' })).ok) return;
     let told = ''; const c = commandOf({ ...a, own }, e, x);
@@ -55,6 +56,6 @@ function Card({ a, item, row }: { a: Action; item: number; row: Row }) {
     </>}
     {a.kind === 'close' && <Picks label="Why it ended" options={LOST} value={x.text} set={(text) => put({ text })} error={bad?.reason} />}
     {nobody && <p className="hint">You will look after {who}.</p>}
-    <div className="acts"><button className="btn main" type="submit" disabled={f.busy} aria-busy={f.busy}>{f.busy ? 'Saving' : 'Save'}</button><button type="button" className="btn" disabled={f.busy} onClick={() => settle(item, a.id, { gone: true }, `The user did not want this saved: ${title}, about ${who}.`)}>Not now</button></div>
+    <div className="acts"><button className="btn main" type="submit" disabled={f.busy} aria-busy={f.busy}>{f.busy ? 'Saving' : 'Save'}</button><button type="button" className="btn" disabled={f.busy} onClick={() => settle(item, a.id, { gone: true }, `The user did not want this saved: ${a.kind}, about record ${a.record_id}.`)}>Not now</button></div>
   </form>;
 }

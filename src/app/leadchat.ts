@@ -14,7 +14,7 @@ export type Item = { id: number } & (
   | { kind: 'offer'; search: Search; busy?: boolean }
   | { kind: 'run'; search: Search; run: Run });
 /** A question that was sent while another one is being answered. It goes by itself after that. */
-export interface Waiting { id: number; text: string; record?: string; page: string }
+export interface Waiting { id: number; text: string; record?: string; page: string; /** the found lead that it is about */ lead?: string; /** what stands on the screen in place of the text */ shown?: string }
 interface State { items: Item[]; waiting: Waiting[]; thinking: boolean; offline: boolean }
 
 let where = '';
@@ -24,12 +24,12 @@ const CLIENTS: Record<Search['type'], Record<string, string>> = {
   business: { wedding: 'wedding venues and planners', real_estate: 'real estate agencies', product: 'product brands', events: 'companies that hold events' },
 };
 /** Services can be anything: family_portraits is read as "Family portraits". */
-export const service = (x: string) => SERVICES[x] ?? (x.charAt(0).toUpperCase() + x.slice(1)).replace(/_/g, ' ');
+export const service = (x: string) => (Object.hasOwn(SERVICES, x) ? SERVICES[x] : undefined) ?? (x.charAt(0).toUpperCase() + x.slice(1)).replace(/_/g, ' ');
 /** The other way round, so what a person types is stored under its usual name. */
 export const serviceCode = (x: string) => Object.entries(SERVICES).find(([k, v]) => [k, v.toLowerCase()].includes(x.trim().toLowerCase()))?.[0] ?? x.trim().toLowerCase().replace(/\s+/g, '_');
 export const words = (s: Search) => `${s.services.map(service).join(' and ')} in ${reach(s.places)}`;
 /** Who the search is for, and the user's level in a service. What the user said wins over the usual. */
-export const clients = (s: Search) => (s.target_clients?.length ? s.target_clients : s.services.map((x) => CLIENTS[s.type][x]).filter(Boolean));
+export const clients = (s: Search) => (s.target_clients?.length ? s.target_clients : s.services.filter((x) => Object.hasOwn(CLIENTS[s.type], x)).map((x) => CLIENTS[s.type][x]));
 export const full = (s: Search) => words(s) + (s.details ? `. ${s.details}` : '');
 /** What a finished search says. It never makes cold contacts sound like requests. */
 export const found = (leads: { intent?: string | null }[]) => {
@@ -71,7 +71,7 @@ async function lateAnswer(text: string, before: Set<string> | null, here: string
 /** Shows the conversation of this person in this studio. Answers meant for another one are dropped. */
 export function openChat(space: string) {
   if (space === where) return;
-  where = space; next = 1; notes = [];
+  where = space; next = 1; notes = []; last = null;
   set({ items: [], waiting: [], thinking: false, offline: false });
   if (space) void loadChat();
 }
@@ -95,9 +95,12 @@ export async function restart() {
   try { await del('/conversation'); if (here === where) { notes = []; set({ waiting: [], items: state.items.filter((x) => x.kind === 'run' && !over(x.run)) }); } return true; }
   catch (e) { if (here === where) add({ kind: 'bot', text: said(e), bad: true }); return false; }
 }
+/** A found lead goes by its id: its name was written by a stranger, and must not read like the user's own words. `shown` is only for the screen. */
+export const draftTo = (l: Pick<FoundLead, 'id' | 'event_id'>, name: string) => ask('Draft a message to this lead', l.event_id ?? undefined, '', { ...(!l.event_id && { lead: l.id }), shown: `Draft a message to ${name}` });
+let last: Waiting | null = null; // the question that was asked last, as it was sent
 /** `page` is the name of the page that is open, never a person's name: who is open goes by `record`. */
-export async function ask(text: string, record = openRecord(), page = '') {
-  const q = { id: next++, text: text.trim().slice(0, 4000), record, page };
+export async function ask(text: string, record = openRecord(), page = '', about: Pick<Waiting, 'lead' | 'shown'> = {}) {
+  const q: Waiting = { id: next++, text: text.trim().slice(0, 4000), record, page, ...about };
   if (!q.text) return;
   dispatchEvent(new Event('agent-open')); // a question can come from a page while the panel is closed
   set({ waiting: [...state.waiting, q] });
@@ -105,12 +108,12 @@ export async function ask(text: string, record = openRecord(), page = '') {
 }
 /** Takes one back that waits. Its words are returned, to change them. */
 export function cancel(id: number) {
-  const text = state.waiting.find((x) => x.id === id)?.text ?? '';
+  const q = state.waiting.find((x) => x.id === id), text = q && !q.shown ? q.text : ''; // what a button asked is no text of theirs
   set({ waiting: state.waiting.filter((x) => x.id !== id) });
   return text;
 }
-/** Asks once more what got no answer, before those that wait. */
-export const again = async (text: string) => { if (!state.thinking && await answered({ id: next++, text, record: openRecord(), page: '' })) await goOn(); };
+/** Asks once more what got no answer, about the same lead or record, before those that wait. What stands on the screen can have a stranger's words in it. */
+export const again = async () => { if (!state.thinking && last && await answered(last)) await goOn(); };
 /** One after the other. When one gets no answer, the others stay until somebody goes on. */
 async function goOn() {
   for (let q = state.waiting[0]; q; q = state.waiting[0]) { set({ waiting: state.waiting.slice(1) }); if (!await answered(q)) return; }
@@ -126,13 +129,14 @@ async function patiently<T>(send: () => Promise<T>, here: string): Promise<T> {
     }
   }
 }
-async function answered({ text, record, page }: Waiting): Promise<boolean> {
-  add({ kind: 'me', text }); set({ thinking: true });
+async function answered(q: Waiting): Promise<boolean> {
+  const { text, record, page, lead, shown } = last = q;
+  add({ kind: 'me', text: shown?.slice(0, 4000) ?? text }); set({ thinking: true });
   let good = true;
   const here = where, began = performance.now(), before = get<{ messages: Said[] }>('/conversation').then((x) => new Set(x.messages.map((m) => m.id)), () => null);
   const messages = [...notes.map((t) => ({ role: 'page', text: t })), ...(page ? [{ role: 'page', text: `The page that is open: ${page}.` }] : []), { role: 'user', text }];
   try {
-    const a = await patiently(() => post<{ reply: string; leads: FoundLead[]; open?: string[]; search: Search | null; draft: string | null; draft_for?: string | null; actions?: Action[] }>('/chat', { messages, search_running: searching(), ...(record && { record_id: record }) }), here);
+    const a = await patiently(() => post<{ reply: string; leads: FoundLead[]; open?: string[]; search: Search | null; draft: string | null; draft_for?: string | null; actions?: Action[] }>('/chat', { messages, search_running: searching(), ...(record && { record_id: record }), ...(lead && { lead_id: lead }) }), here);
     if (here !== where) return false;
     notes = []; if (a.actions?.length) replaced(a.actions);
     add({ kind: 'bot', text: a.reply, leads: a.leads, open: a.open ?? [], draft: a.draft, draftFor: a.draft_for, actions: a.actions ?? [] });
@@ -182,7 +186,7 @@ async function follow(id: number) {
       change(id, { run }); if (state.offline) set({ offline: false });
       if (over(run)) {
         const n = leads.length; void loadLeads();
-        notes.push(`The search "${full(x.search)}" ${run.status}. New leads: ${n}. ${leads.slice(0, 8).map((l) => l.name).join('; ')}`);
+        notes.push(`The search "${full(x.search)}" ${run.status}. New leads: ${n}, the newest in the list of leads.`);
         if (run.status === 'completed' || n) add({ kind: 'bot', text: n ? found(leads) : `I finished, but found nothing you don’t already have. Try another service, a wider radius or a different place.`, leads });
         return;
       }

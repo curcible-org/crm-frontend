@@ -139,7 +139,7 @@ test('step 10: deleting a customer, and a studio that is kept after all', only, 
   const { sync, run, add } = await studio('gone'), coming = await add('Grace Holt', '416 555 0199'), past = await add('Tom Reed', '416 555 0150'), s = () => sync.state!, of = (id: string) => s().events.find((e) => e.id === id)!.contactId!;
   const tom = of(past), grace = of(coming), erase = (id: string, x: object) => post<any>(`/customers/${id}/delete`, { key: key(), seen: sync.version, ...x });
   if (!s().deletedPayments) return t.skip('this backend deletes no customers');
-  await run({ type: 'book', eventId: coming, day: addDays(TODAY, 30), amount: '900', currency: 'CAD', evidence: 'Signed', deposit: false }); await assert.rejects(erase(grace, { name: 'Grace Holt' }), bad(409, /shoot to come/));
+  await run({ type: 'book', eventId: coming, day: addDays(TODAY, 30), amount: '900', currency: 'CAD', evidence: 'Signed', deposit: false }); await assert.rejects(erase(grace, { name: 'Grace Holt' }), bad(409, /job to come/));
   await run({ type: 'book', eventId: past, day: TODAY, amount: '500', currency: 'CAD', evidence: 'Signed', deposit: false, paid: { amount: '500', on: TODAY, how: 'Cash' } }); await run({ type: 'done', eventId: past, done: true }); await run({ type: 'restrict', eventId: past, reason: 'Asked by phone' });
   const f = await post<FileRead>('/imports', new Blob(['Name,Mobile\nTom R,416 555 0150\nAna Cruz,416 555 0160\n']));
   await assert.rejects(erase(tom, { name: 'Tom' }), (e: ApiError) => e.status === 422 && !!e.errors?.name); await assert.rejects(erase(tom, { name: 'Tom Reed', seen: 0 }), (e: ApiError) => e.status === 409 && e.code === 'changed');

@@ -20,7 +20,7 @@ import { beforeLeaving, loadMe, spaceOf, useAgent, useMe, useSession } from './a
 import { StoreProvider, focusOn, useMyName, useStore, type Route } from './app/store.tsx';
 import { inbox } from './core/crm.ts';
 import { turnOf } from './core/motion.ts';
-import { Closing, GATES, Gate, Invite } from './pages/Gate.tsx';
+import { Closing, GATES, Gate, Invite, Offer } from './pages/Gate.tsx';
 import { Onboarding } from './pages/Onboarding.tsx';
 import './app/all.css';
 
@@ -157,16 +157,19 @@ function Root() {
     return () => { removeEventListener('hashchange', f); document.removeEventListener('scroll', scrolled, true); document.removeEventListener('click', clicked, true); };
   }, []);
   // A new page puts the cursor on its heading, except while someone is typing in a search box.
-  useEffect(() => { if (!me || me.workspace.deleted_on || me.workspace.onboarded === false || route.page === 'invite' || route.page === 'new-password' || route.page === 'onboarding') return; document.title = `${TITLES[!route.page || GATES.includes(route.page) ? START : route.page] ?? 'Not found'}${me ? `, ${me.workspace.name}` : ''}`; if (first.current) first.current = false; else if ((document.activeElement as HTMLInputElement)?.type !== 'search') focusOn(route.page === 'inbox' && route.id ? '.inbox > :not(.talks) h2' : 'h1'); }, [route.page, route.id, me?.workspace.name, me?.workspace.deleted_on, me?.workspace.onboarded]);
+  useEffect(() => { if (!me || me.offer || me.workspace.deleted_on || me.workspace.onboarded === false || route.page === 'invite' || route.page === 'new-password' || route.page === 'reset' || route.page === 'onboarding') return; document.title = `${TITLES[!route.page || GATES.includes(route.page) ? START : route.page] ?? 'Not found'}${me ? `, ${me.workspace.name}` : ''}`; if (first.current) first.current = false; else if ((document.activeElement as HTMLInputElement)?.type !== 'search') focusOn(route.page === 'inbox' && route.id ? '.inbox > :not(.talks) h2' : 'h1'); }, [route.page, route.id, me?.workspace.name, me?.workspace.deleted_on, me?.workspace.onboarded, me?.offer]);
   // A window that is made narrow must not end up with the chat covering the page.
   useEffect(() => { const m = matchMedia(NARROW), f = () => setChat(wants()); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []);
   useEffect(() => { const f = () => { if (!document.querySelector('.chat')) show(true); }; addEventListener('agent-open', f); return () => removeEventListener('agent-open', f); }, []);
   useEffect(() => { void loadMe(); }, []);
-  useEffect(() => { if (status === 'in' && me) void mine(); }, [status, me?.user.id]);
+  // A link that was not used is gone with its page: the next person here must not find it.
+  useEffect(() => { if (route.page !== 'new-password') letter.token = ''; }, [route.page]);
+  useEffect(() => { if (status === 'in') letter.note = ''; if (status === 'in' && me) void mine(); }, [status, me?.user.id]);
   useEffect(() => { if (status === 'in') { const t = setTimeout(() => Object.values(FILES).forEach((load) => void load().catch(() => undefined)), 1500); return () => clearTimeout(t); } }, [status]);
   if (status === 'in' && me && route.page === 'invite' && letter.invite) return <Invite key={letter.invite} token={letter.invite} done={() => { letter.invite = ''; }} />;
-  if (status !== 'in' || !me || (route.page === 'new-password' && letter.token)) return <Gate page={route.page} letter={letter} />;
+  if (status !== 'in' || !me || route.page === 'reset' || (route.page === 'new-password' && letter.token)) return <Gate page={route.page} letter={letter} />;
   if (me.workspace.deleted_on) return <Closing />;
+  if (me.offer) return <Offer id={me.offer} />;
   // A new business starts with a talk with Wayland. Only its owner has it, only where the assistant is on, and again whenever they open it from Settings.
   if ((me.workspace.onboarded === false || route.page === 'onboarding') && me.workspace.role === 'owner' && me.workspace.assistant !== false) return <Onboarding key={spaceOf(me)} again={me.workspace.onboarded !== false} />;
   // Nothing in the address, a page for signing in, or one that is not for this business: all open the first page.

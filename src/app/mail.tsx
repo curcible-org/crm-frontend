@@ -28,6 +28,7 @@ export interface Plan { plan: 'on' | 'none'; on: string; none: string }
 export function Approve({ row, w, mail, plan, back, done, children }: { row: Row; w: ReturnType<typeof useWrite>; mail: MailOf; plan: Plan; back: () => void; done: () => void; children: (error?: string) => React.ReactNode }) {
   const { newKey, fresh, kept } = useStore(), e = row.event!, p = `${row.id}:mail:`, f = useSave(p), [key, setKey] = useKept(`${p}key`, newKey), [follow, setFollow] = useKept(`${p}follow`, false), whole = w.text.trim() + mail.ending, x = f.errors, [sent, setSent] = useState(0); // the width the button had when the email went, for it to close from
   const send = async () => {
+    if (w.held) return;
     let went = false;
     const ok = await f.save({ next: plan.plan === 'on' ? !plan.on && 'Choose a day.' : !plan.none.trim() && 'Say why no reminder is needed.' }, async () => {
       try {
@@ -46,8 +47,9 @@ export function Approve({ row, w, mail, plan, back, done, children }: { row: Row
     <h3>When should we remind you?</h3>{children(x?.next)}
     {mail.follow && <Tick label={`If they do not answer, write again by itself after ${mail.follow.join(' and ')} days`} checked={follow} set={setFollow} />}
     {mail.paused && <p role="status">Sending is paused. An owner can start it again in Settings.</p>}
+    {w.held && <p role="status">The name or address changed after these words were written. Go back and read them again.</p>}
     <p className="hint">{mail.test ? 'This is the test mailbox: nobody will receive it.' : 'It goes out as soon as you press the button, and cannot be called back.'}</p>
-    <p className="acts"><button className={`btn main ${sent ? 'ticked' : ''}`} style={sent ? { '--w': `${sent}px` } as React.CSSProperties : undefined} type="submit" disabled={f.busy || !!sent || mail.paused} aria-busy={f.busy && !sent}>{sent ? <><Check aria-hidden className="i" /><span className="sr">Sent</span></> : f.busy ? 'Sending' : 'Approve and send'}</button><button type="button" className="btn" disabled={f.busy || !!sent} onClick={back}><ArrowLeft aria-hidden className="i" />Change the words</button></p></form>;
+    <p className="acts"><button className={`btn main ${sent ? 'ticked' : ''}`} style={sent ? { '--w': `${sent}px` } as React.CSSProperties : undefined} type="submit" disabled={f.busy || !!sent || mail.paused || w.held} aria-busy={f.busy && !sent}>{sent ? <><Check aria-hidden className="i" /><span className="sr">Sent</span></> : f.busy ? 'Sending' : 'Approve and send'}</button><button type="button" className="btn" disabled={f.busy || !!sent} onClick={back}><ArrowLeft aria-hidden className="i" />Change the words</button></p></form>;
 }
 export const subjectOf = (w: ReturnType<typeof useWrite>, mail: MailOf, row: Row) => (w.subject ?? (mail.subject || `${row.event!.title}, ${STUDIO}`)).trim();
 /** The assistant writes a first version. It is not told who the customer is. */
@@ -73,7 +75,7 @@ export function Following({ row, mail, again }: { row: Row; mail: MailOf; again:
 }
 
 // ---- settings ----
-interface Box { can_connect: boolean; connected: boolean; address: string | null; postal: string | null; error: string | null; paused: boolean; paused_by: string | null; paused_at: string | null; follow_on: boolean; steps: { days: number; text: string }[]; fill: string[]; confirm_on: boolean; confirm: string; confirm_fill: string[]; draft_on: boolean }
+interface Box { can_connect: boolean; connected: boolean; address: string | null; postal: string | null; error: string | null; paused: boolean; paused_by: string | null; paused_at: string | null; follow_on: boolean; steps: { days: number; text: string }[]; fill: string[]; confirm_on: boolean; confirm: string; confirm_fill: string[]; draft_on: boolean; servers?: string[] }
 const CHANGED = 'mailbox-changed';
 function useBox(when?: unknown) {
   const [box, setBox] = useState<Box | null>(null), [failed, setFailed] = useState(false), read = () => { setFailed(false); get<Box>('/mailbox').then(setBox, () => setFailed(true)); };
@@ -92,6 +94,7 @@ export function EmailSettings({ owner }: { owner: boolean }) {
   const act = async (f: () => Promise<Box>, words: string) => { setBusy(true); try { set(await f()); say(words); setSure(false); } catch (e) { say(said(e), true); } finally { setBusy(false); } };
   return <>
     <p className={box.error || box.paused ? 'note care' : box.connected ? 'note' : undefined} role="status"><span>{!box.connected ? 'No mailbox is connected. You copy each email and send it yourself.' : box.error ? `${box.address} does not work: ${box.error}` : `Emails go out from ${box.address}. Answers arrive here by themselves.`}</span></p>
+    {box.connected && !!box.servers?.length && <p className="hint">Mail server: {box.servers.join(', ')}</p>}
     <h3>Pause</h3><p>{box.paused ? `${box.paused_by} paused all sending${box.paused_at ? `, ${whenAt(box.paused_at)}` : ''}. Answers still come in.` : 'Stops every email at once, follow-ups too. Answers still come in.'}</p>
     <p className="acts">{!box.paused ? <button className="btn" disabled={busy} onClick={() => void act(() => post<Box>('/mailbox/pause', { on: true }), 'All sending is paused.')}><CirclePause aria-hidden className="i" />Pause all sending</button> : owner ? <button className="btn main" disabled={busy} onClick={() => void act(() => post<Box>('/mailbox/pause', { on: false }), 'Sending is on again.')}><CirclePlay aria-hidden className="i" />Start sending again</button> : 'Only an owner can start it again.'}</p>
     {owner && <><h3>Mailbox</h3>{box.connected && !change ? <><p className="acts"><button className="btn" onClick={() => setChange(true)}>Change the mailbox</button><button className="btn" onClick={() => setSure(true)}>Disconnect</button></p>
