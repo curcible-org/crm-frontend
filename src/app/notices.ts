@@ -12,3 +12,5 @@ export function ago(at: string, now = Date.now()): string {
 }
 /** New ones first, then the others. A group with nothing in it is left out. */
 export const split = (all: Notice[]): [string, Notice[]][] => ([['New', all.filter((n) => !n.read)], ['Earlier', all.filter((n) => n.read)]] as [string, Notice[]][]).filter(([, l]) => l.length > 0);
+/** Whether to offer alerts: a "Not now" on this device is good for 30 days. */
+export const askAgain = (later: string | null, now = Date.now()) => !(now - Number(later ?? 0) < 30 * 86_400_000);

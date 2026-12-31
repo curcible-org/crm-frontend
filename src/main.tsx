@@ -11,7 +11,7 @@ import { over, useFound } from './app/found.ts';
 import { listOf } from './app/reallead.ts';
 import { PausedNote } from './app/mail.tsx';
 import { Account } from './app/Account.tsx';
-import { mine, quiet } from './app/alerts.tsx';
+import { OfferAlerts, mine, quiet } from './app/alerts.tsx';
 import { beforeLeaving, loadMe, spaceOf, useAgent, useMe, useSession } from './app/session.ts';
 import { StoreProvider, focusOn, useMyName, useStore, type Route } from './app/store.tsx';
 import { inbox } from './core/crm.ts';
@@ -100,6 +100,7 @@ function App({ chat, show }: { chat: boolean; show: (on: boolean) => void }) {
         </header>
         {/* The page has its own frame, so it lays itself out for the room Wayland leaves it. */}
         <div className="workarea">{!home && <div className="pane">{page}</div>}{(home || beside) && <ChatPanel home={home} shut={() => show(false)} page={route.page === 'record' ? place : NAV.flat().find(([id]) => id === route.page)?.[1] ?? TITLES[route.page] ?? place} />}</div>
+        <OfferAlerts page={route.page} />
         <nav className="bottombar" aria-label="Main, short">{SHORT.map((x) => link(x, true))}<a href={href('more')} aria-current={['more', ...MORE.map((m) => m[0])].includes(here) ? 'page' : undefined}><MenuIcon aria-hidden className="i" /><span>More</span></a></nav>
       </div>
     </div>

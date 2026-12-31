@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { PASSWORD, makeApi } from '../dev/fake-api.ts';
 import { get, post, put, setBase, setWorkspace } from '../src/app/api.ts';
-import { ago, split } from '../src/app/notices.ts';
+import { ago, askAgain, split } from '../src/app/notices.ts';
 
 test('when something was, in a few letters', () => {
   const now = new Date(2026, 11, 30, 15, 0).getTime(), at = (...x: [number, number, number, number]) => ago(new Date(2026, ...x).toISOString(), now);
@@ -24,4 +24,8 @@ test('reading and choosing are for one person', async (t) => {
   assert.equal((await put<any[]>('/notifications/choices', { way: 'email', kind: 'budget', on: false })).find((x) => x.kind === 'budget').email, false);
   await enter('member@example.com');
   assert.equal((await get<any>('/notifications/count')).unread, 2); assert.equal((await get<any[]>('/notifications/choices')).some((x) => x.kind === 'budget'), false);
+});
+test('a "Not now" to alerts is good for 30 days', () => {
+  const day = 86_400_000, now = 100 * day;
+  assert.deepEqual([null, String(now - day), String(now - 31 * day), 'x'].map((x) => askAgain(x, now)), [true, false, true, true]);
 });
