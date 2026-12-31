@@ -1,5 +1,6 @@
+:root[data-theme=dark] { background: #221c1d; color-scheme: dark; } :root[data-theme=dark]:not(:has(.app)) .boot { color: #eeaeae; }
 /* The loader that shows while Wayland starts, before the app's own styles arrive. The colours follow the app's once they are there. */
-.boot { min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 18px; color: var(--brand, #6e1f3a); font-family: system-ui, sans-serif; }
+.boot { min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 18px; color: var(--text-action, #701f27); font-family: system-ui, sans-serif; }
 .boot svg { display: block; width: 44px; height: 44px; }
 .boot-dots { display: flex; gap: 6px; }
 .boot-dots i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .25; }

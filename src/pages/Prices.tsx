@@ -1,4 +1,5 @@
 // Settings, Price list: what the studio sells. A quote copies a package, so changing one here never changes a quote.
+import { Press } from '../app/parts.tsx';
 import { useState } from 'react';
 import { EXAMPLE, formatCents } from '../core/money.ts';
 import type { Money, Package } from '../core/stage2.ts';
@@ -11,7 +12,7 @@ export function Prices({ owner }: { owner: boolean }) {
   const { state, run, newKey } = useStore(), all = [...(state.packages ?? [])].sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name)), [open, setOpen] = useState('');
   const close = () => { setOpen(''); focusOn('#set-prices h2'); };
   return <>{all.length ? <ul className="people prices">{all.map((p) => <li key={p.id}><strong>{p.name}</strong><span>{p.currency} {formatCents(p.cents)}{p.service && `, ${service(p.service).toLowerCase()}`}{!p.active && '. Not offered any more'}{p.includes.length > 0 && <small>{p.includes.join(', ')}</small>}</span>
-      {owner && <span className="rowacts"><button className="btn small" aria-expanded={open === p.id} aria-label={`Change ${p.name}`} onClick={() => setOpen(open === p.id ? '' : p.id)}>Change</button><button className="btn small" aria-label={`${p.active ? 'Stop offering' : 'Offer again:'} ${p.name}`} onClick={() => void run({ type: 'packageOff', key: newKey(), id: p.id, off: p.active })}>{p.active ? 'Stop offering' : 'Offer again'}</button></span>}
+      {owner && <span className="rowacts"><button className="btn small" aria-expanded={open === p.id} aria-label={`Change ${p.name}`} onClick={() => setOpen(open === p.id ? '' : p.id)}>Change</button><Press className="btn small" aria-label={`${p.active ? 'Stop offering' : 'Offer again:'} ${p.name}`} go={() => run({ type: 'packageOff', key: newKey(), id: p.id, off: p.active })}>{p.active ? 'Stop offering' : 'Offer again'}</Press></span>}
       {open === p.id && <Edit key={p.id} p={p} done={close} />}</li>)}</ul> : <p>{owner ? 'No packages yet.' : 'No packages yet.'}</p>}
     {owner && <Edit key="new" done={() => undefined} />}</>;
 }

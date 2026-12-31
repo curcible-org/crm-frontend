@@ -2,8 +2,8 @@ import { createContext, useContext, useEffect, useRef, useState, useSyncExternal
 import { consequences, publicTextProblems, type Command, type Row } from '../core/rules.ts';
 import { NOW, TOMORROW, type Channel } from '../core/model.ts';
 import type { AnyCommand, CrmCommand } from '../core/crm.ts';
-import { GAP, openingFor, type Studio } from '../core/studio.ts';
-import { EVERY, SHOWS_FOUND, loadFound, loadLeads, refreshFound } from './found.ts';
+import { GAP, TEAM, openingFor, t12, type Studio } from '../core/studio.ts';
+import { EVERY, SHOWS_FOUND, loadFound, loadLeads, refreshFound, whenSearchEnds } from './found.ts';
 import { keptFor, spaceOf, useMe } from './session.ts';
 import { Sync, type Same, type Saved } from './sync.ts';
 import { contactBasis } from './basis.ts';
@@ -18,13 +18,17 @@ let n = 0;
 interface Copy { id: string; basis: string | null }
 interface Store {
   state: Studio; run: (c: AnyCommand, inForm?: boolean, sent?: string) => Promise<Saved>; newKey: () => string; kept: Map<string, unknown>;
-  message: { text: string; bad: boolean; n: number; undo?: () => void; about?: Copy } | null; say: (text: string, bad?: boolean, undo?: () => void, about?: Copy) => void; hush: () => void;
+  message: { text: string; bad: boolean; n: number; undo?: () => void; about?: Copy; /** a job was booked or paid */ won?: boolean; /** where to see it */ go?: string } | null; say: (text: string, bad?: boolean, undo?: () => void, about?: Copy, more?: { won?: boolean; go?: string }) => void; hush: () => void;
   load: Load; offline: boolean; again: () => void; /** the records as the server has them now, or null when that cannot be known */ fresh: () => Promise<Studio | null>; /** which state of the records this page shows */ version: number;
   form: { id: FormId; row?: Row; leadId?: string; contactId?: string; about?: About } | null; open: (id: FormId, row?: Row, leadId?: string, contactId?: string, about?: About) => void; shut: () => void;
   route: Route; go: (page: string, id?: string) => void; href: (page: string, id?: string) => string;
 }
 const Ctx = createContext<Store>(null!);
 export const useStore = () => useContext(Ctx);
+/** The name this person gave in this business. The account's own name can still be the start of their email address. */
+export const useMyName = () => { const { load } = useStore(), me = useMe(); return ((load === 'ready' && TEAM.find((m) => m.id === 'you')?.full) || me.user.name).trim(); };
+/** Without a name until the records are here, so nobody is greeted with the wrong one first. */
+export const useHello = () => { const { load } = useStore(), name = useMyName(), hour = +NOW.slice(11, 13); return `${hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'}${load === 'ready' ? `, ${name.split(/\s+/)[0]}` : ''}`; };
 /** What a page reads while nothing has arrived yet. */
 const EMPTY: Studio = { contacts: [], events: [], tasks: [], sources: [], restrictions: [], jobs: [], history: [], receipts: {}, failNextSave: false, seq: 0, capacity: { usual: 1, most: 2, days: {} }, moreDays: {}, known: {}, looksAfter: {}, strays: [], partners: [], signOff: '', threads: {}, bookings: {}, archive: [] };
 
@@ -45,12 +49,14 @@ export function StoreProvider({ route, children }: { route: Route; children: Rea
   }, [route.page]);
   // Going to another page closes an open form. What was typed is kept for when it is opened again.
   useEffect(() => setForm(null), [route.page, route.id]);
-  const say = (text: string, bad = false, undo?: () => void, about?: Copy) => setMessage({ text, bad, undo, about, n: ++n });
+  const say: Store['say'] = (text, bad = false, undo, about, more) => setMessage({ text, bad, undo, about, ...more, n: ++n });
+  // A search runs for minutes: whoever went to another page hears when it is over.
+  useEffect(() => whenSearchEnds((text, bad) => { if (!location.hash.startsWith('#/finder')) say(text, bad, undefined, undefined, { go: '#/finder' }); }), []);
   const href = (page: string, id?: string) => `#/${page}${id ? `/${encodeURIComponent(id)}` : ''}`;
   const run: Store['run'] = async (c, inForm, sent) => {
     const r = await sync.run(c, sent);
     if (r.ok && c.type.endsWith('Lead')) await loadLeads();
-    const back = r.ok && undoes(c); if (r.ok || !inForm) say(r.message, !r.ok, back ? () => void run({ ...back, key: crypto.randomUUID() } as AnyCommand) : undefined); else setMessage(null);
+    const back = r.ok && undoes(c); if (r.ok || !inForm) say(t12(r.message), !r.ok, back ? () => void run({ ...back, key: crypto.randomUUID() } as AnyCommand) : undefined, undefined, r.ok && !r.replayed && (c.type === 'book' || c.type === 'pay') ? { won: true } : undefined); else setMessage(null);
     if (r.ok && c.type === 'untakeLead' && route.page === 'record') location.hash = href('record', c.leadId);
     return r;
   };
@@ -91,31 +97,33 @@ export const firstOf = (row: Row) => (row.event ? (row.event.contactId ? row.who
 
 // The words somebody is writing belong to the customer, not to one task: they stay when the record changes underneath.
 interface Words { text: string; from: string }
-const wordsFor = (kept: Map<string, unknown>, s: Studio, row: Row): Words => { const w = kept.get(`${row.id}:words`) as Words | undefined; if (w && w.text !== w.from) return w; const from = openingFor(s, row); return { text: from, from }; };
+const wordsFor = (kept: Map<string, unknown>, s: Studio, row: Row): Words => { const w = kept.get(`${row.id}:words`) as Words | undefined; if (w && w.text !== w.from) return w; const from = openingFor(s, row); return { text: s.drafts?.[row.id]?.text ?? from, from }; };
 /** True when someone changed the prepared words and has not recorded them as sent. */
 export const hasDraft = (kept: Map<string, unknown>, s: Studio, row: Row) => { const w = wordsFor(kept, s, row); return w.text !== w.from; };
 
 /** Puts the assistant's draft into the reply to this customer, where a person reads it before anything is copied or sent. Gives back what restores the words that were there. */
 export function fillWords(kept: Map<string, unknown>, s: Studio, row: Row, text: string) {
-  const e = row.event!, step = `${row.id}:${row.task?.id}:step`, now = { [`${row.id}:words`]: { ...wordsFor(kept, s, row), text }, [`${row.id}:tpl`]: text, [`${row.id}:to`]: JSON.stringify([e.channel, e.address, row.who]), [step]: 1 }, was = Object.keys(now).map((k) => [k, kept.get(k)] as const);
+  const e = row.event!, step = `${row.id}:${row.task?.id}:step`, now = { [`${row.id}:words`]: { ...wordsFor(kept, s, row), text }, [`${row.id}:tpl`]: text, [`${row.id}:ai`]: true, [`${row.id}:to`]: JSON.stringify([e.channel, e.address, row.who]), [step]: 1 }, was = Object.keys(now).map((k) => [k, kept.get(k)] as const);
   for (const [k, v] of Object.entries(now)) kept.set(k, v);
   return () => { for (const [k, v] of was) if (v === undefined) kept.delete(k); else kept.set(k, v); };
 }
 
 export function useWrite(row: Row) {
   const { state, say, kept, fresh, offline } = useStore(), e = row.event!, box = useRef<HTMLTextAreaElement>(null), [, again] = useState(0), subjectBox = useRef<HTMLInputElement>(null), at = (k: string) => `${row.id}:${k}`, put = (k: string, v: unknown) => { if (v === undefined) kept.delete(at(k)); else kept.set(at(k), v); };
-  const words = wordsFor(kept, state, row), text = words.text, setText = (t: string) => { bind(); kept.set(`${row.id}:words`, { ...words, text: t }); again((i) => i + 1); };
+  const words = wordsFor(kept, state, row), text = words.text, setText = (t: string) => { bind(); kept.set(at('ai'), !!t.trim() && wayland); kept.set(`${row.id}:words`, { ...words, text: t }); put('keptat', Date.now()); again((i) => i + 1); };
+  /** Wayland wrote these words. They stay its draft, also when a person changed some, until they are approved or written anew. */
+  const wayland = !!text.trim() && ((kept.get(at('ai')) as boolean | undefined) ?? !!state.drafts?.[row.id]);
   const subject = e.channel === 'email' ? (kept.get(at('subject')) as string | undefined) ?? null : null, setSubject = (t: string) => { bind(); put('subject', t); again((i) => i + 1); };
   // Words somebody typed, or took from a template, are for the person and address shown then. A change never carries them to another one by itself.
   const recipient = JSON.stringify([e.channel, e.address, row.who]), edited = words.text !== words.from || subject !== null, held = edited && kept.has(at('to')) && kept.get(at('to')) !== recipient;
   const bind = () => { if (!edited || !kept.has(at('to'))) kept.set(at('to'), recipient); };
-  const keepWords = () => { kept.set(at('to'), recipient); again((i) => i + 1); }, newWords = () => { for (const k of ['words', 'subject', 'tpl', 'to']) kept.delete(at(k)); again((i) => i + 1); };
+  const keepWords = () => { kept.set(at('to'), recipient); again((i) => i + 1); }, newWords = () => { for (const k of ['words', 'subject', 'tpl', 'ai', 'to']) kept.delete(at(k)); again((i) => i + 1); };
   /** Typed by a person: neither the prepared words nor a template that nobody changed. */
-  const typed = !!text.trim() && text !== words.from && text !== kept.get(at('tpl'));
+  const drafted = !!text && text === state.drafts?.[row.id]?.text, typed = !!text.trim() && text !== words.from && text !== kept.get(at('tpl')) && !drafted;
   /** Takes the words of a template. What was there can be brought back. */
-  const use = (t: string, title: string, told = 'Filled in from the template. Nothing is sent.') => {
-    const was = ['words', 'subject', 'tpl', 'to'].map((k) => [k, kept.get(at(k))] as const), set = (all: readonly (readonly [string, unknown])[]) => { for (const [k, v] of all) put(k, v); again((i) => i + 1); };
-    set([['words', { ...words, text: t }], ['subject', title || undefined], ['tpl', t], ['to', held ? kept.get(at('to')) : recipient]]); say(told, false, () => { set(was); box.current?.focus(); }); setTimeout(() => box.current?.focus(), 40);
+  const use = (t: string, title: string, told = 'Filled in from the template. Nothing is sent.', ai = false) => {
+    const was = ['words', 'subject', 'tpl', 'ai', 'to'].map((k) => [k, kept.get(at(k))] as const), set = (all: readonly (readonly [string, unknown])[]) => { for (const [k, v] of all) put(k, v); again((i) => i + 1); };
+    set([['words', { ...words, text: t }], ['subject', title || undefined], ['tpl', t], ['ai', ai], ['to', held ? kept.get(at('to')) : recipient]]); say(told, false, () => { set(was); box.current?.focus(); }); setTimeout(() => box.current?.focus(), 40);
   };
   const copySubject = async () => { const gap = GAP.exec(subject ?? ''); if (gap) { subjectBox.current?.focus(); subjectBox.current?.setSelectionRange(gap.index, gap.index + gap[0].length); say('First write over the part in brackets.', true); } else await copy(subject ?? ''); };
   const problems = e.channel === 'public' ? publicTextProblems(state, text) : [];
@@ -146,12 +154,12 @@ export function useWrite(row: Row) {
   const sendable = !offline && kept.has(at('for')) && kept.get(at('for')) === contactBasis(state, row.id);
   const toggle = (ask: string) => setText(text.includes(ask) ? text.replace(` ${ask}`, '').replace(ask, '').trim() : `${text.trimEnd()} ${ask}`);
   const hint = GAP.test(text) ? 'Fill in the part in brackets.' : undefined;
-  return { held, keepWords, newWords, sendable, byHand: !!kept.get(`${row.id}:byhand`), subject, setSubject, subjectBox, copySubject, typed, use, e, hint, box, text, setText, problems, unready, problem: problems.length ? `Take out ${problems.join(' and ')} before you copy. Anyone can read this reply.` : undefined, copy, toggle };
+  return { held, keepWords, newWords, sendable, byHand: !!kept.get(`${row.id}:byhand`), subject, setSubject, subjectBox, copySubject, typed, drafted, wayland, use, e, hint, box, text, setText, /** when the changed words were last kept, while they differ from what was prepared */ keptAt: text !== words.from ? (kept.get(at('keptat')) as number | undefined) : undefined, problems, unready, problem: problems.length ? `Take out ${problems.join(' and ')} before you copy. Anyone can read this reply.` : undefined, copy, toggle };
 }
 /** Answers typed while talking. They wait here until the call or the reply is saved, and are saved with it. */
 export const useAnswers = (row: Row) => useKept<Record<string, string>>(`${row.id}:learn`, {});
 export function useLog(row: Row, onDone: (id?: string) => void) {
-  const { state, kept } = useStore(), e = row.event!, p = `${row.id}:log:`, f = useForm(p, (id) => { for (const k of ['learn', 'words', 'copied', 'subject', 'tpl', 'to']) kept.delete(`${row.id}:${k}`); onDone(id); }), answers = useAnswers(row), [learned] = answers;
+  const { state, kept } = useStore(), e = row.event!, p = `${row.id}:log:`, f = useForm(p, (id) => { for (const k of ['learn', 'words', 'copied', 'subject', 'tpl', 'ai', 'to']) kept.delete(`${row.id}:${k}`); onDone(id); }), answers = useAnswers(row), [learned] = answers;
   // The time is "just now" until somebody changes it, or until it is first sent.
   const [set, setAt] = useKept(`${p}at`, ''), at = set || NOW, [plan, setPlan] = useKept<'on' | 'none'>(`${p}plan`, 'on'), [on, setOn] = useKept(`${p}on`, TOMORROW), [none, setNone] = useKept(`${p}none`, '');
   const command: CrmCommand = { type: 'logContact', learned, key: f.key, eventId: e.id, channel: e.channel, at, confirmed: true, next: plan === 'on' ? { on } : { none } };

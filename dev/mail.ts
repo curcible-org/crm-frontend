@@ -6,7 +6,7 @@ const refuse = (status: number, detail: string, more: Any = {}): never => { thro
 const STEPS = [{ days: 3, text: 'Hello {first name},\n\nDo you have any questions about your {event}?\n\n{my name}, {studio}' }, { days: 7, text: 'Hello {first name},\n\nThis is my last email about your {event}.\n\n{my name}, {studio}' }];
 const FILL = ['first name', 'event', 'studio', 'my name'];
 const FILL_CONFIRM = ['first name', 'studio', 'reference'], CONFIRM = 'Hello {first name},\n\nThank you for writing to {studio}. Your message has arrived, and we will answer you ourselves soon. Your reference is {reference}.\n\nIf you did not write to us, you can ignore this email.\n\n{studio}';
-const boxOf = (s: Any): Any => (s.box ??= { connected: false, address: null, postal: null, last_read_at: null, error: null, paused: false, paused_by: null, paused_at: null, follow_on: false, steps: STEPS, confirm_on: false, confirm: CONFIRM, confirm_fill: FILL_CONFIRM });
+const boxOf = (s: Any): Any => (s.box ??= { connected: false, address: null, postal: null, last_read_at: null, error: null, paused: false, paused_by: null, paused_at: null, follow_on: false, steps: STEPS, confirm_on: false, confirm: CONFIRM, confirm_fill: FILL_CONFIRM, draft_on: false });
 const shown = (b: Any) => ({ can_connect: true, fill: FILL, servers: [], ...b });
 
 /** Undefined: not one of these. */
@@ -24,6 +24,7 @@ export function mail(s: Any, me: Any, method: string, path: string, body: Any, n
     body.steps.forEach((x: Any, i: number) => { const bad = [...x.text.matchAll(/\{([^{}]*)\}/g)].find((m) => !FILL.includes(m[1].trim().toLowerCase())); if (!x.text.trim()) errors[`text${i}`] = 'Write the message.'; else if (bad) errors[`text${i}`] = `${bad[0]} is not something we can fill in.`; });
     if (Object.keys(errors).length) refuse(422, '', { errors }); return shown(Object.assign(b, { follow_on: body.on, steps: body.steps }));
   }
+  if (path === '/mailbox/drafts') { owner(); return shown(Object.assign(b, { draft_on: !!body.on })); }
   if (path === '/mailbox/confirmation') {
     owner(); const bad = [...body.text.matchAll(/\{([^{}]*)\}/g)].find((m) => !FILL_CONFIRM.includes(m[1].trim().toLowerCase()));
     if (bad) refuse(422, '', { errors: { text: `${bad[0]} is not something we can fill in.` } }); if (body.on && !b.connected) refuse(422, '', { errors: { form: 'Connect a mailbox first.' } }); return shown(Object.assign(b, { confirm_on: body.on, confirm: body.text }));
@@ -35,6 +36,7 @@ export function mail(s: Any, me: Any, method: string, path: string, body: Any, n
   const m = /^\/records\/([^/]+)\/(email|draft|follow-ups\/stop)(?:\/([^/]+)\/settle)?$/.exec(path); if (!m) return undefined;
   const st = s.state, id = decodeURIComponent(m[1]), e = st.events.find((x: Any) => x.id === id) ?? refuse(404, 'This record is no longer here.'), all: Any[] = ((st.mails ??= {})[id] ??= []), talk = (st.threads[id] ??= []);
   const end = talk.some((x: Any) => x.from === 'customer' && x.channel !== 'public') ? '' : `\n\n--\n${s.w.name}\n${b.postal}\nReply “stop” and we will not write to you again.`;
+  if (m[2] === 'draft' && method === 'DELETE') { delete st.drafts?.[id]; s.version++; return {}; }
   if (m[2] === 'draft') return { text: `Hello ${st.contacts.find((c: Any) => c.id === e.contactId)?.name.split(' ')[0] ?? 'there'},\n\nThank you for your message. We will check it and write to you again.` };
   if (m[2] === 'follow-ups/stop') { for (const x of all) x.follow = false; return {}; }
   const finish = (x: Any) => {

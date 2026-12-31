@@ -1,12 +1,12 @@
 // What to do now for one customer: one question at a time. The record and the inbox use this same piece.
 import { useState, type ReactNode } from 'react';
-import { ArrowLeft, Bell, Check, Copy, Mail } from 'lucide-react';
+import { ArrowLeft, Bell, Check, Copy, Mail, MessageSquare } from 'lucide-react';
 import { NOW, TODAY, addDays, longDate, shortDate, weekday } from '../core/model.ts';
-import { TOMORROW, actionsFor, askOf, inWords, openTasks, owesAnswer, ownOf, type Row } from '../core/rules.ts';
+import { TOMORROW, actionsFor, askOf, inWords, openTasks, owesAnswer, ownOf, smsLink, type Row } from '../core/rules.ts';
 import { daysOf, roomOn } from '../core/capacity.ts';
 import { TEAM, clock, daysLeft, memberName, stamp, willSay } from '../core/studio.ts';
 import { Answers, Field, FormError, Restriction, useErrorFocus } from './forms.tsx';
-import { Dial, Places } from './parts.tsx';
+import { By, Dial, Places } from './parts.tsx';
 import { canBeDone, isDone, lastDay, partOf, stepsOf, ticked } from '../core/after.ts';
 import { Happened, useDone } from './after.tsx';
 import { Subject, UseTemplate } from './templates.tsx';
@@ -58,7 +58,7 @@ export const DOUBT = 'The mail provider could not confirm that this email is rea
 /** The customer's last words, above the reply, where the conversation itself is further down the page. */
 export function Latest({ row }: { row: Row }) {
   const { state } = useStore(), m = state.threads[row.id]?.filter((x) => x.from === 'customer').at(-1);
-  return m ? <section className="latest"><h2>{cap(firstOf(row))} said</h2><blockquote className="said">{m.text}</blockquote><p className="hint">{stamp(m.at)}{m.via && `, from ${m.via}`}</p>{m.doubt && <p className="hint">{DOUBT}</p>}</section> : null;
+  return m ? <section className="latest"><h2 className="sr">{cap(firstOf(row))} said</h2><div className="msg"><p className="msgmeta"><b>{cap(firstOf(row))}</b><span>{stamp(m.at)}{m.via && `, from ${m.via}`}</span></p><blockquote className="said">{m.text}</blockquote></div>{m.doubt && <p className="hint">{DOUBT}</p>}</section> : null;
 }
 /** Which day to look again, or why not. */
 function When({ id, x, days, error }: { id: string; x: Plan & { setPlan: (p: 'on' | 'none') => void; setOn: (d: string) => void; setNone: (t: string) => void }; days: (readonly [string, string])[]; error?: string }) {
@@ -89,7 +89,8 @@ function Steps({ row, done, mail }: { row: Row; done: () => void } & M) {
         <p className="acts"><button className="btn" onClick={w.keepWords}>Use these words</button><button className="btn" onClick={w.newWords}>Write new words</button></p></div>}
       <UseTemplate row={row} w={w} />{e.channel === 'email' && <Draft row={row} w={w} />}
       {app ? <Field label="Subject">{(x) => <input {...x} ref={w.subjectBox} type="text" maxLength={200} value={w.subject ?? subjectOf(w, mail!, row)} onChange={(v) => w.setSubject(v.target.value)} />}</Field> : <Subject w={w} />}
-      <Field label={e.channel === 'public' ? 'Reply that anyone can read' : `${e.channel === 'email' ? 'Email' : 'Text'} to ${e.address}`} error={w.problem} hint={e.channel === 'public' ? 'Read their post first. They may have said the date, the place or the budget already. Leave out names, prices, emails and phone numbers.' : w.hint}>{(x) => <textarea {...x} ref={w.box} rows={6} value={w.text} onChange={(v) => w.setText(v.target.value)} />}</Field>
+      <div className={w.wayland ? 'draft' : undefined}>{w.wayland && <By />}<Field label={e.channel === 'public' ? 'Reply that anyone can read' : `${e.channel === 'email' ? 'Email' : 'Text'} to ${e.address}`} error={w.problem} hint={e.channel === 'public' ? 'Read their post first. They may have said the date, the place or the budget already. Leave out names, prices, emails and phone numbers.' : w.hint}>{(x) => <textarea {...x} ref={w.box} rows={6} value={w.text} onChange={(v) => w.setText(v.target.value)} />}</Field></div>
+      {w.keptAt && <p className="keptnote" role="status"><Check aria-hidden className="i" />Kept at {new Date(w.keptAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. It stays until you close this tab.</p>}
       {e.missing.length > 0 && e.channel !== 'public' && <fieldset className="asks"><legend>Ask about</legend>{e.missing.map((m) => <label key={m.label}><input type="checkbox" checked={w.text.includes(askOf(e, m))} onChange={() => w.toggle(askOf(e, m))} /><span>{m.label}</span></label>)}</fieldset>}
       <p className="acts">{app ? <button className="btn main" disabled={w.held || !subjectOf(w, mail!, row)} onClick={() => { if (!w.unready()) to(2); }}><Mail aria-hidden className="i" />Look it over</button> : <button className="btn main" disabled={w.problems.length > 0 || w.held || mail === undefined} onClick={async () => { if (await w.copy()) to(2); }}><Copy aria-hidden className="i" />{copyLabel[e.channel]}</button>}<button className="btn" onClick={() => open('reply', row)}>{cap(first)} replied</button>{e.channel === 'public' && <button className="btn" onClick={() => open('contact', row)}>Add their contact details</button>}{later}</p>
     </>}
@@ -106,7 +107,7 @@ function Steps({ row, done, mail }: { row: Row; done: () => void } & M) {
     {step === 2 && !call && !app && !stale && <>
       {w.byHand && <Field label="Copy these words" hint="Copying is blocked here. Press in the box, then Ctrl+C or ⌘C.">{(x) => <textarea {...x} rows={6} readOnly value={w.text} onFocus={(v) => v.target.select()} />}</Field>}
       <p>{e.channel === 'public' ? 'Paste it under the original post, from the business’s own account.' : <>Paste it in your own {e.channel === 'email' ? 'mailbox' : 'phone'} and send it to <strong className="to">{e.address}</strong></>}</p>
-      <p className="acts"><button className="btn main" onClick={() => to(3)}>I sent it</button><button className="btn" onClick={() => to(1)}><ArrowLeft aria-hidden className="i" />Change the words</button></p>
+      <p className="acts">{e.channel === 'text' && !e.leadId && smsLink(e.address!, w.text) && <a className="btn" href={smsLink(e.address!, w.text)}><MessageSquare aria-hidden className="i" />Open my texting app</a>}<button className="btn main" onClick={() => to(3)}>I sent it</button><button className="btn" onClick={() => to(1)}><ArrowLeft aria-hidden className="i" />Change the words</button></p>
       <p className="hint">The app does not send it for you.</p>
     </>}
     {last && <form ref={ref} noValidate onSubmit={(x) => { x.preventDefault(); void log.save(); }}>

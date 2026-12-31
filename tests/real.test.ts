@@ -33,7 +33,7 @@ test('every request of the pages is understood by the real backend', only, async
 
   await t.test('an empty studio has nobody in it', () => { assert.equal(sync.state!.events.length, 0); assert.deepEqual(sync.state!.partners, []); });
   await t.test('settings, team and connections', async () => {
-    await put('/workspace', { services: ['wedding', 'family_portraits'], service_areas: [{ city: 'Toronto', radius_miles: 25 }], lowest: [{ currency: 'CAD', per: 'job', cents: 50000 }], portfolio_url: 'https://example.com/north', timezone: 'America/Toronto', country: 'CA', currency: 'CAD', allowance_usd: 5 });
+    await put('/workspace', { services: ['wedding', 'family_portraits'], service_areas: [{ city: 'Toronto', radius_miles: 25 }], lowest: [{ currency: 'CAD', per: 'job', cents: 50000 }], portfolio_url: 'https://example.com/north', timezone: 'America/Toronto', country: 'CA', currency: 'CAD' });
     const m = await post<{ id: string }>('/team', { name: 'Nico Vale', role_title: 'Assistant', shoots: true });
     await patch(`/team/${m.id}`, { name: 'Nico Vale', role_title: 'Second photographer', shoots: true });
     await patch('/team/you', { name: 'Rae Lin', role_title: '', shoots: true });

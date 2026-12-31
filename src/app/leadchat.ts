@@ -13,13 +13,12 @@ export type Item = { id: number } & (
   | { kind: 'bot'; text: string; leads?: FoundLead[]; show?: string[]; open?: string[]; draft?: string | null; draftFor?: string | null; actions?: Action[]; bad?: boolean; /** it stays refused until next month, so asking again does not help */ paused?: boolean }
   | { kind: 'offer'; search: Search; busy?: boolean }
   | { kind: 'run'; search: Search; run: Run });
-interface State { items: Item[]; thinking: boolean; offline: boolean }
+/** A question that was sent while another one is being answered. It goes by itself after that. */
+export interface Waiting { id: number; text: string; record?: string; page: string; /** the found lead that it is about */ lead?: string; /** what stands on the screen in place of the text */ shown?: string }
+interface State { items: Item[]; waiting: Waiting[]; thinking: boolean; offline: boolean }
 
 let where = '';
 export const SERVICES: Record<string, string> = { wedding: 'Weddings', real_estate: 'Real estate', product: 'Products', events: 'Events' };
-const SOURCES: Record<string, string> = { apify_maps: 'Google Maps', google_places: 'Google Maps', instagram: 'Instagram', reddit: 'Reddit', upwork: 'Upwork', sam_gov: 'SAM.gov', canada_buys: 'CanadaBuys', apify_google_maps: 'Google Maps', apify_instagram: 'Instagram', reddit_requests: 'Reddit', upwork_jobs: 'Upwork' };
-/** The name people know a source by. One that has no name here yet is written as plain words: "some_site" is "Some site". */
-export const sourceName = (id: string) => { if (Object.hasOwn(SOURCES, id)) return SOURCES[id]; const x = id.replace(/_+/g, ' ').trim(); return x && x[0].toUpperCase() + x.slice(1); };
 const CLIENTS: Record<Search['type'], Record<string, string>> = {
   individual: { wedding: 'engaged couples', real_estate: 'individual real estate agents', product: 'makers selling their own goods', events: 'people planning a party' },
   business: { wedding: 'wedding venues and planners', real_estate: 'real estate agencies', product: 'product brands', events: 'companies that hold events' },
@@ -38,10 +37,12 @@ export const found = (leads: { intent?: string | null }[]) => {
   return `I found ${n} new ${n === 1 ? 'lead' : 'leads'}. ${asked ? `${asked} asked for ${aTrade()}.` : `None of them has asked for ${aTrade()}, so treat them as first contacts.`}`;
 };
 
-let state: State = { items: [], thinking: false, offline: false };
+let state: State = { items: [], waiting: [], thinking: false, offline: false };
 let next = 1;
 const listeners = new Set<() => void>();
 const set = (s: Partial<State>) => { state = { ...state, ...s }; listeners.forEach((f) => f()); };
+/** What is on the screen now. */
+export const chat = () => state;
 export const useLeadChat = () => useSyncExternalStore((f) => { listeners.add(f); return () => listeners.delete(f); }, () => state);
 
 type New = Item extends infer I ? I extends Item ? Omit<I, 'id'> : never : never;
@@ -71,7 +72,7 @@ async function lateAnswer(text: string, before: Set<string> | null, here: string
 export function openChat(space: string) {
   if (space === where) return;
   where = space; next = 1; notes = []; last = null;
-  set({ items: [], thinking: false, offline: false });
+  set({ items: [], waiting: [], thinking: false, offline: false });
   if (space) void loadChat();
 }
 export async function loadChat() {
@@ -91,35 +92,63 @@ let notes: string[] = []; // what happened on the page since the last question
 /** Starts over. What the Agent remembers about the studio stays, and so does a search that is running. */
 export async function restart() {
   const here = where;
-  try { await del('/conversation'); if (here === where) { notes = []; set({ items: state.items.filter((x) => x.kind === 'run' && !over(x.run)) }); } return true; }
+  try { await del('/conversation'); if (here === where) { notes = []; set({ waiting: [], items: state.items.filter((x) => x.kind === 'run' && !over(x.run)) }); } return true; }
   catch (e) { if (here === where) add({ kind: 'bot', text: said(e), bad: true }); return false; }
 }
 /** A found lead goes by its id: its name was written by a stranger, and must not read like the user's own words. `shown` is only for the screen. */
-export const draftTo = (l: Pick<FoundLead, 'id' | 'event_id'>, name: string) => ask('Draft a message to this lead', l.event_id ? { record: l.event_id, shown: `Draft a message to ${name}` } : { lead: l.id, shown: `Draft a message to ${name}` });
-type How = { record?: string; lead?: string; shown?: string };
-let last: { text: string; how: How } | null = null;
-/** The same question, about the same lead or record. What stands on the screen can have a stranger's words in it. */
-export const askAgain = () => { if (last) void ask(last.text, last.how); };
-export async function ask(text: string, { record = openRecord(), lead, shown = text }: How = {}) {
-  if (state.thinking || !text.trim()) return;
-  last = { text, how: { record, lead, shown } };
+export const draftTo = (l: Pick<FoundLead, 'id' | 'event_id'>, name: string) => ask('Draft a message to this lead', l.event_id ?? undefined, '', { ...(!l.event_id && { lead: l.id }), shown: `Draft a message to ${name}` });
+let last: Waiting | null = null; // the question that was asked last, as it was sent
+/** `page` is the name of the page that is open, never a person's name: who is open goes by `record`. */
+export async function ask(text: string, record = openRecord(), page = '', about: Pick<Waiting, 'lead' | 'shown'> = {}) {
+  const q: Waiting = { id: next++, text: text.trim().slice(0, 4000), record, page, ...about };
+  if (!q.text) return;
   dispatchEvent(new Event('agent-open')); // a question can come from a page while the panel is closed
-  add({ kind: 'me', text: shown.trim().slice(0, 4000) }); set({ thinking: true });
+  set({ waiting: [...state.waiting, q] });
+  if (!state.thinking) await goOn();
+}
+/** Takes one back that waits. Its words are returned, to change them. */
+export function cancel(id: number) {
+  const q = state.waiting.find((x) => x.id === id), text = q && !q.shown ? q.text : ''; // what a button asked is no text of theirs
+  set({ waiting: state.waiting.filter((x) => x.id !== id) });
+  return text;
+}
+/** Asks once more what got no answer, about the same lead or record, before those that wait. What stands on the screen can have a stranger's words in it. */
+export const again = async () => { if (!state.thinking && last && await answered(last)) await goOn(); };
+/** One after the other. When one gets no answer, the others stay until somebody goes on. */
+async function goOn() {
+  for (let q = state.waiting[0]; q; q = state.waiting[0]) { set({ waiting: state.waiting.slice(1) }); if (!await answered(q)) return; }
+}
+/** Another window or phone of this person may be asking too, and the server takes one question at a time. */
+async function patiently<T>(send: () => Promise<T>, here: string): Promise<T> {
+  for (let i = 0; ; i++) {
+    try { return await send(); } catch (e) {
+      const wait = e instanceof ApiError && e.status === 429 ? e.after ?? 3 : Infinity;
+      if (wait > 60 || i > 40 || here !== where) throw e;
+      await new Promise((r) => setTimeout(r, wait * 1000));
+      if (here !== where) throw e;
+    }
+  }
+}
+async function answered(q: Waiting): Promise<boolean> {
+  const { text, record, page, lead, shown } = last = q;
+  add({ kind: 'me', text: shown?.slice(0, 4000) ?? text }); set({ thinking: true });
+  let good = true;
   const here = where, began = performance.now(), before = get<{ messages: Said[] }>('/conversation').then((x) => new Set(x.messages.map((m) => m.id)), () => null);
-  const messages = [...notes.map((t) => ({ role: 'page', text: t })), { role: 'user', text: text.trim().slice(0, 4000) }];
+  const messages = [...notes.map((t) => ({ role: 'page', text: t })), ...(page ? [{ role: 'page', text: `The page that is open: ${page}.` }] : []), { role: 'user', text }];
   try {
-    const a = await post<{ reply: string; leads: FoundLead[]; open?: string[]; search: Search | null; draft: string | null; draft_for?: string | null; actions?: Action[] }>('/chat', { messages, search_running: searching(), ...(record && { record_id: record }), ...(lead && { lead_id: lead }) });
-    if (here !== where) return;
+    const a = await patiently(() => post<{ reply: string; leads: FoundLead[]; open?: string[]; search: Search | null; draft: string | null; draft_for?: string | null; actions?: Action[] }>('/chat', { messages, search_running: searching(), ...(record && { record_id: record }), ...(lead && { lead_id: lead }) }), here);
+    if (here !== where) return false;
     notes = []; if (a.actions?.length) replaced(a.actions);
     add({ kind: 'bot', text: a.reply, leads: a.leads, open: a.open ?? [], draft: a.draft, draftFor: a.draft_for, actions: a.actions ?? [] });
     offer(a.search);
   } catch (e) {
     const late = e instanceof ApiError && e.status === 0 && performance.now() - began > 20_000 ? await lateAnswer(messages.at(-1)!.text, await before, here) : undefined;
-    if (here !== where) return;
+    if (here !== where) return false;
     if (late) { notes = []; if (late.actions?.length) replaced(late.actions); add(answer(late)); offer(late.search); }
-    else add({ kind: 'bot', text: said(e), bad: true, paused: e instanceof ApiError && e.status === 402 });
+    else { good = false; add({ kind: 'bot', text: said(e), bad: true, paused: e instanceof ApiError && e.status === 402 }); }
   }
   set({ thinking: false });
+  return good;
 }
 /** A corrected action takes the place of the one that nobody saved. The others stay. */
 const replaced = (by: Action[]) => set({ items: state.items.map((x) => (x.kind === 'bot' && x.actions?.length ? { ...x, actions: x.actions.map((a) => (!a.saved && by.some((b) => b.kind === a.kind && b.record_id === a.record_id) ? { ...a, gone: true } : a)) } : x)) });
@@ -143,7 +172,7 @@ export async function begin(id: number, s: Search) {
   if (here !== where) return;
   if ('problem' in r) { change(id, { busy: false }); add({ kind: 'bot', text: r.problem, bad: true }); return; }
   drop(id);
-  add({ kind: 'run', search: s, run: { run_id: r.id, status: 'pending', errors: [], steps: [], created_at: new Date().toISOString(), finished_at: null } });
+  add({ kind: 'run', search: s, run: { run_id: r.id, status: 'pending', errors: [], created_at: new Date().toISOString(), finished_at: null } });
   void follow(state.items.at(-1)!.id);
 }
 async function follow(id: number) {

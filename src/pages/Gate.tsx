@@ -1,10 +1,11 @@
 // Before the app: sign in, sign up, a forgotten password, a new password, and an invitation to a studio.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Check, X } from 'lucide-react';
 import { ApiError, get, post, said } from '../app/api.ts';
 import { Field, FormError, useErrorFocus } from '../app/forms.tsx';
 import { Mark } from '../app/parts.tsx';
 import { Captcha } from '../app/captcha.tsx';
-import { ZONES, accountGone, enter, hereZone, loadMe, signOut, signedIn, studioChanged, switchTo, useSession, whenAt, type Me } from '../app/session.ts';
+import { ZONES, accountGone, enter, hereZone, loadMe, sawLeft, signOut, signedIn, studioChanged, switchTo, useSession, whenAt, type Me } from '../app/session.ts';
 
 export const GATES = ['sign-in', 'sign-up', 'reset', 'new-password', 'invite'];
 function Card({ title, children }: { title: string; children: ReactNode }) {
@@ -17,7 +18,7 @@ const mail = (x: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(x.trim());
 const LEAST = 10, LONG = `Use at least ${LEAST} characters.`;
 
 /** One form: checks the fields, sends once, and shows what went wrong next to the field. */
-function Form({ button, check, send, children, done }: { button: string; check: () => Record<string, string | false>; send: () => Promise<unknown>; children: (e: E) => ReactNode; done?: string }) {
+function Form({ button, check, send, children, danger }: { button: string; /** it deletes */ danger?: boolean; check: () => Record<string, string | false>; send: () => Promise<unknown>; children: (e: E) => ReactNode }) {
   const [errors, setErrors] = useState<E>(), [busy, setBusy] = useState(false), going = useRef(false), ref = useErrorFocus(errors);
   const go = async () => {
     if (going.current) return;
@@ -26,7 +27,7 @@ function Form({ button, check, send, children, done }: { button: string; check: 
     going.current = true; setBusy(true); setErrors(undefined);
     try { await send(); } catch (e) { setErrors({ form: said(e) }); } finally { going.current = false; setBusy(false); }
   };
-  return <form ref={ref} noValidate onSubmit={(e) => { e.preventDefault(); if (!busy) void go(); }}><FormError text={errors?.form} />{children(errors)}{done && <p className="note" role="status">{done}</p>}<p className="acts"><button className="btn main" type="submit" disabled={busy}>{busy ? 'One moment' : button}</button></p></form>;
+  return <form ref={ref} noValidate onSubmit={(e) => { e.preventDefault(); if (!busy) void go(); }}><FormError text={errors?.form} />{children(errors)}<p className="acts"><button className={danger ? 'btn danger' : 'btn main'} type="submit" disabled={busy}>{busy ? 'One moment' : button}</button></p></form>;
 }
 const Text = ({ label, error, hint, value, set, type = 'text', auto }: { label: string; error?: string; hint?: string; value: string; set: (v: string) => void; type?: string; auto: string }) => <Field label={label} error={error} hint={hint}>{(a) => <input {...a} type={type} autoComplete={auto} value={value} onChange={(e) => set(e.target.value)} />}</Field>;
 
@@ -40,7 +41,13 @@ export function Gate({ page, letter }: { page: string; letter: { token: string; 
   if (page === 'reset') return <Reset />;
   if (page === 'new-password') return <NewPassword key={letter.token} token={letter.token} done={() => { letter.token = ''; }} />;
   if (page === 'invite') return letter.invite ? <Invite key={letter.invite} token={letter.invite} done={() => { letter.invite = ''; }} /> : <Card title="Open your invitation link again"><p>For safety the link is not kept in the address. Use the one the business sent you.</p><p className="other"><a className="link" href="#/sign-in">Go to sign in</a></p></Card>;
-  return <SignIn note={letter.note || (ended ? 'You were signed out. Sign in to carry on. What you typed is still here.' : left)} />;
+  return <><SignIn note={letter.note || (ended ? 'You were signed out. Sign in to carry on. What you typed is still here.' : '')} />{left && !ended && <Done key={left} text={left} hush={sawLeft} />}</>;
+}
+/** Something that went well, said at the bottom like in the app. */
+function Done({ text, hush }: { text: string; hush: () => void }) {
+  const [on, setOn] = useState(true), off = () => { setOn(false); hush(); };
+  useEffect(() => { const t = setTimeout(off, 8000); return () => clearTimeout(t); }, []);
+  return on && <div className="toast out" role="status"><div><Check aria-hidden className="i" /><p>{text}</p><button className="btn icon" aria-label="Dismiss message" onClick={off}><X aria-hidden className="i" /></button></div></div>;
 }
 /** Signed in, but no studio has this person any more. */
 function NoStudio() {
@@ -72,7 +79,7 @@ export function DeleteStudio({ also = '' }: { also?: string }) {
   const shut = () => { setOpen(false); setName(''); setPassword(''); setTimeout(() => button.current?.focus()); };
   if (!open) return <><p>For a business you don’t need any more.</p><p><button ref={button} className="btn" onClick={() => setOpen(true)}>Delete the business</button></p></>;
   return <div className="leave first" role="group" aria-label="Delete the business"><p><strong>Delete {w.name}?</strong> It closes at once for everybody, and its searches stop{also}. For 7 days an owner can open it again. Then all of it is gone for good: customers, bookings, messages, leads and settings.</p><p>Accounts stay, so everybody can still sign in to their other businesses.</p>
-    <Form button="Delete the business" check={() => ({ name: same(name) !== same(w.name) && `Type ${w.name}.`, password: !password && 'Enter your password.' })} send={async () => { await post('/workspace/delete', { name: w.name, password }); await studioChanged(); }}>
+    <Form danger button="Delete the business" check={() => ({ name: same(name) !== same(w.name) && `Type ${w.name}.`, password: !password && 'Enter your password.' })} send={async () => { await post('/workspace/delete', { name: w.name, password }); await studioChanged(); }}>
       {(e) => <><Text label="The name of the business" hint={`Type ${w.name}`} auto="off" value={name} set={setName} error={e?.name} /><Text label="Your password" type="password" auto="current-password" value={password} set={setPassword} error={e?.password} /></>}</Form><p className="other"><button className="link" onClick={shut}>Keep the business</button></p></div>;
 }
 /** Asks for the password, because this cannot be undone. `closing` is a studio that is being deleted, and that goes with its only owner. */
@@ -81,7 +88,7 @@ export function DeleteAccount({ closing = '' }: { closing?: string }) {
   const shut = () => { setOpen(false); setPassword(''); setTimeout(() => button.current?.focus()); };
   const send = async () => { try { await post('/me/delete', { password }); } catch (e) { if (!(lost.current && e instanceof ApiError && e.status === 401)) { lost.current = e instanceof ApiError && (!e.status || e.status >= 500); throw e; } } location.hash = '#/sign-in'; accountGone(); };
   if (!open) return <p className="other"><button ref={button} className="link" onClick={() => setOpen(true)}>Delete my account</button></p>;
-  return <div className="leave" role="group" aria-label="Delete my account"><p><strong>Delete your account?</strong> You cannot sign in any more, and this cannot be undone. If you also use the leads dashboard with this email, you lose that sign-in too. {closing ? `If you are the only owner of ${closing}, it is removed for good at once, and nobody can keep it.` : 'Businesses you work in keep their customers and bookings. A business always needs an owner: if you are the only one, make somebody else an owner first, under Team, or delete the business.'}</p><Form button="Delete my account" check={() => ({ password: !password && 'Enter your password.' })} send={send}>{(e) => <Text label="Your password" type="password" auto="current-password" value={password} set={setPassword} error={e?.password} />}</Form><p className="other"><button className="link" onClick={shut}>Keep my account</button></p></div>;
+  return <div className="leave" role="group" aria-label="Delete my account"><p><strong>Delete your account?</strong> You cannot sign in any more, and this cannot be undone. If you also use the leads dashboard with this email, you lose that sign-in too. {closing ? `If you are the only owner of ${closing}, it is removed for good at once, and nobody can keep it.` : 'Businesses you work in keep their customers and bookings. A business always needs an owner: if you are the only one, make somebody else an owner first, under Team, or delete the business.'}</p><Form danger button="Delete my account" check={() => ({ password: !password && 'Enter your password.' })} send={send}>{(e) => <Text label="Your password" type="password" auto="current-password" value={password} set={setPassword} error={e?.password} />}</Form><p className="other"><button className="link" onClick={shut}>Keep my account</button></p></div>;
 }
 function SignIn({ note, to, email: known = '' }: { note?: string; to?: () => Promise<void>; email?: string }) {
   const [email, setEmail] = useState(known), [password, setPassword] = useState('');
@@ -109,8 +116,8 @@ function SignUp({ invite }: { invite?: { token: string; studio: string; email: s
 function Reset() {
   const [email, setEmail] = useState(''), [done, setDone] = useState('');
   return <Card title="Forgot your password?"><p>We send a link to choose a new one.</p>
-    <Form button="Send the link" done={done} check={() => ({ email: !mail(email) && 'Enter your email address.' })} send={async () => { setDone(''); await post('/auth/reset', { email: email.trim() }); setDone(`If ${email.trim()} has an account, a link is on its way.`); }}>{(e) => <Text label="Email" type="email" auto="username" value={email} set={setEmail} error={e?.email} />}</Form>
-    <p className="other"><a className="link" href="#/sign-in">Back to sign in</a></p></Card>;
+    <Form button="Send the link" check={() => ({ email: !mail(email) && 'Enter your email address.' })} send={async () => { setDone(''); await post('/auth/reset', { email: email.trim() }); setDone(`If ${email.trim()} has an account, a link is on its way.`); }}>{(e) => <Text label="Email" type="email" auto="username" value={email} set={setEmail} error={e?.email} />}</Form>
+    <p className="other"><a className="link" href="#/sign-in">Back to sign in</a></p>{done && <Done text={done} hush={() => setDone('')} />}</Card>;
 }
 function NewPassword({ token, done }: { token: string; done: () => void }) {
   const { me, status } = useSession(), [password, setPassword] = useState(''), [again, setAgain] = useState(''), [{ email, joins }, setWhose] = useState<{ email: string; joins?: string | null }>({ email: '' }), [problem, setProblem] = useState<{ gone: boolean; text: string } | null>(null);

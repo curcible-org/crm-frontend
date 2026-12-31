@@ -2,28 +2,27 @@
 import { AlarmClock, ArrowRight, CalendarCheck, ListChecks, MessageCircle, ReceiptText, SearchCheck, TriangleAlert, UserPlus, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { linesOf, type Kind, type Line } from '../core/brief.ts';
-import { NOW, TODAY, longDate, weekday } from '../core/model.ts';
+import { TODAY, longDate, weekday } from '../core/model.ts';
 import type { Studio } from '../core/studio.ts';
 import { afterToday } from './after.tsx';
 import { useFound } from './found.ts';
 import { Ready, contests } from './parts.tsx';
 import { first, goodNew, toCheck } from './reallead.ts';
-import { useMe } from './session.ts';
 import { SetupLine } from './setup.tsx';
-import { useKept, useStore } from './store.tsx';
+import { useHello, useKept, useStore } from './store.tsx';
 import { LeadCards } from './ChatPanel.tsx';
 import { useLeadChat } from './leadchat.ts';
 import { Work, canWork, toWork, type Open } from './Work.tsx';
 
-const ICONS: Record<Kind, [LucideIcon, string]> = { answer: [MessageCircle, 'To answer'], late: [AlarmClock, 'Late'], money: [ReceiptText, 'Late payment'], after: [ListChecks, 'After a job'], today: [CalendarCheck, 'Due today'], check: [SearchCheck, 'Check the post'] };
+export const ICONS: Record<Kind, [LucideIcon, string]> = { answer: [MessageCircle, 'To answer'], late: [AlarmClock, 'Late'], money: [ReceiptText, 'Late payment'], after: [ListChecks, 'After a job'], today: [CalendarCheck, 'Due today'], check: [SearchCheck, 'Check the post'] };
 const SHOWN = 6;
 export const dayLines = (s: Studio) => linesOf(s, afterToday(s));
 
 export function Opening({ home, open }: { home: boolean; open?: Open }) {
-  const { state, href, kept, route, load } = useStore(), { leads } = useFound(), me = useMe(), { thinking } = useLeadChat(), [all, setAll] = useKept('w:all', false);
+  const { state, href, kept, route, load } = useStore(), { leads } = useFound(), { thinking } = useLeadChat(), [all, setAll] = useKept('w:all', false);
   const lines = dayLines(state), n = lines.length, can = (l: Line) => !l.blocked && canWork(state, l.id), start = lines.find(can), clash = contests(state), fresh = (leads ?? []).filter((l) => toCheck(l) && !l.blocked && goodNew(l)).sort(first);
-  const hour = +NOW.slice(11, 13), hello = `${hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'}, ${me.user.name.trim().split(/\s+/)[0]}`;
-  const from = () => kept.set('from', 'wayland'); // the way back from a record leads here, whatever page was open
+  const hello = useHello();
+  const from = () => { if (home) kept.set('from', 'wayland'); }; // from the whole page, the way back from a record leads here
   const now = open ? lines.findIndex((l) => l.key === open.at) : -1, was = useRef(-1), choose = (key: string) => { open!.set(key); if (key) toWork(); };
   // When the open one is finished it leaves the list, and the next one opens in its place.
   useEffect(() => {

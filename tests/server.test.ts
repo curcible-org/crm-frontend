@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { PASSWORD, makeApi } from '../dev/fake-api.ts';
 import { ApiError, get, post, setBase, setWorkspace } from '../src/app/api.ts';
-import { changed, foundNow, loadLeads, loadSearches, nextSearch, openFound, suggest, type Run, type Search } from '../src/app/found.ts';
+import { changed, foundNow, loadLeads, mark, loadSearches, nextSearch, openFound, suggest, type Run, type Search } from '../src/app/found.ts';
 import { counted } from '../src/core/model.ts';
 import { buildToday, topRow } from '../src/core/studio.ts';
 import { CONFLICT, Sync } from '../src/app/sync.ts';
@@ -134,7 +134,7 @@ test('a new day is noticed also when the page’s own clock passed midnight firs
   assert.match(api.requests.slice(n).find((r) => r.path.startsWith('/state'))!.path, /^\/state/); assert.equal(sync.version, version); const heard = sync.snapshot.n; await sync.refresh(); assert.equal(sync.snapshot.n, heard, 'nothing new the second time'); assert.ok(heard > 1, 'the new day was read');
 });
 test('14.14: a new search starts from Settings when those are newer, and what is being typed stays', () => {
-  const run = (at: string, search: Search) => ({ run_id: at, status: 'completed', errors: [], steps: [], created_at: at, finished_at: at, search }) as Run, old: Search = { type: 'business', city: 'Toronto', radius_miles: 25, services: ['wedding'], details: 'June' };
+  const run = (at: string, search: Search) => ({ run_id: at, status: 'completed', errors: [], created_at: at, finished_at: at, search }) as Run, old: Search = { type: 'business', city: 'Toronto', radius_miles: 25, services: ['wedding'], details: 'June' };
   const w = { services: ['newborn'], service_areas: [{ city: 'Ottawa', radius_miles: 40 }], portfolio_url: null }, runs = [run('2026-12-14T15:00:00Z', old)];
   assert.equal(nextSearch(w, runs), old); assert.equal(nextSearch({ ...w, search_changed_at: '2026-12-14T14:00:00Z' }, runs), old);
   assert.deepEqual(nextSearch({ ...w, search_changed_at: '2026-12-14T16:00:00+00:00' }, runs), { ...old, city: 'Ottawa', radius_miles: 40, services: ['newborn'], portfolio_url: null });
@@ -155,7 +155,7 @@ test('one is not written like many', () => {
 test('what a colleague searches and takes arrives on a page that stayed open', async (t) => {
   const { api } = await start(t), s = api.spaces.s1 as any, wait = async () => { await loadLeads(); await loadSearches(); }; openFound('test-1'); t.after(() => openFound('')); await wait();
   const before = foundNow(); assert.ok(before.leads!.length); await wait(); assert.equal(foundNow(), before, 'the same answer changes nothing on the page');
-  const run: any = { run_id: 'r-asha', status: 'running', errors: [], steps: [], created_at: '2026-12-14T15:00:00Z', finished_at: null, search: null }; s.runs.unshift(run); s.leads.unshift({ ...s.leads[0], id: 'l-asha', name: 'Found by Asha' }); await wait();
+  const run: any = { run_id: 'r-asha', status: 'running', errors: [], created_at: '2026-12-14T15:00:00Z', finished_at: null, search: null }; s.runs.unshift(run); s.leads.unshift({ ...s.leads[0], id: 'l-asha', name: 'Found by Asha' }); await wait();
   assert.equal(foundNow().searches!.runs[0].run_id, 'r-asha'); assert.equal(foundNow().leads![0].name, 'Found by Asha');
   run.status = 'completed'; run.finished_at = '2026-12-14T15:01:00Z'; s.leads[0].status = 'dismissed'; await wait(); assert.equal(foundNow().leads!.find((l) => l.id === 'l-asha')!.status, 'dismissed');
 });
@@ -163,6 +163,15 @@ test('a late answer never replaces a newer one, and an earlier one is still used
   await start(t); openFound('test-2'); t.after(() => openFound('')); const was = globalThis.fetch, let_ = [] as (() => void)[]; let n = 0; t.after(() => { globalThis.fetch = was; });
   globalThis.fetch = (async () => { const id = `l${++n}`; await new Promise<void>((f) => { let_.push(f); }); return new Response(JSON.stringify([{ id, name: id }]), { headers: { 'content-type': 'application/json' } }); }) as typeof fetch;
   const a = loadLeads(), b = loadLeads(), c = loadLeads(); while (let_.length < 3) await new Promise((f) => setTimeout(f)); let_[0](); await a; assert.equal(foundNow().leads![0].id, 'l1'); let_[2](); await c; let_[1](); await b; assert.equal(foundNow().leads![0].id, 'l3');
+});
+test('a choice on a lead shows at once, outlives an older answer, and can be taken back', async (t) => {
+  await start(t); openFound('test-3'); t.after(() => openFound('')); const was = globalThis.fetch; let let_ = () => {}; t.after(() => { globalThis.fetch = was; });
+  globalThis.fetch = (async () => new Response(JSON.stringify([{ id: 'l1', name: 'One', status: 'new' }, { id: 'l2', name: 'Two', status: 'new' }]), { headers: { 'content-type': 'application/json' } })) as typeof fetch;
+  await loadLeads(); const of = (id: string) => foundNow().leads!.find((l) => l.id === id)!.status;
+  globalThis.fetch = (async () => { await new Promise<void>((f) => { let_ = f; }); return new Response(JSON.stringify([{ id: 'l1', name: 'One', status: 'new' }, { id: 'l2', name: 'Two', status: 'new' }]), { headers: { 'content-type': 'application/json' } }); }) as typeof fetch;
+  const old = loadLeads(); await new Promise((f) => setTimeout(f)); const back = mark('l1', { status: 'dismissed' }); assert.equal(of('l1'), 'dismissed'); assert.equal(of('l2'), 'new');
+  let_(); await old; assert.equal(of('l1'), 'dismissed', 'an answer asked for before the choice does not bring the lead back');
+  back(); assert.equal(of('l1'), 'new'); mark('nobody', { status: 'taken' })(); assert.equal(foundNow().leads!.length, 2);
 });
 test('a search form that somebody has changed is known', () => {
   const kept = new Map<string, unknown>(), keys = ['city', 'kinds']; assert.equal(changed(kept, keys), false); suggest(kept, { city: 'Toronto', kinds: ['wedding'] }); assert.equal(changed(kept, keys), false);
@@ -187,7 +196,7 @@ test('somebody known only by a profile can be marked do not contact, as a lead a
   const { sync } = await start(t), { post } = await import('../src/app/api.ts'), { rowFor } = await import('../src/core/studio.ts');
   await post('/leads/f2/contact', { name: '', email: '', phone: '', profile: 'https://www.facebook.com/Nia.Fictional/', words: '' });
   const id = (await sync.run({ type: 'takeLead', key: 'k1', leadId: 'f2' })).subjectId!; assert.equal(rowFor(sync.state!, id)!.blocked, null);
-  const r = await sync.run({ type: 'restrict', key: 'k2', eventId: id, reason: 'Asked in Messenger' }); assert.match(r.message, /Messages to facebook\.com\/nia\.fictional are now blocked/);
+  const r = await sync.run({ type: 'restrict', key: 'k2', eventId: id, reason: 'Asked in Messenger' }); assert.match(r.message, /Messages to their profile are now blocked/);
   assert.equal(rowFor(sync.state!, id)!.blocked!.channel, 'profile'); assert.equal((await sync.run({ type: 'restrict', key: 'k3', eventId: id, reason: 'Again' })).ok, false);
   assert.ok((await sync.run({ type: 'restrictLead', key: 'k4', leadId: 'f3', reason: '' })).errors!.reason);
   assert.equal((await sync.run({ type: 'restrictLead', key: 'k5', leadId: 'f3', reason: 'Asked by phone' })).ok, true);

@@ -2,9 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { FoundLead } from '../src/app/found.ts';
-import { draftTo, foundIn, stageOf, subjectTo } from '../src/app/reallead.ts';
+import { chatOf, draftTo, foundIn, gapIn, postOf, profileOf, stageOf, subjectTo } from '../src/app/reallead.ts';
 
-const lead = (x: Partial<FoundLead> = {}) => ({ id: 'l', name: 'Looking for a wedding photographer', source: 'facebook', source_ref: 'https://www.facebook.com/groups/1/posts/2', matched_service: 'wedding', intent: 'asked', location: null, score: 8, reason: null, phone: null, email: null, website: null, social_url: null, ...x }) as FoundLead;
+const lead = (x: Partial<FoundLead> = {}) => ({ id: 'l', name: 'Looking for a wedding photographer', asked_in: 'post', has_post: true, matched_service: 'wedding', intent: 'asked', location: null, score: 8, reason: null, phone: null, email: null, website: null, social_url: null, ...x }) as FoundLead;
 
 test('a draft says only what the lead says', () => {
   assert.match(draftTo(lead({ contact: { name: 'Nia Fictional' }, wanted_on: '2027-05-08' }), 'Studio North', 'Asha'), /^Hello Nia, this is Studio North\. I saw your post looking for a photographer for your wedding on .*8\. .*\n\nAsha$/);
@@ -24,4 +24,11 @@ test('an email and a phone number are read from a post, and nothing else is take
 });
 test('a lead that was written to says so in the list', () => {
   assert.equal(stageOf(lead({ status: 'new' })), 'Found'); assert.equal(stageOf(lead({ status: 'new', outreach_state: 'sent' })), 'Contacted'); assert.equal(stageOf(lead({ status: 'taken', outreach_state: 'sent' })), 'Taken');
+});
+test('a post, a profile and a chat open through the server, so the page never holds their address', () => {
+  assert.equal(postOf(lead()), '/api/leads/l/open/post'); assert.equal(profileOf(lead()), null); assert.equal(chatOf(lead()), null);
+  assert.equal(profileOf(lead({ has_profile: true })), '/api/leads/l/open/profile'); assert.equal(chatOf(lead({ has_chat: true })), '/api/leads/l/open/chat');
+});
+test('a gap the assistant left is found, so the message waits for it', () => {
+  assert.equal(gapIn('Our rate is [your rate] a day.'), '[your rate]'); assert.equal(gapIn('Hello Nia, are you still looking?'), ''); assert.equal(gapIn('[]'), '');
 });

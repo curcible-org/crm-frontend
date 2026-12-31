@@ -7,11 +7,12 @@ import { get, said } from '../app/api.ts';
 import { Field, FormError, Tick, useErrorFocus } from '../app/forms.tsx';
 import { whenAt } from '../app/session.ts';
 import { focusOn, useForm, useKept, useStore } from '../app/store.tsx';
+import { Bones } from '../app/bones.tsx';
 
 interface Entry { id: string; at: string; by: string; kind: string; what: string; subject: { id: string; name: string } | null; reason: string | null }
 export const KINDS: Record<string, string> = { sign_in: 'Signing in', team: 'Team', settings: 'Settings', customer: 'Customers', booking: 'Bookings', money: 'Money', contact: 'Do not contact', export: 'Exports', import: 'Imports', delete: 'Deleting', website: 'Website form' };
 // The server may write a moment with its time zone, or as the studio's own clock shows it.
-const when = (at: string) => (/(Z|[+-]\d\d:?\d\d)$/.test(at) ? whenAt(at) : stamp(at));
+export const when = (at: string) => (/(Z|[+-]\d\d:?\d\d)$/.test(at) ? whenAt(at) : stamp(at));
 
 export function Activity() {
   const { state, href } = useStore(), [member, setMember] = useState(''), [kind, setKind] = useState(''), [team, setTeam] = useState<Member[]>([]), [list, setList] = useState<Entry[] | null>(null), [more, setMore] = useState(false), [problem, setProblem] = useState(''), [busy, setBusy] = useState(false), asked = useRef(0), box = useRef<HTMLUListElement>(null);
@@ -29,7 +30,7 @@ export function Activity() {
   const to = (id: string) => (state.contacts.some((c) => c.id === id) ? href('customers', id) : state.events.some((e) => e.id === id) || state.archive.some((a) => a.id === id) ? href('record', id) : '');
   return <><div className="pair"><Field label="Who">{(a) => <select {...a} value={member} onChange={(e) => setMember(e.target.value)}><option value="">Everybody</option>{team.filter((m) => m.signs_in).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>}</Field><Field label="What">{(a) => <select {...a} value={kind} onChange={(e) => setKind(e.target.value)}><option value="">Everything</option>{Object.entries(KINDS).map(([id, t]) => <option key={id} value={id}>{t}</option>)}</select>}</Field></div>
     {problem && <p className="note stop" role="alert">{problem} <button className="link" onClick={() => void load(list && more ? list.at(-1)?.id : undefined)}>Try again</button></p>}
-    {!list ? !problem && <p role="status">Reading the activity</p> : !list.length ? <p role="status">{member || kind ? 'Nothing fits these choices.' : 'Nothing was recorded yet.'}</p>
+    {!list ? !problem && <Bones shape="few" what="the activity" /> : !list.length ? <p role="status">{member || kind ? 'Nothing fits these choices.' : 'Nothing was recorded yet.'}</p>
       : <ul className="log" ref={box} aria-busy={busy}>{list.map((x) => <li key={x.id} id={`act-${x.id}`} tabIndex={-1}><time>{when(x.at)}</time><p><strong>{x.by}</strong> {x.what}{x.subject && <>. {to(x.subject.id) ? <a className="link" href={to(x.subject.id)}>{x.subject.name}</a> : x.subject.name}</>}{x.reason && <small>Why: {x.reason}</small>}</p></li>)}</ul>}
     {more && <p><button className="btn" disabled={busy} onClick={() => void load(list!.at(-1)!.id)}>{busy ? 'Reading' : 'Show older'}</button></p>}
     <p className="hint">Kept for 24 months.</p></>;

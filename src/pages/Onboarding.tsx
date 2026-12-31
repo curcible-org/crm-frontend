@@ -2,7 +2,9 @@
 // of the setup chat) asks its own questions, each as a page with its choices. It opens once; after that they land on Today or Find.
 import { useEffect, useState, type ReactNode } from 'react';
 import { Check, CircleAlert, Plus } from 'lucide-react';
-import { patch, post, put, said } from '../app/api.ts';
+import { get, patch, post, put, said } from '../app/api.ts';
+import { nextSearch } from '../app/found.ts';
+import { HOSTS } from '../app/mail.tsx';
 import { Mark } from '../app/parts.tsx';
 import { changeWorkspace, signOut, spaceOf, studioChanged, useMe, type Workspace } from '../app/session.ts';
 import { FIRST_NAME, FIRST_STUDIO } from './Gate.tsx';
@@ -12,7 +14,9 @@ type Part = 'where' | 'business' | 'customers';
 interface Answer { reply: string; setup: Setup; options: string[]; done: boolean; read: { pages: number } | null; step?: Part | 'done' | null }
 interface Line { role: 'user' | 'assistant'; text: string }
 /** About you and the website are asked here; then Wayland, the same agent as the setup chat, asks its own questions one page at a time. */
-type Step = 'you' | 'business' | 'site' | 'review' | 'ask' | 'goals';
+type Step = 'you' | 'business' | 'site' | 'review' | 'ask' | 'mail' | 'goals';
+/** The business's mailbox, as GET /mailbox says it. */
+interface Box { can_connect: boolean; connected: boolean; address: string | null }
 /** One of Wayland's questions as it asked it, with the choices it gave. */
 interface Asked { reply: string; options: string[]; setup: Setup; note?: string; step?: Part | 'done' | null }
 /** Pages asked here after the website, filled in with what Wayland already knows; its own questions come after them. */
@@ -25,9 +29,9 @@ const ENDS: Partial<Record<Page, Part>> = { where: 'where', sell: 'business', cu
 /** Extra questions of Wayland's about the step just answered: the page they came from, and what follows them. */
 interface Extra { from: Review; next: Review | null; base: number }
 
-const STEPS: Step[] = ['you', 'business', 'site', 'review', 'ask', 'goals'];
+const STEPS: Step[] = ['you', 'business', 'site', 'review', 'ask', 'mail', 'goals'];
 /** The main steps the bar counts. Where they work is asked here right after the website; then Wayland asks what it still needs. */
-const AREAS = ['About you', 'Website', 'Target location', 'Your business', 'Customers', 'Goals'];
+const AREAS = ['About you', 'Website', 'Target location', 'Your business', 'Customers', 'Email', 'Goals'];
 const EMPTY: Setup = { trade: '', services: [], city: '', radius_miles: 25, target_clients: [] };
 const SITE = /^(?:https?:\/\/)?(?:www\.)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/\S*)?$/i;
 const MILES = [10, 25, 50, 100];
@@ -35,7 +39,7 @@ const GOALS = ['Find new customers', 'Follow up with leads', 'Send quotes', 'Boo
 const FIND = GOALS[0];
 
 /** Which main step a question of Wayland's belongs to: the first thing it still needs. */
-const areaOf = (s: Setup) => (!s.city ? 2 : !s.trade || !s.services.length ? 3 : !s.target_clients.length ? 4 : 5);
+const areaOf = (s: Setup) => (!s.city ? 2 : !s.trade || !s.services.length ? 3 : 4);
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 /** Its reply as a page: the question is the heading, anything said before it the line under. */
 const split = (reply: string) => {
@@ -56,6 +60,10 @@ export function Onboarding() {
   const [site, setSite] = useState(kept?.setup?.website ?? ''), [busy, setBusy] = useState(''), [problem, setProblem] = useState('');
   const [text, setText] = useState(''), [picked, setPicked] = useState<string[]>([]), [miles, setMiles] = useState(25);
   const [review, setReview] = useState<Review | null>(kept?.review?.pages ? kept.review : null), [extra, setExtra] = useState<Extra | null>(kept?.extra ?? null), [backward, setBackward] = useState(false);
+  // The mailbox is asked last, and only where this server can connect one. The password is never kept.
+  const [box, setBox] = useState<Box | null>(null), [host, setHost] = useState<'private' | 'gmail'>('private'), [address, setAddress] = useState(''), [password, setPassword] = useState(''), [postal, setPostal] = useState(''), [drafts, setDrafts] = useState(false), [weekly, setWeekly] = useState(false);
+  useEffect(() => { get<Box>('/mailbox').then(setBox, () => undefined); }, []);
+  const mailbox = !!box?.can_connect, filled = !!(address.trim() || password);
   useEffect(() => { sessionStorage.setItem(key, JSON.stringify({ step: step === 'review' && !review ? 'site' : step, setup, lines, asked, goals, review, extra })); }, [step, setup, lines, asked, goals, review, extra]);
   useEffect(() => { document.title = name === FIRST_STUDIO ? 'Set up Wayland' : `Set up ${name}`; if (location.hash !== '#/onboarding') history.replaceState(null, '', '#/onboarding'); }, [name]);
   useEffect(() => { setProblem(''); setText(''); setPicked([]); document.querySelector<HTMLElement>('.onb2 h1')?.focus(); }, [step, asked.length, review?.at]);
@@ -63,7 +71,12 @@ export function Onboarding() {
   /** Saves what is known so far, also when they skip, and opens the app. */
   const finish = async (to: string) => {
     if (busy) return; setBusy('Opening your workspace'); setProblem('');
-    try { const w = await post<Workspace>('/onboarding/finish', { setup }); sessionStorage.removeItem(key); location.hash = to; changeWorkspace(w); } catch (e) { setProblem(said(e)); setBusy(''); }
+    try {
+      const w = await post<Workspace>('/onboarding/finish', { setup }), search = nextSearch(w, []);
+      // Only when they ticked it. If it cannot be saved, Find customers offers it again.
+      if (weekly && to === '#/finder' && search?.city && search.services.length) await post('/saved-searches', { search, every: 'week' }).catch(() => undefined);
+      sessionStorage.removeItem(key); location.hash = to; changeWorkspace(w);
+    } catch (e) { setProblem(said(e)); setBusy(''); }
   };
   /** One answer to Wayland. When it has all it needs the last page follows; otherwise its next question is the next page. */
   const talk = async (said_: string, waiting: string, now: Setup = setup, website?: string) => {
@@ -86,12 +99,13 @@ export function Onboarding() {
   };
   const land = (then: Asked | 'done', note?: string) => {
     setReview(null);
-    if (then === 'done') return setStep('goals');
+    if (then === 'done') return setStep(mailbox ? 'mail' : 'goals');
     setAsked((x) => [...x, { ...then, note }]); setStep('ask');
   };
   const back = () => {
     setBackward(true);
-    if (step === 'goals') return setStep(q ? 'ask' : 'site');
+    if (step === 'goals' && mailbox) return setStep('mail');
+    if (step === 'goals' || step === 'mail') return setStep(q ? 'ask' : 'site');
     if (step === 'ask' && extra && asked.length <= extra.base + 1) { setAsked((x) => x.slice(0, extra.base)); setReview(extra.from); setExtra(null); return setStep('review'); }
     if (step === 'review' && review && review.at > 0) return setReview({ ...review, at: review.at - 1, was: setup });
     if (step === 'review' || (step === 'ask' && asked.length <= 1)) { setReview(null); setExtra(null); setAsked([]); return setStep('site'); }
@@ -147,14 +161,25 @@ export function Onboarding() {
         if (extra.next) { setReview({ ...extra.next, then: r.then, was: r.known }); return setStep('review'); }
       }
       land(r.then);
+    } else if (step === 'mail') {
+      if (!box?.connected && filled) {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(address.trim())) return setProblem('Enter an address like name@example.com.');
+        if (!password) return setProblem('Enter the password.');
+        if (postal.trim().length < 8) return setProblem('Enter the business’s mailing address.');
+        setBusy('Trying the mailbox'); setProblem('');
+        try { setBox(await put<Box>('/mailbox', { address: address.trim(), user: '', password, postal: postal.trim(), imap_host: HOSTS[host][1], smtp_host: HOSTS[host][2] })); setPassword(''); } catch (e) { setProblem(said(e)); } finally { setBusy(''); }
+        return; // the page now says that it works, and offers the drafts
+      }
+      if (box?.connected && drafts) { setBusy('Saving'); try { await put('/mailbox/drafts', { on: true }); } catch (e) { setDrafts(false); return setProblem(said(e)); } finally { setBusy(''); } }
+      setStep('goals');
     } else if (step === 'goals') await finish(goals.includes(FIND) ? '#/finder' : '#/');
   };
-  const at = step === 'you' || step === 'business' ? 0 : step === 'site' ? 1 : step === 'goals' ? 5 : step === 'review' && review ? AREA_OF[review.pages[review.at]] : q.step && q.step !== 'done' ? PART_AREA[q.step] : areaOf(q.setup);
+  const at = step === 'you' || step === 'business' ? 0 : step === 'site' ? 1 : step === 'mail' ? 5 : step === 'goals' ? 6 : step === 'review' && review ? AREA_OF[review.pages[review.at]] : q.step && q.step !== 'done' ? PART_AREA[q.step] : areaOf(q.setup);
   const where = step === 'ask' && at === 2 && !q.setup.city;
   const change = (more: Partial<Setup>) => setSetup((x) => ({ ...x, ...more }));
   const page_ = review?.pages[review.at];
   const checked = page_ === 'where' ? !!setup.city.trim() : page_ === 'trade' ? !!setup.trade.trim() : page_ === 'sell' ? setup.services.length > 0 : setup.target_clients.length > 0;
-  const ready = { review: checked, you: person.trim().length > 1, business: business.trim().length !== 1, site: true, ask: picked.length > 0 || !!text.trim(), goals: goals.length > 0 }[step];
+  const ready = { review: checked, you: person.trim().length > 1, business: business.trim().length !== 1, site: true, mail: true, ask: picked.length > 0 || !!text.trim(), goals: goals.length > 0 }[step];
   const page = step === 'ask' ? split(q.reply) : null;
   // An extra question about the same step comes up from below; a main question comes in from the side.
   const extraQ = step === 'ask' && (!!extra || (asked.length > 1 && !!q.step && asked[asked.length - 2].step === q.step));
@@ -196,15 +221,27 @@ export function Onboarding() {
           : <input className="ob-big" maxLength={200} aria-label={page.title} placeholder="Type your answer" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && ready) void next(); }} autoFocus />}
         {where && <div className="ob-chips" role="radiogroup" aria-label="How far you go">{MILES.map((m) => <button key={m} role="radio" aria-checked={miles === m} onClick={() => setMiles(m)}>{m} miles</button>)}</div>}
       </Screen>}
+      {step === 'mail' && !box?.connected && <Screen title="Which mailbox do customers write to?" sub="Optional. Their emails then arrive here, and I prepare answers for you to approve. Leave it empty to do this later in Settings.">
+        <div className="ob-chips" role="radiogroup" aria-label="Your mail company">{(['private', 'gmail'] as const).map((k) => <button key={k} role="radio" aria-checked={host === k} onClick={() => setHost(k)}>{HOSTS[k][0]}</button>)}</div>
+        <input className="ob-big" type="email" autoComplete="off" aria-label="Email address" placeholder="hello@yourbusiness.com" value={address} onChange={(e) => setAddress(e.target.value)} autoFocus />
+        <input className="ob-big" type="password" autoComplete="off" aria-label={host === 'gmail' ? 'App password' : 'Password'} placeholder={host === 'gmail' ? 'App password, not your usual one' : 'Password of that mailbox'} value={password} onChange={(e) => setPassword(e.target.value)} />
+        <input className="ob-big" autoComplete="street-address" maxLength={300} aria-label="Mailing address of the business" placeholder="Mailing address of the business" value={postal} onChange={(e) => setPostal(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void next(); }} />
+        <p className="ob-hint">{host === 'gmail' && 'Make an app password in your Google account, under Security. It needs 2-Step Verification. '}The password is kept encrypted. Only new emails from your customers are read, never older mail. The mailing address goes under emails to people who have not written to you; the law asks for it. Another mail company can be connected in Settings.</p>
+      </Screen>}
+      {step === 'mail' && box?.connected && <Screen title="Your mailbox is connected" sub={`Emails to ${box.address} now arrive here.`} done>
+        <label className="ob-tick"><input type="checkbox" checked={drafts} onChange={(e) => setDrafts(e.target.checked)} /><span>Write a first answer when a message comes in. You read it, change it and approve it. Nothing is sent by itself.</span></label>
+        <p className="ob-hint">An AI company then reads each of those messages, without names, numbers, addresses and links. Leave this off if customers write to you about health, money or legal matters.</p>
+      </Screen>}
       {step === 'goals' && <Screen title="What should I help with first?" sub="Choose all that interest you. You can change everything later in Settings.">
         <Pick options={GOALS} chosen={goals} many onChange={setGoals} />
+        {goals.includes(FIND) && !!setup.city.trim() && setup.services.length > 0 && <label className="ob-tick"><input type="checkbox" checked={weekly} onChange={(e) => setWeekly(e.target.checked)} /><span>Also look every week by itself, and put new leads on Today.</span></label>}
       </Screen>}
       {busy && <p className="ob-wait" role="status"><i /><i /><i /><span>{busy}</span></p>}
       {problem && <p className="problem" role="alert"><CircleAlert aria-hidden className="i" />{problem}</p>}
     </section>
     <footer><div>
       {STEPS.indexOf(step) > 0 ? <button className="onblink" disabled={!!busy} onClick={back}>Back</button> : <span />}
-      <button className="btn main ob-go" disabled={!!busy || !ready} onClick={() => void next()}>{step === 'goals' ? 'Finish' : 'Continue'}</button>
+      <button className="btn main ob-go" disabled={!!busy || !ready} onClick={() => void next()}>{step === 'goals' ? 'Finish' : step === 'mail' && !box?.connected && filled ? 'Connect' : 'Continue'}</button>
     </div></footer>
   </main>;
 }
