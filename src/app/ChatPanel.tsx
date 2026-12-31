@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ArrowUp, Check, ChevronDown, CircleAlert, Clock, Copy, ExternalLink, Eye, Globe, Mail, Maximize2, Minimize2, PenLine, Phone, Search, SquarePen, Star, User, X, type LucideIcon } from 'lucide-react';
 import { labelOf } from '../core/rules.ts';
+import { where } from '../core/places.ts';
 import { contactBasis } from './basis.ts';
 import { Decide } from './Opportunities.tsx';
 import { Doing } from './Doing.tsx';
@@ -145,7 +146,7 @@ export function ChatPanel({ home, shut, page = '' }: { home: boolean; shut: () =
   const rec = home ? undefined : openRecord() ?? ((kept.get('look') as string) || undefined), who = rec ? rowFor(studio, rec)?.who ?? leads?.find((l) => l.id === rec)?.name.split(' | ')[0] : undefined;
   const forThem = [...(rec && studio.drafts?.[rec] ? ['Make the draft shorter'] : []), 'What do we know about them?', 'What should I say to them?'];
   // The last search once more. Nothing is asked of the assistant, and it starts only after a yes.
-  const { searches } = useFound(), w = useMe().workspace, usual = searches && !searches.paused && searches.runs.every(over) ? nextSearch(w, searches.runs) : null, again = usual?.city && usual.services.length && !items.some((x) => x.kind === 'offer') ? usual : null, repeat = again && <button onClick={() => { kept.set('chat:began', true); propose(again); }}><Search aria-hidden className="i" />Search {again.city} for new leads</button>;
+  const { searches } = useFound(), w = useMe().workspace, usual = searches && !searches.paused && searches.runs.every(over) ? nextSearch(w, searches.runs) : null, again = usual?.places.length && usual.services.length && !items.some((x) => x.kind === 'offer') ? usual : null, repeat = again && <button onClick={() => { kept.set('chat:began', true); propose(again); }}><Search aria-hidden className="i" />Search {where(again.places)} for new leads</button>;
   if (thinking) kept.set('chat:began', true); if (!items.length) kept.delete('chat:began');
   useEffect(() => { const el = log.current!; if (!kept.has('chat:began')) return; const b = last?.kind === 'bot' && !thinking ? [...el.querySelectorAll<HTMLElement>('.bot')].at(-1) : null; el.scrollTop = b ? Math.max(0, b.offsetTop - 60) : el.scrollHeight; }, [items.length, waiting.length, thinking]);
   return <section className={`chat ${home ? 'whole' : ''}`} role={home ? 'main' : 'complementary'} aria-label="Wayland, your assistant" style={width ? { '--chat': `${width}px` } as CSSProperties : undefined} onKeyDown={(e) => { if (e.key === 'Escape' && !home) shut(); }}>

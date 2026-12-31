@@ -27,7 +27,7 @@ test('a new owner talks, approves, and the next search knows it. Changed later, 
   for (const text of ['I’m Maya, I’m a florist', 'rosewood.example', 'Whole weddings', 'Plano, TX', 'Funerals']) talk = await post<Talk>('/onboarding', { text });
   assert.ok(talk.done); assert.deepEqual(await get('/onboarding'), talk);
   const w = await post<Workspace>('/onboarding/finish', { setup: talk.setup });
-  assert.equal(w.onboarded, true); assert.deepEqual(w.profile?.avoids, ['Funerals']); assert.equal(nextSearch(w, [])?.city, 'Plano');
+  assert.equal(w.onboarded, true); assert.deepEqual(w.profile?.avoids, ['Funerals']); assert.equal(nextSearch(w, [])?.places[0].name, 'Plano, TX');
   const later = await put<Workspace>('/profile', { ...w.profile, target_clients: ['venues'], wants: [] });
   assert.deepEqual([later.profile?.wants, later.target_clients, later.name], [[], ['venues'], 'Rosewood Flowers']);
 });

@@ -111,7 +111,7 @@ export function Owner({ row }: { row: Row }) {
 export function Pager({ page, pages, set, label }: { page: number; pages: number; set: (n: number) => void; label: string }) {
   return pages > 1 ? <nav className="pager" aria-label={label}><button className="btn" disabled={page === 0} onClick={() => set(page - 1)}><ChevronLeft aria-hidden className="i" />Previous</button><span>Page {page + 1} of {pages}</span><button className="btn" disabled={page >= pages - 1} onClick={() => set(page + 1)}>Next<ChevronRight aria-hidden className="i" /></button></nav> : null;
 }
-export const Seg = <T extends string>({ label, value, set, options }: { label: string; value: T; set: (v: T) => void; options: readonly (readonly [T, string])[] }) => <div className="seg" role="group" aria-label={label}>{options.map(([id, text]) => <button key={id} aria-pressed={value === id} onClick={() => set(id)}>{text}</button>)}</div>;
+export const Seg = <T extends string>({ label, value, set, options }: { label: string; value: T; set: (v: T) => void; options: readonly (readonly [T, string])[] }) => <div className="seg" role="group" aria-label={label}>{options.map(([id, text]) => <button key={id} type="button" aria-pressed={value === id} onClick={() => set(id)}>{text}</button>)}</div>;
 
 /** How long something takes to leave: --glide in motion.css. */
 export const LEAVES = 200;

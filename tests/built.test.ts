@@ -8,7 +8,8 @@ const root = new URL('../', import.meta.url), files = (dir: string): string[] =>
 const s = makeStudio(), phones = [...s.events.map((e) => e.address), ...s.strays.map((x) => x.from)].filter(Boolean) as string[];
 const WORDS = [...s.contacts.map((c) => c.name), ...s.partners, ...phones, 'Kiran', 'Mel Tran', 'Photo Factory', 'Juniper Lane', 'Harbour & Vine', '@example.com', 'Dallas', '2026-12-14', '2027-'];
 // "name@example.com" shows the shape of an address next to a field. It is nobody’s.
-const hits = (text: string) => WORDS.filter((w) => text.replaceAll('name@example.com', '').includes(w));
+// The list of cities to pick from (src/core/cities.ts) has every large one.
+const hits = (text: string) => WORDS.filter((w) => text.replaceAll('name@example.com', '').replace('San Antonio,Dallas,Austin', '').includes(w));
 
 test('the built pages hold no sample names, numbers, studio name or dates', () => {
   assert.ok(existsSync(new URL('dist/index.html', root)), 'Run npm run build first.');

@@ -1,10 +1,11 @@
 // What Wayland knows about the business: how the talk's result is shown, and how it is typed when somebody changes it by hand.
+import type { Place } from './places.ts';
 export interface Profile { about: string; wants: string[]; avoids: string[]; different: string; goals: string[] }
 export interface Known extends Profile { target_clients: string[] }
-export interface Setup extends Known { person: string; business: string; trade: string; services: string[]; city: string; radius_miles: number; country: 'CA' | 'US' | null; website: string | null }
+export interface Setup extends Known { person: string; business: string; trade: string; services: string[]; places: Place[]; country: 'CA' | 'US' | null; website: string | null }
 export interface Said { role: 'user' | 'assistant'; text: string; /** of the website that was read for this answer */ pages?: number | null }
 export interface Talk { lines: Said[]; setup: Setup; options: string[]; done: boolean; /** the work is about health, law or money: set up by the form, without the assistant */ form?: boolean }
-export const NOTHING: Setup = { person: '', business: '', trade: '', services: [], city: '', radius_miles: 25, country: null, website: null, target_clients: [], about: '', wants: [], avoids: [], different: '', goals: [] };
+export const NOTHING: Setup = { person: '', business: '', trade: '', services: [], places: [], country: null, website: null, target_clients: [], about: '', wants: [], avoids: [], different: '', goals: [] };
 
 /** In the order they are read. The server refuses more than these lengths (accounts.Profile). */
 export const KNOWS = [
