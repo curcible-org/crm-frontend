@@ -157,7 +157,7 @@ function Root() {
     return () => { removeEventListener('hashchange', f); document.removeEventListener('scroll', scrolled, true); document.removeEventListener('click', clicked, true); };
   }, []);
   // A new page puts the cursor on its heading, except while someone is typing in a search box.
-  useEffect(() => { if (!me || me.workspace.deleted_on || me.workspace.onboarded === false || route.page === 'invite' || route.page === 'new-password') return; document.title = `${TITLES[!route.page || GATES.includes(route.page) ? START : route.page] ?? 'Not found'}${me ? `, ${me.workspace.name}` : ''}`; if (first.current) first.current = false; else if ((document.activeElement as HTMLInputElement)?.type !== 'search') focusOn(route.page === 'inbox' && route.id ? '.inbox > :not(.talks) h2' : 'h1'); }, [route.page, route.id, me?.workspace.name, me?.workspace.deleted_on]);
+  useEffect(() => { if (!me || me.workspace.deleted_on || me.workspace.onboarded === false || route.page === 'invite' || route.page === 'new-password' || route.page === 'onboarding') return; document.title = `${TITLES[!route.page || GATES.includes(route.page) ? START : route.page] ?? 'Not found'}${me ? `, ${me.workspace.name}` : ''}`; if (first.current) first.current = false; else if ((document.activeElement as HTMLInputElement)?.type !== 'search') focusOn(route.page === 'inbox' && route.id ? '.inbox > :not(.talks) h2' : 'h1'); }, [route.page, route.id, me?.workspace.name, me?.workspace.deleted_on]);
   // A window that is made narrow must not end up with the chat covering the page.
   useEffect(() => { const m = matchMedia(NARROW), f = () => setChat(wants()); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []);
   useEffect(() => { const f = () => { if (!document.querySelector('.chat')) show(true); }; addEventListener('agent-open', f); return () => removeEventListener('agent-open', f); }, []);
@@ -167,8 +167,8 @@ function Root() {
   if (status === 'in' && me && route.page === 'invite' && letter.invite) return <Invite key={letter.invite} token={letter.invite} done={() => { letter.invite = ''; }} />;
   if (status !== 'in' || !me || (route.page === 'new-password' && letter.token)) return <Gate page={route.page} letter={letter} />;
   if (me.workspace.deleted_on) return <Closing />;
-  // A new business is set up by talking with Wayland first. Only its owner, only once, and only where the assistant is on.
-  if (me.workspace.onboarded === false && me.workspace.role === 'owner' && me.workspace.assistant !== false) return <Onboarding key={spaceOf(me)} />;
+  // A new business starts with a talk with Wayland. Only its owner has it, only where the assistant is on, and again whenever they open it from Settings.
+  if ((me.workspace.onboarded === false || route.page === 'onboarding') && me.workspace.role === 'owner' && me.workspace.assistant !== false) return <Onboarding key={spaceOf(me)} again={me.workspace.onboarded !== false} />;
   // Nothing in the address, a page for signing in, or one that is not for this business: all open the first page.
   const page = !route.page || GATES.includes(route.page) || route.page === 'onboarding' || (route.page === WAYLAND && me.workspace.assistant === false) ? START : route.page;
   if (route.page === 'onboarding') history.replaceState(null, '', '#/');

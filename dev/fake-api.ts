@@ -7,6 +7,7 @@ import { setTeam, type Member, type Studio } from '../src/core/studio.ts';
 import { files } from './files.ts';
 import { mail } from './mail.ts';
 import { notices } from './notices.ts';
+import { setup } from './setup.ts';
 import { formOf, inside, open, shown } from './website.ts';
 import { dueSteps, ensureWays, later, listOf, owing, told, worthOf } from './stage2.ts';
 import { SAMPLE_NOW, makeStudio } from '../tests/sample.ts';
@@ -28,7 +29,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
   const space = (id: string, w: Any, state: Studio, team: Any[]): Space => ({ w: { id, timezone: 'America/Toronto', country: 'CA', currency: 'CAD', plan: PLAN, services: [], service_areas: [], portfolio_url: null, lowest: [], ...w }, state: ensureWays({ ...state, receipts: {} }), version: 1, team, invites: [], leads: [], runs: [], talk: {}, spent: 0, saved: [], touched: {}, receipts: {}, log: [] });
   const write = (s: Space, me: Any, kind: string, what: string, subject_id?: string, reason?: string) => { s.log.unshift({ id: `a${s.log.length + 1}`, at: api.now, member_id: me.id, by: me.name, kind, what, subject_id, reason }); };
   const member = (id: string, user: string | null, name: string, role: string, role_title: string) => ({ id, user, name, role, role_title, shoots: true, signs_in: !!user });
-  const users: Any[] = [{ id: 'u1', name: 'Asha Raman', email: 'owner@example.com', password: PASSWORD, at: 's1' }, { id: 'u2', name: 'Kiran Dsouza', email: 'member@example.com', password: PASSWORD, at: 's1' }, { id: 'u3', name: 'Omar Haddad', email: 'empty@example.com', password: PASSWORD, at: 's2' }];
+  const users: Any[] = [{ id: 'u1', name: 'Asha Raman', email: 'owner@example.com', password: PASSWORD, at: 's1' }, { id: 'u2', name: 'Kiran Dsouza', email: 'member@example.com', password: PASSWORD, at: 's1' }, { id: 'u3', name: 'Omar Haddad', email: 'empty@example.com', password: PASSWORD, at: 's2' }, { id: 'u4', name: 'new', email: 'new@example.com', password: PASSWORD, at: 's4' }];
   // In the store nobody is "you": the owner is m1.
   const full = swap(makeStudio(), 'you', 'm1') as Studio;
   for (const e of full.events) if (e.owner && !full.looksAfter[e.id]) full.looksAfter[e.id] = 'm1';
@@ -37,6 +38,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     s1: space('s1', { name: 'Studio North' }, full, [member('m1', 'u1', 'Asha Raman', 'owner', 'Photographer'), member('kiran', 'u2', 'Kiran Dsouza', 'member', 'Photographer'), member('mel', null, 'Mel Tran', 'member', 'Second photographer')]),
     s2: space('s2', { name: 'Studio South' }, blank(), [member('m9', 'u3', 'Omar Haddad', 'owner', '')]),
     s3: space('s3', { name: 'Studio West' }, blank(), [member('m8', 'u1', 'Asha Raman', 'owner', '')]),
+    s4: space('s4', { name: 'My business', onboarded: false }, blank(), [member('m7', 'u4', 'new', 'owner', '')]),
   };
   spaces.s1.w.services = ['wedding', 'events', 'family_portraits'];
   // What the app did by itself, for the panel and the line on Today.
@@ -137,7 +139,7 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
     if (s.w.deleted_on && path !== '/me' && path !== '/workspace/switch') return refuse(403, 'This business is being deleted.', 'closing');
     const me = s.team.find((m) => m.user === user.id)!, owner = () => { if (me.role !== 'owner') refuse(403, 'Only an owner can do this.'); }, who = () => ({ user: { id: user.id, name: user.name, email: user.email }, workspace: { ...s.w, role: me.role }, workspaces: mine().map((x) => ({ id: x.w.id, name: x.w.name, deleted_on: x.w.deleted_on ?? null, role: x.team.find((m) => m.user === user.id)!.role })) });
     const real = (x: string) => (x === 'you' ? me.id : x), searches = () => ({ runs: s.runs, credits: { left: PLAN.credits_a_month - s.spent - (s.runs.some((r) => !r.finished_at) ? MOST : 0), most: PLAN.credits_a_month, held: s.runs.some((r) => !r.finished_at) ? MOST : 0 }, leads: { week: 2, week_most: PLAN.leads_a_week, month: 6, month_most: PLAN.leads_a_month }, search_most: MOST, saved: s.saved, paused: api.paused || null }), weighed = (l: Any) => ({ ...l, opportunity: worthOf(l, s.state) }), shown = (l: Any) => { const { their_words: _t, facts: _f, ...x } = weighed(l); return x; };
-    { const x = inside(s, me, method, path, body, api.now) ?? mail(s, me, method, path, body, api.now) ?? notices(s, me, method, path, body) ?? files(s, me, user, method, path, body, api.now, (kind, what) => write(s, me, kind, what)); if (x !== undefined) return x; }
+    { const x = inside(s, me, method, path, body, api.now) ?? mail(s, me, method, path, body, api.now) ?? notices(s, me, method, path, body) ?? setup(s, me, method, path, body) ?? files(s, me, user, method, path, body, api.now, (kind, what) => write(s, me, kind, what)); if (x !== undefined) return x; }
     const [, a, b] = path.split('/');
     switch (`${method} /${a}${b ? '/:id' : ''}`) {
       case 'GET /me': case 'POST /invites/:id': return who();

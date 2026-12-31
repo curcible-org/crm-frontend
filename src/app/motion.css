@@ -113,11 +113,9 @@ dialog.finding[open] { animation-name: unroll; } @keyframes unroll { from { opac
 /* A person's row shows what can be done, and a lane of the Board opens a place for the card in the hand */
 .rowdo { transition: opacity var(--quick); }
 .lanes li.slot { animation: slotin var(--glide) var(--ease); } @keyframes slotin { from { min-height: 0; opacity: 0; } }
-/* Setup: the next question comes from the side it lies on */
-.onb2 .onbq > * { animation: obin var(--arrive) var(--ease) both; } .onb2 .onbq > :nth-child(2) { animation-delay: .03s; } .onb2 .onbq > :nth-child(3) { animation-delay: .06s; } .onb2 .onbq > :nth-child(4) { animation-delay: .09s; }
-.onb2 .onbq[data-back] > * { animation-name: obback; } .onb2 .onbq[data-move=up] > * { animation-name: obup; } .onb2 .onbq[data-move=up][data-back] > * { animation-name: obdown; }
-@keyframes obin { from { opacity: 0; translate: 40px 0; } } @keyframes obback { from { opacity: 0; translate: -40px 0; } } @keyframes obup { from { opacity: 0; translate: 0 40px; } } @keyframes obdown { from { opacity: 0; translate: 0 -40px; } }
-.onb2 .ob-wait i { animation: dot 1s ease-in-out infinite alternate; } .onb2 .ob-wait i:nth-child(2) { animation-delay: .2s; } .onb2 .ob-wait i:nth-child(3) { animation-delay: .4s; }
+/* The setup talk: what is said comes up from below. After the first answer the box goes from the middle of the window to its foot */
+.meetlines > *, .meetlog > :is(.draft, .its) { animation: spoken var(--arrive) var(--ease) both; } @keyframes spoken { from { opacity: 0; translate: 0 16px; } }
+.meet { transition: grid-template-rows var(--arrive) var(--ease); } .meet > main { scroll-behavior: smooth; } .its > p { transition: color var(--arrive); }
 /* The page that is not there */
 .art .glass + .eyes { animation: seek 5s ease-in-out infinite; } @keyframes seek { 0%, 15%, 85%, 100% { transform: none; } 30%, 45% { transform: translateX(-8px); } 60%, 75% { transform: translateX(8px); } }
 /* One page turns into the next. With a mouse the card that was pressed grows into the person's page; under a thumb the page slides in and back out. */

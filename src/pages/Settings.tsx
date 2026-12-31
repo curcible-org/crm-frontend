@@ -14,6 +14,8 @@ import { Account } from '../app/Account.tsx';
 import { DeleteAccount, DeleteStudio } from './Gate.tsx';
 import { Head, Hold, Places, Ready, Press } from '../app/parts.tsx';
 import { ZONES, changeWorkspace, loadMe, useAgent, useMe, whenAt, type Role, type Workspace } from '../app/session.ts';
+import { KnowsFields, Rows, knownRows } from '../app/knows.tsx';
+import { knownOf, tooMuch, typedOf } from '../core/setup.ts';
 import { Field, FormError, Tick, useErrorFocus } from '../app/forms.tsx';
 import { Activity, Blocked } from './Activity.tsx';
 import { Prices } from './Prices.tsx';
@@ -34,7 +36,7 @@ import { Theme } from '../app/theme.tsx';
 /** Six places. Each is one page with its sections under one another; a section's own address opens its place with that section in sight. */
 const GROUPS = [
   ['business', 'Your business', 'Details, prices, days', ['setup', 'studio', 'prices', 'booking', 'days'], Store],
-  ['wayland', 'Wayland', 'Credits, limits, activity', ['plan', 'alone', 'problems', 'activity'], Sparkles],
+  ['wayland', 'Wayland', 'What it knows, credits, activity', ['knows', 'plan', 'alone', 'problems', 'activity'], Sparkles],
   ['messages', 'Messages', 'Email, wording, after a job', ['email', 'messages', 'after'], Mail],
   ['customers', 'Getting customers', 'Website form, lead tools', ['website', 'leadkey', 'partners'], Megaphone],
   ['team', 'You and your team', 'Account, look, notifications', ['you', 'look', 'alerts', 'team'], Users],
@@ -64,6 +66,7 @@ export function Settings() {
           <Sect id="prices" on={at === 'business'} title="Price list" sub="Wayland uses these in quotes and never invents a price"><Prices owner={owner} /></Sect>
           <Sect id="booking" on={at === 'business'} title="Working days" sub="Jobs per day and special days, in one place">{owner ? <Numbers /> : <p>A usual day takes {state.capacity.usual}, and never more than {state.capacity.most}.</p>}
             <div id="set-days" tabIndex={-1}><h3>Days off and special days</h3><p>{owner ? 'Close a day, or change how many jobs it takes.' : 'Only an owner can close a day or change how many jobs it takes.'}</p><Days owner={owner} /></div></Sect>
+          <Sect id="knows" on={at === 'wayland'} title="What Wayland knows" sub="It works from this and your business details when it searches, writes and answers"><Knows owner={owner} agent={agent} /></Sect>
           {agent && <Sect id="plan" on={at === 'wayland'} title="Your plan" sub="Searches and the assistant share the credits">{at === 'wayland' && <Plan />}</Sect>}
           <Sect id="alone" on={at === 'wayland'} title="What Wayland does alone" sub={owner ? 'Every switch can be turned off at any time' : 'Only an owner can change these'}>{at === 'wayland' && <Alone owner={owner} />}</Sect>
           {owner && <Sect id="problems" on={at === 'wayland'} title="Limits and costs" sub="Wayland stops by itself when a limit is reached">{at === 'wayland' && <Problems />}</Sect>}
@@ -175,6 +178,13 @@ function Days({ owner }: { owner: boolean }) {
       <div className="pair"><Field label="Day" error={f.errors?.day}>{(a) => <input {...a} type="date" min={TODAY} value={day} onChange={(e) => { const d = e.target.value; setDay(d); if (d) { setLimit(String(roomOn(state, d).limit)); setWhy(state.capacity.days[d]?.why ?? ''); } }} />}</Field><Field label="This day takes" error={f.errors?.limit}>{(a) => <select {...a} value={limit} onChange={(e) => setLimit(e.target.value)}><option value="">Choose</option>{choices.map((n) => <option key={n} value={n}>{n === 0 ? 'Nothing, we are closed' : `${n} ${n === 1 ? 'shoot' : 'shoots'}`}</option>)}</select>}</Field></div>
       <Field label="Why" error={f.errors?.why}>{(a) => <input {...a} type="text" value={why} onChange={(e) => setWhy(e.target.value)} />}</Field>
       <p className="acts"><button className="btn" type="submit" disabled={f.busy} aria-busy={f.busy}>Save this day</button></p></form>}</>;
+}
+function Knows({ owner, agent }: { owner: boolean; agent: boolean }) {
+  const { workspace: w } = useMe(), p = 's:knows:', f = useSave(p), [value, put_] = useKept(`${p}v`, () => typedOf({ ...w.profile, target_clients: w.target_clients }));
+  if (!owner) return <Rows rows={knownRows({ ...w.profile, target_clients: w.target_clients }, 'target_clients')} />;
+  return <form ref={f.ref} data-form="knows" noValidate onSubmit={(e) => { e.preventDefault(); void f.save(tooMuch(value), async () => { changeWorkspace(await put<Workspace>('/profile', knownOf(value))); void loadSearches(); return 'Saved. Wayland works from this now.'; }); }}><FormError text={f.errors?.form} />
+    <KnowsFields value={value} put={put_} errors={f.errors} />
+    <p className="acts"><button className="btn main" type="submit" disabled={f.busy} aria-busy={f.busy}>Save</button>{agent && <a className="btn" href="#/onboarding">Talk it through with Wayland</a>}</p></form>;
 }
 function Ending() {
   const { state } = useStore(), f = useForm('s:end:', () => undefined), [text, setText] = useKept('s:end:t', () => state.signOff);

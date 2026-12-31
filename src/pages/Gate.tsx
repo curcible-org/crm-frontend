@@ -99,8 +99,8 @@ function SignIn({ note, to, email: known = '' }: { note?: string; to?: () => Pro
     <p className="other"><a className="link" href="#/reset">Forgot your password?</a>{!to && <a className="link" href="#/sign-up">Make an account for your business</a>}</p></Card>;
 }
 // The owner's name and the business name are asked first thing in setting up (Onboarding.tsx); until then the account holds these.
-export const FIRST_STUDIO = 'My business';
-export const FIRST_NAME = (email: string) => email.trim().split('@')[0].slice(0, 60) || 'Owner';
+const FIRST_STUDIO = 'My business';
+const FIRST_NAME = (email: string) => email.trim().split('@')[0].slice(0, 60) || 'Owner';
 function SignUp({ invite }: { invite?: { token: string; studio: string; email: string } }) {
   const [name, setName] = useState(''), [email, setEmail] = useState(invite?.email ?? ''), [sent, setSent] = useState(false), [known, setKnown] = useState(false), [closed, setClosed] = useState(false);
   // Where only invited people may join, say so before anybody fills in a form. An older server does not know this question.

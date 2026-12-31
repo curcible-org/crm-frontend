@@ -256,6 +256,20 @@ Always words, one to three in a badge. One badge on a card, the most urgent one.
 - Heading and buttons stay in place; the middle (`mid`) scrolls. Without `Shell`, wrap the fields in `<div className="mid">` and put `<p className="acts">` after it, as in `src/app/erase.tsx`.
 - For adding one thing, answering one question or confirming what can't be undone. Not for messages or reading, and never on top of another dialog. More than about eight fields is a page.
 
+### The setup talk
+
+`src/pages/Onboarding.tsx`, styles in `src/app/meet.css`. One conversation in the middle of the window, for a new owner
+and again at `#/onboarding`. It is not a form: no steps, no progress bar, no count of questions.
+
+- Wayland's newest words are the largest thing on the page. What was said before gets quieter above it.
+- Likely answers are pills over the box. The box always takes any answer in the person's own words.
+- What Wayland understood is a draft (`Understood`): ink blue glass until the owner says "That's right", then solid.
+  "Change something" opens the same facts as fields, and they can also just say what is wrong.
+- Work about health, law or money is set up by the form under one line that says why, with no box to talk in.
+- "Skip for now" is always there, and nothing said is lost when the page is closed or an answer fails.
+- The facts are drawn by `Rows` and changed by `KnowsFields` (`src/app/knows.tsx`), here and in Settings, so
+  a new fact is added in one place. `By` with `is="this"` stands beside a line Wayland says about itself.
+
 ### Undo or ask
 
 | What | How |
