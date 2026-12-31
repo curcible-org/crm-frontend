@@ -1,8 +1,8 @@
 // The one way to the backend. The session is a cookie that this code cannot read, so no key is ever kept here.
 export const OFFLINE = 'The server is not answering. Check your connection, then try again.';
 export class ApiError extends Error {
-  status: number; code: string; errors?: Record<string, string>; /** what else the server said with it */ more: Record<string, unknown>;
-  constructor(message: string, status: number, code = '', errors?: Record<string, string>, more: Record<string, unknown> = {}) { super(message); this.status = status; this.code = code; this.errors = errors; this.more = more; }
+  status: number; code: string; errors?: Record<string, string>; /** what else the server said with it */ more: Record<string, unknown>; /** in how many seconds to try again, when it was too fast */ after?: number;
+  constructor(message: string, status: number, code = '', errors?: Record<string, string>, more: Record<string, unknown> = {}, after?: number) { super(message); this.after = after; this.status = status; this.code = code; this.errors = errors; this.more = more; }
 }
 let base = '/api', signedOut = () => {}, refused = () => {}, studio = '';
 /** The studio this page shows. The server refuses a request that names another one than the open one. */
@@ -16,12 +16,15 @@ export const onSignedOut = (f: () => void) => { signedOut = f; };
 export const onRefused = (f: () => void) => { refused = f; };
 
 /** The server's own names for what a person fills in, in the words on the screen. */
-const FIELDS: Record<string, string> = { name: 'the name', email: 'the email address', password: 'the password', studio: 'the business name', city: 'the city', radius_miles: 'the distance', services: 'the kinds of work', service_areas: 'where you work', target_clients: 'who you want to reach', experience_level: 'the experience level', portfolio_url: 'the website', details: 'the details', type: 'who to look for', every: 'how often it runs', allowance_usd: 'the monthly allowance', timezone: 'the timezone', country: 'the country', currency: 'the currency', lowest: 'the lowest prices', role: 'what they may do', role_title: 'what they do', shoots: 'whether they take jobs', cents: 'the lowest prices', per: 'the lowest prices', text: 'the message' };
+const FIELDS: Record<string, string> = { name: 'the name', email: 'the email address', password: 'the password', studio: 'the business name', city: 'the city', radius_miles: 'the distance', services: 'the kinds of work', service_areas: 'where you work', target_clients: 'who you want to reach', experience_level: 'the experience level', portfolio_url: 'the website', details: 'the details', type: 'who to look for', every: 'how often it runs', timezone: 'the timezone', country: 'the country', currency: 'the currency', lowest: 'the lowest prices', role: 'what they may do', role_title: 'what they do', shoots: 'whether they take jobs', cents: 'the lowest prices', per: 'the lowest prices', text: 'the message' };
 /** Says which field the server refused, when it names one that is on the screen. */
 export function unfilled(detail: unknown) {
   const names = Array.isArray(detail) ? detail.map((d: { loc?: unknown }) => (Array.isArray(d?.loc) ? d.loc.map((x) => FIELDS[String(x)]).find(Boolean) : undefined)) : [], known = [...new Set(names.filter((x): x is string => !!x))];
   return known.length ? `Check ${known.length > 1 ? `${known.slice(0, -1).join(', ')} and ${known.at(-1)}` : known[0]}, then try again.` : 'Something in this form is not filled in correctly.';
 }
+
+/** From the seconds that a 429 names. One from in front of our server may name none. */
+const soon = (after: string | null) => { const s = Number(after); return !s ? 'a few minutes' : s < 90 ? `${s} seconds` : `${Math.ceil(s / 60)} minutes`; };
 
 async function ask(path: string, method: string, body?: unknown): Promise<Response> {
   let r: Response;
@@ -35,7 +38,7 @@ async function ask(path: string, method: string, body?: unknown): Promise<Respon
   if ((r.status === 403 && !FREE.test(path)) || code === 'other_studio') refused();
   // Something nobody expected. The number finds it in the server's log.
   const number = r.headers.get('x-request-id'); if (r.status === 500 && number) throw new ApiError(`Something went wrong on the server. Try again. If it happens again, pass on this number: ${number.slice(0, 8)}`, 500, code);
-  throw new ApiError(typeof detail === 'string' ? detail : r.status === 422 ? unfilled(detail) : r.status === 429 ? 'Too many tries. Wait a few minutes, then try again.' : r.status >= 500 ? OFFLINE : 'This did not work. Try again.', r.status >= 502 && r.status <= 504 && typeof detail !== 'string' ? 0 : r.status, code, undefined, more);
+  throw new ApiError(typeof detail === 'string' ? detail : r.status === 422 ? unfilled(detail) : r.status === 429 ? `Too many tries. Try again in ${soon(r.headers.get('retry-after'))}.` : r.status >= 500 ? OFFLINE : 'This did not work. Try again.', r.status >= 502 && r.status <= 504 && typeof detail !== 'string' ? 0 : r.status, code, undefined, more, Number(r.headers.get('retry-after')) || undefined);
 }
 const json = async <T>(path: string, method: string, body?: unknown): Promise<T> => {
   const r = await ask(path, method, body);

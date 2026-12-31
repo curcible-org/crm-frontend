@@ -2,13 +2,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, LoaderCircle, Search as Glass, TriangleAlert } from 'lucide-react';
 import { del, patch, post, said } from '../app/api.ts';
-import { changed, emptyText, loadSearches, missing, nextSearch, over, startSearch, suggest, usualTime, useFound, type Run, type Saved, type Search } from '../app/found.ts';
+import { changed, count, emptyText, loadSearches, missing, nextSearch, over, startSearch, suggest, usualTime, useFound, type Run, type Saved, type Search } from '../app/found.ts';
 import { distance, fits, milesFrom, mostOf, shown, unitOf } from '../app/distance.ts';
 import { service, words, serviceCode, SERVICES } from '../app/leadchat.ts';
 import { Progress } from '../app/ChatPanel.tsx';
 import { Brief, Decide, Opportunities, Order, useOrder } from '../app/Opportunities.tsx';
 import { Empty, Head, Ready, Seg, openFirst, useNew } from '../app/parts.tsx';
 import { Bones } from '../app/bones.tsx';
+import { Left } from '../app/left.tsx';
 import { Field, FormError, useErrorFocus } from '../app/forms.tsx';
 import { LISTS, first, listOf, seen, titleOf } from '../app/reallead.ts';
 import { useAgent, useMe, whenAt } from '../app/session.ts';
@@ -16,7 +17,6 @@ import { useKept, useStore } from '../app/store.tsx';
 
 /** How many small cards the row at the top holds. The rest are in the list below. */
 const CARDS = 12;
-const usd = (n: number) => `US$${n.toFixed(2)}`;
 const result = (r: Run) => (!over(r) ? 'Looking now' : r.status === 'failed' ? `Failed. ${(r.errors[0] ?? 'Leads may have been missed').replace(/\.$/, '')}` : r.new_leads === undefined ? 'Finished' : r.new_leads === 0 ? 'Finished, nothing new found' : `Finished, ${r.new_leads} new`);
 /** The same in a few words, for the label beside the page's title. */
 const short = (r: Run) => (r.status === 'failed' ? 'failed' : r.new_leads ? `${r.new_leads} new` : r.new_leads === 0 ? 'nothing new' : 'finished');
@@ -35,12 +35,12 @@ export function Finder() {
   const groups = ['', ...LISTS.map(([x]) => x).filter((x) => x === show || n(x) > 0)], came = useNew(all.map((l) => l.id), !!leads), usual = running ? usualTime(runs) : '';
   return <div className="page finder">
     {/* How the last search went, in a few words beside the title. The whole of it is one press away, under Searches. */}
-    <Head title="Find customers" sub={leads ? `${left} ${left === 1 ? 'lead' : 'leads'} to check` : ' '} aside={runs[0] && <span role="status"><button type="button" className={`badge runstate ${running ? 'accent' : runs[0].status === 'failed' ? 'warn' : ''}`} title="See the searches" onClick={() => { setTab('runs'); setTimeout(() => document.querySelector('.allleads')?.scrollIntoView({ block: 'start' }), 60); }}>{running ? <><LoaderCircle aria-hidden className="i spin" />Searching{running.search && ` ${running.search.city}`}{usual && <small>usually {usual}</small>}</> : <>{runs[0].status === 'failed' && <TriangleAlert aria-hidden className="i" />}Last search: {short(runs[0])}</>}</button></span>} />
+    <Head title="Find customers" sub={leads ? `${left} ${left === 1 ? 'lead' : 'leads'} to check` : ' '} aside={runs[0] && <span role="status"><button type="button" className={`badge runstate ${running ? 'accent' : runs[0].status === 'failed' ? 'warn' : ''}`} title="See the searches" onClick={() => { setTab('runs'); setTimeout(() => document.querySelector('.allleads')?.scrollIntoView({ block: 'start' }), 60); }}>{running ? <><LoaderCircle aria-hidden className="i spin" />{running.progress?.minutes ? 'Search waits for its turn' : <>Searching{running.search && ` ${running.search.city}`}</>}{usual && !running.progress?.minutes && <small>usually {usual}</small>}</> : <>{runs[0].status === 'failed' && <TriangleAlert aria-hidden className="i" />}Last search: {short(runs[0])}</>}</button></span>} />
     {agent && searches?.paused && <p className="note care" role="status">{searches.paused}{searches.saved?.some((s) => s.every !== 'off') && ' Saved searches wait until then too.'}</p>}
     {!agent ? null : searches ? <Ask last={nextSearch(w, runs)} busy={!!running} paused={!!searches.paused} /> : !offline && <Bones shape="line" what="your searches" />}
     {running?.search && <Progress key={running.run_id} search={running.search} run={running} brief />}
-    {agent && searches && <p className="meter"><strong>{usd(searches.spent_usd)} of {usd(searches.allowance_usd)}</strong> used this month.{searches.unknown_cost_runs > 0 && ` ${searches.unknown_cost_runs} ${searches.unknown_cost_runs === 1 ? 'search' : 'searches'} did not report a cost, so the most ${searches.unknown_cost_runs === 1 ? 'it' : 'they'} could have cost is set aside.`}{searches.allowance_usd < me.workspace.allowance_usd && running && ' Some is set aside for the search that is running.'}{searches.allowance_usd < me.workspace.allowance_usd && !running && (!searches.unknown_cost_runs || me.workspaces.filter((x) => x.role === 'owner').length > 1) && ` Your setting is ${usd(me.workspace.allowance_usd)}, but the owner’s businesses together have less left this month.`}{me.workspace.role === 'owner' && <> <a className="link" href={href('settings', 'studio')} aria-label="Change the allowance">Change</a></>}</p>}
-    {agent && searches && w.role === 'owner' && w.allowance_usd > 0 && <Weekly saved={searches.saved ?? []} search={nextSearch(w, runs)} most={w.allowance_usd} />}
+    {agent && searches && <Left credits={searches.credits} leads={searches.leads} />}
+    {agent && searches && w.role === 'owner' && <Weekly saved={searches.saved ?? []} search={nextSearch(w, runs)} />}
     {/* The ones that need a look now: one row of small cards that scrolls sideways, so it has the same height for three leads or thirty. */}
     {fresh.length > 0 && <section className="checknow"><Sideways title={<>Check these now <span className="n">{fresh.length}</span></>}>{fresh.slice(0, CARDS).map((l) => <li key={l.id} className={came.has(l.id) ? 'arrived' : undefined}><small>{seen(l)}</small><a href={href('record', l.id)}>{titleOf(l)}</a><Brief l={l} /><Decide lead={l} later /></li>)}</Sideways>{fresh.length > CARDS && <p className="hint">The other {fresh.length - CARDS} are in the list below, under New.</p>}</section>}
     <section className="card allleads" aria-label="All leads"><header className="cardhead"><h2>All leads</h2></header>
@@ -49,8 +49,8 @@ export function Finder() {
       {list.length > 0 && <div className="tools row"><Order of={order} /></div>}
       {!list.length ? <Empty title={!all.length ? emptyText(runs)[0] : show === 'New' ? 'Every lead has been checked' : 'No leads here'} action={all.length && show ? <button className="btn" onClick={() => { setShow(''); }}>Show every lead</button> : undefined}>{!all.length ? emptyText(runs)[1] : show === 'New' ? agent ? 'New ones appear here after a search.' : 'New ones appear here by themselves.' : ''}</Empty>
         : <Opportunities key={show} order={order[0]} leads={list} kept="d:opps" label="leads" />}
-    </> : <>{searches?.saved && <SavedSearches saved={searches.saved} owner={me.workspace.role === 'owner'} last={runs.find((r) => r.search)?.search ?? null} />}{!running && runs[0]?.search && again(runs[0]) && <p className="acts runagain"><Again search={runs[0].search} /></p>}{!runs.length ? <Empty title="No searches yet">Each search is listed here with what it found and what it cost.</Empty> : <table className="grid runs"><caption className="sr">Searches, newest first</caption><thead><tr><th scope="col">Where</th><th scope="col">Looking for</th><th scope="col">Started</th><th scope="col">Result</th><th scope="col" className="num">Cost</th></tr></thead>
-      <tbody>{runs.map((r) => <tr key={r.run_id} className="still"><th scope="row">{r.search?.city ?? 'Not recorded'}{r.search && <small>within {distance(r.search.radius_miles)}</small>}</th><td className="ev">{r.search ? r.search.services.map(service).join(', ') : 'Not recorded'}</td><td className="dt">{whenAt(r.created_at)}</td><td className={`nx ${r.status}`}>{r.status === 'failed' && <TriangleAlert aria-hidden className="i" />}{result(r)}{missing(r).map((x) => <small key={x}>{x}</small>)}</td><td className="num">{r.cost_usd == null ? (over(r) ? 'Not reported' : '') : usd(r.cost_usd)}</td></tr>)}</tbody></table>}</>}
+    </> : <>{searches?.saved && <SavedSearches saved={searches.saved} owner={me.workspace.role === 'owner'} last={runs.find((r) => r.search)?.search ?? null} />}{!running && runs[0]?.search && again(runs[0]) && <p className="acts runagain"><Again search={runs[0].search} /></p>}{!runs.length ? <Empty title="No searches yet">Each search is listed here with what it found and the credits it took.</Empty> : <table className="grid runs"><caption className="sr">Searches, newest first</caption><thead><tr><th scope="col">Where</th><th scope="col">Looking for</th><th scope="col">Started</th><th scope="col">Result</th><th scope="col" className="num">Credits</th></tr></thead>
+      <tbody>{runs.map((r) => <tr key={r.run_id} className="still"><th scope="row">{r.search?.city ?? 'Not recorded'}{r.search && <small>within {distance(r.search.radius_miles)}</small>}</th><td className="ev">{r.search ? r.search.services.map(service).join(', ') : 'Not recorded'}</td><td className="dt">{whenAt(r.created_at)}</td><td className={`nx ${r.status}`}>{r.status === 'failed' && <TriangleAlert aria-hidden className="i" />}{result(r)}{missing(r).map((x) => <small key={x}>{x}</small>)}</td><td className="num">{r.credits == null ? (over(r) ? 'Not known' : '') : count(r.credits)}</td></tr>)}</tbody></table>}</>}
     </Ready></section>
   </div>;
 }
@@ -67,25 +67,25 @@ function Sideways({ title, children }: { title: ReactNode; children: ReactNode }
     <ul className="qcards" ref={row} onScroll={look}>{children}</ul></>;
 }
 
-/** One press, and the search of this business runs every week by itself. What it finds waits on Today, and the month's allowance is its limit. */
-function Weekly({ saved, search, most }: { saved: Saved[]; search: Search | null; most: number }) {
+/** One press, and the search of this business runs every week by itself. What it finds waits on Today, and the plan is its limit. */
+function Weekly({ saved, search }: { saved: Saved[]; search: Search | null }) {
   const { say, href } = useStore(), [busy, setBusy] = useState(false), on = saved.filter((s) => s.every !== 'off');
-  if (on.length) return <p className="note weekly" role="status"><span><strong>Wayland looks by itself.</strong> {on.map((s) => `${words(s.search)}, every ${s.every}${s.next_at ? `, next ${whenAt(s.next_at)}` : ''}`).join('. ')}, within {usd(most)} a month. <a className="link" href={href('settings', 'alone')}>Change</a></span></p>;
+  if (on.length) return <p className="note weekly" role="status"><span><strong>Wayland looks by itself.</strong> {on.map((s) => `${words(s.search)}, every ${s.every}${s.next_at ? `, next ${whenAt(s.next_at)}` : ''}`).join('. ')}. <a className="link" href={href('settings', 'alone')}>Change</a></span></p>;
   if (!search?.city || !search.services.length) return null;
   const same = saved.find((s) => words(s.search) === words(search));
-  const start = async () => { setBusy(true); try { await (same ? patch(`/saved-searches/${encodeURIComponent(same.id)}`, { every: 'week' }) : post('/saved-searches', { search, every: 'week' })); await loadSearches(); say('Saved. Wayland looks every week, within the allowance.'); } catch (e) { say(said(e), true); } finally { setBusy(false); } };
-  return <p className="note weekly"><span>Wayland can look for this every week by itself, within {usd(most)} a month.</span><button className="btn small" disabled={busy} onClick={() => void start()}>Look every week</button></p>;
+  const start = async () => { setBusy(true); try { await (same ? patch(`/saved-searches/${encodeURIComponent(same.id)}`, { every: 'week' }) : post('/saved-searches', { search, every: 'week' })); await loadSearches(); say('Saved. Wayland looks every week.'); } catch (e) { say(said(e), true); } finally { setBusy(false); } };
+  return <p className="note weekly"><span>Wayland can look for this every week by itself.</span><button className="btn small" disabled={busy} onClick={() => void start()}>Look every week</button></p>;
 }
 const LEVELS = [['', 'Not said'], ['beginner', 'Starting out'], ['intermediate', 'Some experience'], ['expert', 'Very experienced']] as const;
 const EVERY = [['off', 'Only when I ask'], ['day', 'Every day'], ['week', 'Every week']] as const;
-/** Searches that can run by themselves. They are off until an owner turns one on, and stay within the allowance. */
+/** Searches that can run by themselves. They are off until an owner turns one on, and stay within the plan. */
 function SavedSearches({ saved, owner, last }: { saved: Saved[]; owner: boolean; last: Search | null }) {
   const { say } = useStore(), [busy, setBusy] = useState(false), going = useRef(false);
   const act = async (f: () => Promise<unknown>, text: string) => { if (going.current) return; going.current = true; setBusy(true); try { await f(); await loadSearches(); say(text); } catch (e) { say(said(e), true); void loadSearches(); } finally { going.current = false; setBusy(false); } };
   if (!saved.length && !(owner && last)) return null;
   return <details className="plainopen savedones" open={saved.some((s) => s.note) || undefined}><summary>Saved searches{saved.length > 0 && ` (${saved.length})`}</summary>
-    {saved.length > 0 && <ul className="people">{saved.map((s) => <li key={s.id}><strong>{words(s.search)}</strong><span>{[s.every !== 'off' && s.next_at && `Next ${whenAt(s.next_at)}`, s.spent_usd != null && `${usd(s.spent_usd)} this month`].filter(Boolean).join('. ')}{s.note && <em className="whynot">{s.note}</em>}</span>
-      {owner ? <span className="rowacts"><select onKeyDown={openFirst} aria-label={`When to run: ${words(s.search)}`} disabled={busy} value={s.every} onChange={(e) => { const every = e.target.value; void act(() => patch(`/saved-searches/${encodeURIComponent(s.id)}`, { every }), every === 'off' ? 'It runs only when you ask.' : 'Saved. It stays within the allowance.'); }}>{EVERY.map(([id, t]) => <option key={id} value={id}>{t}</option>)}</select><button className="btn small" disabled={busy} aria-label={`Remove: ${words(s.search)}`} onClick={() => void act(() => del(`/saved-searches/${encodeURIComponent(s.id)}`), 'Saved search removed. The leads it found stay.')}>Remove</button></span> : <span>{EVERY.find(([id]) => id === s.every)?.[1]}</span>}</li>)}</ul>}
+    {saved.length > 0 && <ul className="people">{saved.map((s) => <li key={s.id}><strong>{words(s.search)}</strong><span>{[s.every !== 'off' && s.next_at && `Next ${whenAt(s.next_at)}`, !!s.credits && `${count(s.credits)} credits this month`].filter(Boolean).join('. ')}{s.note && <em className="whynot">{s.note}</em>}</span>
+      {owner ? <span className="rowacts"><select onKeyDown={openFirst} aria-label={`When to run: ${words(s.search)}`} disabled={busy} value={s.every} onChange={(e) => { const every = e.target.value; void act(() => patch(`/saved-searches/${encodeURIComponent(s.id)}`, { every }), every === 'off' ? 'It runs only when you ask.' : 'Saved.'); }}>{EVERY.map(([id, t]) => <option key={id} value={id}>{t}</option>)}</select><button className="btn small" disabled={busy} aria-label={`Remove: ${words(s.search)}`} onClick={() => void act(() => del(`/saved-searches/${encodeURIComponent(s.id)}`), 'Saved search removed. The leads it found stay.')}>Remove</button></span> : <span>{EVERY.find(([id]) => id === s.every)?.[1]}</span>}</li>)}</ul>}
     {owner && last && !saved.some((s) => words(s.search) === words(last)) && <p className="acts"><button className="btn small" disabled={busy} onClick={() => void act(() => post('/saved-searches', { search: last, every: 'off' }), 'Saved. Choose how often it runs.')}>Save the last search</button></p>}
   </details>;
 }

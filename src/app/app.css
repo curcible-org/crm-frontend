@@ -311,7 +311,7 @@ button:disabled { cursor: default; }
 /* ---- after the review ---- */
 .need { font-weight: 600; color: var(--ink-3); } .need.asked { color: var(--brand-ink); background: var(--sel-bg); border-radius: 4px; padding: 1px 8px; margin-right: 2px; } span.need:not(.asked)::after { content: '.'; }
 .waiting { position: sticky; top: 8px; height: 0; z-index: 4; display: flex; justify-content: center; align-items: flex-start; } .waiting .btn { transform: translateY(-14px); box-shadow: var(--shadow-lift); }
-.ask.plain > .btn { margin-top: 0; } .meter { margin-bottom: 8px; } .note.weekly { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; } .lastrun .savedones { margin: 0; }
+.ask.plain > .btn { margin-top: 0; } .note.weekly { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; } .lastrun .savedones { margin: 0; }
 .talks .tabs button { padding: 0 4px; font-size: var(--f1); } .talks .tabs .n { margin-left: 4px; }
 @container stage (max-width: 720px) { .ask { padding: 16px 16px; gap: 8px; margin-bottom: 12px; } .tools.row { flex-wrap: nowrap; gap: 4px; } .tools.row > * { flex: 1 1 0; } .tools.row select { padding: 0 24px 0 8px; background-position: right 6px center; font-size: var(--f1); text-overflow: ellipsis; } .waiting { top: 52px; } .waiting .btn { transform: translateY(-44px); } .offers .fresh { white-space: normal; } .finder .tools, .leads .tools { margin-bottom: 16px; } :is(.finder, .leads):has(.searching, .waiting .btn) .tools { margin-bottom: 52px; } .finder .tabs { margin-bottom: 8px; } }
 .who .headline { color: var(--ink-3); overflow-wrap: anywhere; }

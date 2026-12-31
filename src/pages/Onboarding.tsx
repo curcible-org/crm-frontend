@@ -234,7 +234,7 @@ export function Onboarding() {
       </Screen>}
       {step === 'goals' && <Screen title="What should I help with first?" sub="Choose all that interest you. You can change everything later in Settings.">
         <Pick options={GOALS} chosen={goals} many onChange={setGoals} />
-        {goals.includes(FIND) && !!setup.city.trim() && setup.services.length > 0 && me.workspace.allowance_usd > 0 && <label className="ob-tick"><input type="checkbox" checked={weekly} onChange={(e) => setWeekly(e.target.checked)} /><span>Also look every week by itself, and put new leads on Today. It stays within US${me.workspace.allowance_usd.toFixed(2)} a month.</span></label>}
+        {goals.includes(FIND) && !!setup.city.trim() && setup.services.length > 0 && <label className="ob-tick"><input type="checkbox" checked={weekly} onChange={(e) => setWeekly(e.target.checked)} /><span>Also look every week by itself, and put new leads on Today.</span></label>}
       </Screen>}
       {busy && <p className="ob-wait" role="status"><i /><i /><i /><span>{busy}</span></p>}
       {problem && <p className="problem" role="alert"><CircleAlert aria-hidden className="i" />{problem}</p>}

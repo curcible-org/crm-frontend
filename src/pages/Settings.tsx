@@ -6,13 +6,13 @@ import { roomOn } from '../core/capacity.ts';
 import { formatCents, readAmount } from '../core/money.ts';
 import { leadsFor, type Member } from '../core/studio.ts';
 import { del, get, patch, post, put, said } from '../app/api.ts';
-import { costText, loadSearches, useFound } from '../app/found.ts';
+import { loadSearches } from '../app/found.ts';
 import { distance, fits, milesFrom, mostOf, shown, unitOf } from '../app/distance.ts';
 import { service, serviceCode } from '../app/leadchat.ts';
 import { Account } from '../app/Account.tsx';
 import { DeleteAccount, DeleteStudio } from './Gate.tsx';
 import { Empty, Head, Places, Ready, Press } from '../app/parts.tsx';
-import { ZONES, changeWorkspace, loadMe, useMe, whenAt, type Role, type Workspace } from '../app/session.ts';
+import { ZONES, changeWorkspace, loadMe, useAgent, useMe, whenAt, type Role, type Workspace } from '../app/session.ts';
 import { Field, FormError, Tick, useErrorFocus } from '../app/forms.tsx';
 import { Activity, Blocked } from './Activity.tsx';
 import { Prices } from './Prices.tsx';
@@ -27,12 +27,13 @@ import { Alone, EmailSettings, Problems } from '../app/mail.tsx';
 import { LeadKey, Setup, SetupLine } from '../app/setup.tsx';
 import { useForm, useKept, useStore } from '../app/store.tsx';
 import { Bones } from '../app/bones.tsx';
+import { Plan } from '../app/left.tsx';
 import { Theme } from '../app/theme.tsx';
 
 /** Six places. Each is one page with its sections under one another; a section's own address opens its place with that section in sight. */
 const GROUPS = [
   ['business', 'Your business', 'Details, prices, working days', ['setup', 'studio', 'prices', 'booking', 'days'], Store],
-  ['wayland', 'Wayland', 'What it does alone, limits, activity', ['alone', 'problems', 'activity'], Sparkles],
+  ['wayland', 'Wayland', 'Credits, what it does alone, activity', ['plan', 'alone', 'problems', 'activity'], Sparkles],
   ['messages', 'Messages', 'Email, wording, after a job', ['email', 'messages', 'after'], Mail],
   ['customers', 'Getting customers', 'Website form, lead tools, partners', ['website', 'leadkey', 'partners'], Megaphone],
   ['team', 'You and your team', 'Account, light or dark, notifications, sign-ins', ['you', 'look', 'alerts', 'team'], Users],
@@ -43,7 +44,7 @@ const Sect = ({ id, on, title, sub, children }: { id: string; on: boolean; title
 /** The place a place's or a section's address opens, if there is one. */
 const placeOf = (id?: string) => GROUPS.find(([place, , , list]) => place === id || (list as readonly string[]).includes(id!))?.[0];
 export function Settings() {
-  const { state, kept, route, href, go } = useStore(), owner = useMe().workspace.role === 'owner', may = (id: string) => owner || !['setup', 'leadkey', 'problems', 'activity', 'website', 'files', 'delete'].includes(id), known = (id?: string) => !!placeOf(id) && may(id!);
+  const { state, kept, route, href, go } = useStore(), owner = useMe().workspace.role === 'owner', agent = useAgent(), may = (id: string) => owner || !['setup', 'leadkey', 'problems', 'activity', 'website', 'files', 'delete'].includes(id), known = (id?: string) => !!placeOf(id) && may(id!);
   // One place at a time. On a wide screen the last one is open at first. On a phone the list comes first.
   const at = placeOf(known(route.id) ? route.id : known(kept.get('s:at') as string) ? (kept.get('s:at') as string) : undefined) ?? 'business';
   useEffect(() => { if (!known(route.id)) return; kept.set('s:at', route.id); const t = setTimeout(() => { const h = document.querySelector<HTMLElement>(`#set-${route.id} h2`); (h ?? document.querySelector<HTMLElement>(`#set-${route.id}`) ?? document.querySelector<HTMLElement>('.setcard > section:not([hidden]) h2'))?.focus({ preventScroll: true }); const to = h ?? document.querySelector<HTMLElement>(`#set-${route.id}`); if (to) to.scrollIntoView(); else document.querySelector('main')?.scrollTo(0, 0); }, 60); return () => clearTimeout(t); }, [route.id]);
@@ -62,6 +63,7 @@ export function Settings() {
           <Sect id="prices" on={at === 'business'} title="Price list" sub="Wayland uses these in quotes and never invents a price"><Prices owner={owner} /></Sect>
           <Sect id="booking" on={at === 'business'} title="Working days" sub="Jobs per day and special days, in one place">{owner ? <Numbers /> : <p>A usual day takes {state.capacity.usual}, and never more than {state.capacity.most}.</p>}
             <div id="set-days" tabIndex={-1}><h3>Days off and special days</h3><p>{owner ? 'Close a day, or change how many jobs it takes.' : 'Only an owner can close a day or change how many jobs it takes.'}</p><Days owner={owner} /></div></Sect>
+          {agent && <Sect id="plan" on={at === 'wayland'} title="Your plan" sub="Searches and the assistant share the credits">{at === 'wayland' && <Plan />}</Sect>}
           <Sect id="alone" on={at === 'wayland'} title="What Wayland does alone" sub={owner ? 'Every switch can be turned off at any time' : 'Only an owner can change these'}>{at === 'wayland' && <Alone owner={owner} />}</Sect>
           {owner && <Sect id="problems" on={at === 'wayland'} title="Limits and costs" sub="Wayland stops by itself when a limit is reached">{at === 'wayland' && <Problems />}</Sect>}
           {owner && <Sect id="activity" on={at === 'wayland'} title="Activity" sub="Who did what, Wayland included"><Activity /></Sect>}
@@ -90,19 +92,19 @@ function Connections() {
   const [list, setList] = useState<Connection[] | null>(null), [failed, setFailed] = useState(false), load = () => { setFailed(false); get<Connection[]>('/connections').then(setList, () => setFailed(true)); };
   useEffect(load, []);
   if (!list) return failed ? <p>Could not read this. <button className="link" onClick={load}>Try again</button></p> : <Bones shape="few" what="the connections" />;
-  return <ul className="people">{list.map((c) => <li key={c.name}><strong>{c.connected ? <Plug aria-hidden className="i" /> : <Unplug aria-hidden className="i" />}{c.name}</strong><span>{c.paid === undefined ? '' : c.paid ? 'Paid, counts towards the monthly allowance' : 'Free'}</span><span>{c.connected ? 'Connected' : 'Not connected'}</span></li>)}</ul>;
+  return <ul className="people">{list.map((c) => <li key={c.name}><strong>{c.connected ? <Plug aria-hidden className="i" /> : <Unplug aria-hidden className="i" />}{c.name}</strong><span>{c.paid === undefined ? '' : c.paid ? 'Paid, uses credits' : 'Free'}</span><span>{c.connected ? 'Connected' : 'Not connected'}</span></li>)}</ul>;
 }
 interface Area { city: string; far: string; /** the miles it stands for, until another number is typed */ was?: number }
 const PER = { job: 'a job', day: 'a day', hour: 'an hour' } as const;
 function StudioForm({ owner }: { owner: boolean }) {
-  const { workspace: w } = useMe(), { again } = useStore(), { searches } = useFound(), p = 's:studio:', f = useSave(p), x = f.errors;
-  const [name, setName] = useKept(`${p}name`, w.name), [zone, setZone] = useKept(`${p}zone`, w.timezone), [country, setCountry] = useKept<Workspace['country']>(`${p}country`, w.country), [currency, setCurrency] = useKept<Workspace['currency']>(`${p}currency`, w.currency), [money, setMoney] = useKept(`${p}money`, String(w.allowance_usd));
+  const { workspace: w } = useMe(), { again } = useStore(), p = 's:studio:', f = useSave(p), x = f.errors;
+  const [name, setName] = useKept(`${p}name`, w.name), [zone, setZone] = useKept(`${p}zone`, w.timezone), [country, setCountry] = useKept<Workspace['country']>(`${p}country`, w.country), [currency, setCurrency] = useKept<Workspace['currency']>(`${p}currency`, w.currency);
   const [kinds, setKinds] = useKept(`${p}kinds`, (w.services ?? []).map(service).join(', ')), [areas, setAreas] = useKept(`${p}areas`, (w.service_areas ?? []).map((a): Area => ({ city: a.city, far: shown(a.radius_miles, w.country), was: a.radius_miles }))), [trade, setTrade] = useKept(`${p}trade`, w.trade ?? 'photographer'), [site, setSite] = useKept(`${p}site`, w.portfolio_url ?? ''), [prices, setPrices] = useKept(`${p}prices`, (w.lowest ?? []).map((l) => ({ ...l, amount: formatCents(l.cents) })));
   const codes = [...new Set(kinds.split(',').map((x) => x.trim()).filter(Boolean).map(serviceCode))], places = areas.filter((a) => a.city.trim()), lows = prices.filter((l) => l.amount.trim()).map((l) => ({ currency: l.currency, per: l.per, ...readAmount(l.amount) }));
-  if (!owner) return <dl className="plaindl"><div><dt>Name</dt><dd>{w.name}</dd></div><div><dt>Time zone</dt><dd>{w.timezone.replace(/_/g, ' ')}</dd></div><div><dt>Currency</dt><dd>{w.currency}</dd></div><div><dt>Works as</dt><dd>{w.trade ?? 'photographer'}</dd></div>{!!w.services?.length && <div><dt>Offers</dt><dd>{w.services.map(service).join(', ')}</dd></div>}{!!w.service_areas?.length && <div><dt>Works in</dt><dd>{w.service_areas.map((a) => `${a.city}, ${distance(a.radius_miles, w.country)} around`).join('; ')}</dd></div>}{!!w.lowest?.length && <div><dt>Lowest price</dt><dd>{w.lowest.map((l) => `${l.currency} ${formatCents(l.cents)} ${PER[l.per]}`).join(', ')}</dd></div>}<div><dt>Searches, each month</dt><dd>up to US${w.allowance_usd.toFixed(2)}</dd></div></dl>;
-  const send = () => f.save({ name: name.trim().length < 2 && 'Enter the name customers know.', trade: !/^\p{L}[\p{L} &'’/-]{1,39}$/u.test(trade.trim()) && 'Enter a few words, such as event planner.', money: !(money.trim() && Number(money) >= 0) && 'Enter an amount, or 0 for no searches.', areas: places.some((a) => !fits(a.far, country)) && `Enter a distance from 1 to ${mostOf(country)} ${unitOf(country)} for each city.`, site: !!site.trim() && !/^https?:\/\/\S+\.\S+/i.test(site.trim()) && 'Start with https://', prices: lows.find((l) => l.error)?.error || (new Set(lows.map((l) => l.currency + l.per)).size < lows.length && 'Keep one price for each currency and way of paying.') }, async () => {
+  if (!owner) return <dl className="plaindl"><div><dt>Name</dt><dd>{w.name}</dd></div><div><dt>Time zone</dt><dd>{w.timezone.replace(/_/g, ' ')}</dd></div><div><dt>Currency</dt><dd>{w.currency}</dd></div><div><dt>Works as</dt><dd>{w.trade ?? 'photographer'}</dd></div>{!!w.services?.length && <div><dt>Offers</dt><dd>{w.services.map(service).join(', ')}</dd></div>}{!!w.service_areas?.length && <div><dt>Works in</dt><dd>{w.service_areas.map((a) => `${a.city}, ${distance(a.radius_miles, w.country)} around`).join('; ')}</dd></div>}{!!w.lowest?.length && <div><dt>Lowest price</dt><dd>{w.lowest.map((l) => `${l.currency} ${formatCents(l.cents)} ${PER[l.per]}`).join(', ')}</dd></div>}</dl>;
+  const send = () => f.save({ name: name.trim().length < 2 && 'Enter the name customers know.', trade: !/^\p{L}[\p{L} &'’/-]{1,39}$/u.test(trade.trim()) && 'Enter a few words, such as event planner.', areas: places.some((a) => !fits(a.far, country)) && `Enter a distance from 1 to ${mostOf(country)} ${unitOf(country)} for each city.`, site: !!site.trim() && !/^https?:\/\/\S+\.\S+/i.test(site.trim()) && 'Start with https://', prices: lows.find((l) => l.error)?.error || (new Set(lows.map((l) => l.currency + l.per)).size < lows.length && 'Keep one price for each currency and way of paying.') }, async () => {
     // Only what was changed here is sent, so two owners do not undo each other's work.
-    const all: Partial<Workspace> = { name: name.trim(), trade: trade.trim(), timezone: zone, country, currency, allowance_usd: Number(money), services: codes, service_areas: places.map((a) => ({ city: a.city.trim(), radius_miles: milesFrom(a.far, a.was, country) })), portfolio_url: site.trim() || null, lowest: lows.map((l) => ({ currency: l.currency, per: l.per, cents: l.cents! })) }, changed = Object.fromEntries(Object.entries(all).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(w[k as keyof Workspace] ?? (Array.isArray(v) ? [] : null))));
+    const all: Partial<Workspace> = { name: name.trim(), trade: trade.trim(), timezone: zone, country, currency, services: codes, service_areas: places.map((a) => ({ city: a.city.trim(), radius_miles: milesFrom(a.far, a.was, country) })), portfolio_url: site.trim() || null, lowest: lows.map((l) => ({ currency: l.currency, per: l.per, cents: l.cents! })) }, changed = Object.fromEntries(Object.entries(all).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(w[k as keyof Workspace] ?? (Array.isArray(v) ? [] : null))));
     if (!Object.keys(changed).length) return 'Nothing was changed.';
     changeWorkspace(await put<Workspace>('/workspace', changed)); again(); void loadSearches(); return 'Business saved.'; });
   // The same distance, in what the other country uses.
@@ -110,7 +112,7 @@ function StudioForm({ owner }: { owner: boolean }) {
   return <form ref={f.ref} data-form="studio" noValidate onSubmit={(e) => { e.preventDefault(); void send(); }}><FormError text={x?.form} />
     <Field label="Name" error={x?.name}>{(a) => <input {...a} value={name} autoComplete="organization" onChange={(e) => setName(e.target.value)} />}</Field>
     <div className="pair"><Field label="Country">{(a) => <select {...a} value={country} onChange={(e) => move(e.target.value as 'CA')}><option value="CA">Canada</option><option value="US">United States</option></select>}</Field><Field label="Usual currency">{(a) => <select {...a} value={currency} onChange={(e) => setCurrency(e.target.value as 'CAD')}><option value="CAD">CAD, Canadian dollars</option><option value="USD">USD, US dollars</option></select>}</Field></div>
-    <div className="pair"><Field label="Time zone">{(a) => <select {...a} value={zone} onChange={(e) => setZone(e.target.value)}>{[...new Set([w.timezone, ...ZONES])].map((z) => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}</select>}</Field><Field label="Monthly search limit, US$" error={x?.money} hint={costText(w.search_most_usd ?? searches?.search_most_usd, money) || undefined}>{(a) => <input {...a} type="number" min={0} step="0.5" inputMode="decimal" value={money} onChange={(e) => setMoney(e.target.value)} />}</Field></div>
+    <div className="pair"><Field label="Time zone">{(a) => <select {...a} value={zone} onChange={(e) => setZone(e.target.value)}>{[...new Set([w.timezone, ...ZONES])].map((z) => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}</select>}</Field></div>
     <Field label="What you are" error={x?.trade} hint="One or two words, such as photographer or event planner. It stands in messages to new leads.">{(a) => <input {...a} value={trade} maxLength={40} onChange={(e) => setTrade(e.target.value)} />}</Field>
     <Field label="What you offer" hint="Separate with commas">{(a) => <input {...a} value={kinds} onChange={(e) => setKinds(e.target.value)} />}</Field>
     <fieldset className="otherdays"><legend>Where you work</legend>{areas.map((a, i) => <p key={i}><input aria-label={`City ${i + 1}`} placeholder="City" value={a.city} onChange={(e) => setAreas(areas.map((y, j) => (j === i ? { ...y, city: e.target.value } : y)))} /><span className="around"><input type="number" min={1} max={mostOf(country)} step="any" inputMode="decimal" aria-label={`Around city ${i + 1}, ${unitOf(country)}`} value={a.far} aria-invalid={x?.areas ? true : undefined} onChange={(e) => setAreas(areas.map((y, j) => (j === i ? { ...y, far: e.target.value } : y)))} />{unitOf(country)} around</span><button type="button" className="btn icon" aria-label={`Remove city ${i + 1}`} onClick={() => setAreas(areas.filter((_, j) => j !== i))}><X aria-hidden className="i" /></button></p>)}<button type="button" className="btn small" onClick={() => setAreas([...areas, { city: '', far: shown(25, country), was: 25 }])}>Add a city</button>{x?.areas && <p className="err">{x.areas}</p>}</fieldset>
