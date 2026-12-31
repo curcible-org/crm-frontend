@@ -27,7 +27,7 @@ const publicForm = (): Plugin => {
 };
 export default defineConfig({
   plugins: [react(), publicForm()],
-  build: { assetsInlineLimit: 0, rolldownOptions: { input: ['index.html', 'form.html'] } }, // no files written into the code as data
+  build: { assetsInlineLimit: 0, rolldownOptions: { input: ['index.html', 'form.html', '404.html'] } }, // no files written into the code as data
   server: { host: '127.0.0.1', port: Number(process.env.PORT ?? 5190), strictPort: true, proxy },
   preview: { host: '127.0.0.1', port: Number(process.env.PORT ?? 5191), strictPort: true, proxy, headers: { 'Content-Security-Policy': policy, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' } },
 });

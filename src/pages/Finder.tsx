@@ -1,8 +1,9 @@
 // Lead Finder: look for people who may want what the business sells, then decide about each one by hand.
+import { Trouble } from '../app/trouble.tsx';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronLeft, ChevronRight, LoaderCircle, Search as Glass, TriangleAlert } from 'lucide-react';
+import { ChevronLeft, ChevronRight, LoaderCircle, Repeat, Search as Glass, TriangleAlert } from 'lucide-react';
 import { del, patch, post, said } from '../app/api.ts';
-import { changed, count, emptyText, loadSearches, missing, nextSearch, over, startSearch, suggest, usualTime, useFound, type Run, type Saved, type Search } from '../app/found.ts';
+import { loadFound, changed, count, emptyText, loadSearches, missing, nextSearch, over, startSearch, suggest, usualTime, useFound, type Run, type Saved, type Search } from '../app/found.ts';
 import { distance, fits, milesFrom, mostOf, shown, unitOf } from '../app/distance.ts';
 import { service, words, serviceCode, SERVICES } from '../app/leadchat.ts';
 import { Progress } from '../app/ChatPanel.tsx';
@@ -35,17 +36,16 @@ export function Finder() {
   const groups = ['', ...LISTS.map(([x]) => x).filter((x) => x === show || n(x) > 0)], came = useNew(all.map((l) => l.id), !!leads), usual = running ? usualTime(runs) : '';
   return <div className="page finder">
     {/* How the last search went, in a few words beside the title. The whole of it is one press away, under Searches. */}
-    <Head title="Find customers" sub={leads ? `${left} ${left === 1 ? 'lead' : 'leads'} to check` : ' '} aside={runs[0] && <span role="status"><button type="button" className={`badge runstate ${running ? 'accent' : runs[0].status === 'failed' ? 'warn' : ''}`} title="See the searches" onClick={() => { setTab('runs'); setTimeout(() => document.querySelector('.allleads')?.scrollIntoView({ block: 'start' }), 60); }}>{running ? <><LoaderCircle aria-hidden className="i spin" />{running.progress?.minutes ? 'Search waits for its turn' : <>Searching{running.search && ` ${running.search.city}`}</>}{usual && !running.progress?.minutes && <small>usually {usual}</small>}</> : <>{runs[0].status === 'failed' && <TriangleAlert aria-hidden className="i" />}Last search: {short(runs[0])}</>}</button></span>} />
+    <Head title="Find customers" sub={leads ? `${left} ${left === 1 ? 'lead' : 'leads'} to check` : ' '} quiet aside={runs[0] && <span role="status"><button type="button" className={`badge runstate ${running ? 'accent' : runs[0].status === 'failed' ? 'warn' : ''}`} title="See the searches" onClick={() => { setTab('runs'); setTimeout(() => document.querySelector('.allleads')?.scrollIntoView({ block: 'start' }), 60); }}>{running ? <><LoaderCircle aria-hidden className="i spin" />{running.progress?.minutes ? 'Search waits for its turn' : <>Searching{running.search && ` ${running.search.city}`}</>}{usual && !running.progress?.minutes && <small>usually {usual}</small>}</> : <>{runs[0].status === 'failed' && <TriangleAlert aria-hidden className="i" />}Last search: {short(runs[0])}</>}</button></span>} />
     {agent && searches?.paused && <p className="note care" role="status">{searches.paused}{searches.saved?.some((s) => s.every !== 'off') && ' Saved searches wait until then too.'}</p>}
-    {!agent ? null : searches ? <Ask last={nextSearch(w, runs)} busy={!!running} paused={!!searches.paused} /> : !offline && <Bones shape="line" what="your searches" />}
+    {!agent ? null : searches ? <Ask last={nextSearch(w, runs)} busy={!!running} paused={!!searches.paused} weekly={w.role === 'owner' && <Weekly saved={searches.saved ?? []} search={nextSearch(w, runs)} />} /> : !offline && <Bones shape="line" what="your searches" />}
     {running?.search && <Progress key={running.run_id} search={running.search} run={running} brief />}
-    {agent && searches && <Left credits={searches.credits} leads={searches.leads} />}
-    {agent && searches && w.role === 'owner' && <Weekly saved={searches.saved ?? []} search={nextSearch(w, runs)} />}
+    {!agent ? null : searches ? <Left credits={searches.credits} leads={searches.leads} /> : !offline && <Bones shape="figures" what="your plan" />}
     {/* The ones that need a look now: one row of small cards that scrolls sideways, so it has the same height for three leads or thirty. */}
     {fresh.length > 0 && <section className="checknow"><Sideways title={<>Check these now <span className="n">{fresh.length}</span></>}>{fresh.slice(0, CARDS).map((l) => <li key={l.id} className={came.has(l.id) ? 'arrived' : undefined}><small>{seen(l)}</small><a href={href('record', l.id)}>{titleOf(l)}</a><Brief l={l} /><Decide lead={l} later /></li>)}</Sideways>{fresh.length > CARDS && <p className="hint">The other {fresh.length - CARDS} are in the list below, under New.</p>}</section>}
     <section className="card allleads" aria-label="All leads"><header className="cardhead"><h2>All leads</h2></header>
     <nav className="tabs" aria-label="Show">{groups.map((x) => <button key={x} aria-pressed={tab === 'leads' && show === x} onClick={() => { setTab('leads'); setShow(x); }}>{x || 'All'}<span className="n">{x ? n(x) : all.length}</span></button>)}<button aria-pressed={tab === 'runs'} onClick={() => setTab('runs')}>Searches<span className="n">{runs.length}</span></button></nav>
-    <Ready what="found leads">{offline && (!leads || !searches) ? <Empty title="Could not read found leads">The server is not answering. It is tried again when you come back to this page.</Empty> : tab === 'leads' ? <>
+    <Ready what="found leads">{offline && (!leads || !searches) ? <Trouble kind="offline" title="Could not read found leads" acts={<button className="btn" onClick={loadFound}>Try again</button>}>The server is not answering. Nothing was changed.</Trouble> : tab === 'leads' ? <>
       {list.length > 0 && <div className="tools row"><Order of={order} /></div>}
       {!list.length ? <Empty title={!all.length ? emptyText(runs)[0] : show === 'New' ? 'Every lead has been checked' : 'No leads here'} action={all.length && show ? <button className="btn" onClick={() => { setShow(''); }}>Show every lead</button> : undefined}>{!all.length ? emptyText(runs)[1] : show === 'New' ? agent ? 'New ones appear here after a search.' : 'New ones appear here by themselves.' : ''}</Empty>
         : <Opportunities key={show} order={order[0]} leads={list} kept="d:opps" label="leads" />}
@@ -70,11 +70,11 @@ function Sideways({ title, children }: { title: ReactNode; children: ReactNode }
 /** One press, and the search of this business runs every week by itself. What it finds waits on Today, and the plan is its limit. */
 function Weekly({ saved, search }: { saved: Saved[]; search: Search | null }) {
   const { say, href } = useStore(), [busy, setBusy] = useState(false), on = saved.filter((s) => s.every !== 'off');
-  if (on.length) return <p className="note weekly" role="status"><span><strong>Wayland looks by itself.</strong> {on.map((s) => `${words(s.search)}, every ${s.every}${s.next_at ? `, next ${whenAt(s.next_at)}` : ''}`).join('. ')}. <a className="link" href={href('settings', 'alone')}>Change</a></span></p>;
+  if (on.length) return <a className="btn quiet" href={href('settings', 'alone')} title={on.map((s) => `${words(s.search)}, every ${s.every}${s.next_at ? `, next ${whenAt(s.next_at)}` : ''}`).join('. ')}><Repeat aria-hidden className="i" />{on.length > 1 ? `${on.length} searches repeat` : `Repeats every ${on[0].every}`}</a>;
   if (!search?.city || !search.services.length) return null;
   const same = saved.find((s) => words(s.search) === words(search));
-  const start = async () => { setBusy(true); try { await (same ? patch(`/saved-searches/${encodeURIComponent(same.id)}`, { every: 'week' }) : post('/saved-searches', { search, every: 'week' })); await loadSearches(); say('Saved. Wayland looks every week.'); } catch (e) { say(said(e), true); } finally { setBusy(false); } };
-  return <p className="note weekly"><span>Wayland can look for this every week by itself.</span><button className="btn small" disabled={busy} onClick={() => void start()}>Look every week</button></p>;
+  const start = async () => { setBusy(true); try { await (same ? patch(`/saved-searches/${encodeURIComponent(same.id)}`, { every: 'week' }) : post('/saved-searches', { search, every: 'week' })); await loadSearches(); say('Wayland now looks for this every week.'); } catch (e) { say(said(e), true); } finally { setBusy(false); } };
+  return <button type="button" className="btn" title="Wayland looks for this by itself, once a week" disabled={busy} onClick={() => void start()}><Repeat aria-hidden className="i" />Look every week</button>;
 }
 const LEVELS = [['', 'Not said'], ['beginner', 'Starting out'], ['intermediate', 'Some experience'], ['expert', 'Very experienced']] as const;
 const EVERY = [['off', 'Only when I ask'], ['day', 'Every day'], ['week', 'Every week']] as const;
@@ -90,7 +90,7 @@ function SavedSearches({ saved, owner, last }: { saved: Saved[]; owner: boolean;
   </details>;
 }
 /** What to look for. It starts from the last search of this studio, or from what Settings says it does. */
-function Ask({ last: newest, busy, paused }: { last: Search | null; busy: boolean; paused: boolean }) {
+function Ask({ last: newest, busy, paused, weekly }: { last: Search | null; busy: boolean; paused: boolean; weekly: ReactNode }) {
   const { kept } = useStore(), unit = unitOf(), far = `find:${unit}`, from = useRef(newest);
   // A colleague's search can arrive while somebody fills this in. Then every field stays, so nobody pays for a mix of two searches.
   if (!changed(kept, ['find:city', far, 'find:kinds', 'find:type', 'find:who', 'find:level', 'find:site', 'find:details']) && !kept.get('find:other')) from.current = newest;
@@ -103,6 +103,8 @@ function Ask({ last: newest, busy, paused }: { last: Search | null; busy: boolea
   // The kinds of work the business itself sells. A photographer who named none gets the usual four.
   const choices = [...new Set([...(shop.services?.length ? shop.services : (shop.trade ?? 'photographer') === 'photographer' ? Object.keys(SERVICES) : []), ...(last?.services ?? [])])];
   useEffect(() => { if (errors) setErrors(undefined); setSending(false); }, []);
+  // As it was: after a search has started, or when somebody changes their mind.
+  const back = () => { for (const k of [...Object.keys(first), 'find:other']) kept.delete(k); setErrors(undefined); setWide(false); };
   const send = async () => {
     const e: Record<string, string> = {}, r = milesFrom(miles, last?.radius_miles ?? 25);
     if (city.trim().length < 2) e.city = 'Enter one city.';
@@ -113,7 +115,7 @@ function Ask({ last: newest, busy, paused }: { last: Search | null; busy: boolea
     setSending(true);
     const s: Search = { type, city: city.trim(), radius_miles: r, services, details: details.trim(), target_clients: list(who), experience_level: level || null, portfolio_url: site.trim() || null }, a = await startSearch(s);
     setSending(false);
-    if ('problem' in a) setErrors({ form: a.problem }); else { for (const k of [...Object.keys(first), 'find:other']) kept.delete(k); setErrors(undefined); setWide(false); } // the next one starts from this one. The line below the form says that it looks
+    if ('problem' in a) setErrors({ form: a.problem }); else back(); // the next one starts from this one. The line below the form says that it looks
   };
   const [wide, setWide] = useKept('find:wide', !last?.city || !last.services.length), plain = !wide && !errors;
   return <form ref={ref} className={plain ? 'ask plain' : 'ask'} data-form="search" noValidate onSubmit={(e) => { e.preventDefault(); if (!busy && !sending && !paused) void send(); }}>
@@ -129,6 +131,8 @@ function Ask({ last: newest, busy, paused }: { last: Search | null; busy: boolea
       <Field label="Your portfolio" error={errors?.site}>{(a) => <input {...a} type="url" placeholder="https://" value={site} onChange={(e) => setSite(e.target.value)} />}</Field></div>
       <Field label="Details to look for" hint="For example a date, a style, or the least this one should pay">{(a) => <textarea {...a} rows={2} maxLength={500} value={details} onChange={(e) => setDetails(e.target.value)} />}</Field>
       <div className="workas"><span>You work as</span><Seg label="You work as" value={type} set={setType} options={[['individual', 'Individual'], ['business', 'Company']]} /></div></details></>}
+    {plain && weekly}
     <button className="btn main" type="submit" disabled={paused} aria-disabled={busy || sending || undefined}><Glass aria-hidden className="i" />{busy ? 'Looking…' : sending ? 'Starting…' : 'Find leads'}</button>
+    {!plain && last?.city && <button type="button" className="btn quiet" onClick={back}>Cancel</button>}
   </form>;
 }

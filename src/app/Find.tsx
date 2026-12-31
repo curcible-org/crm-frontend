@@ -2,7 +2,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { around, index, search, type Hit } from '../core/customers.ts';
-import { LEAVES } from './forms.tsx';
+import { LEAVES } from './parts.tsx';
 import { useFound } from './found.ts';
 import { service } from './leadchat.ts';
 import { useStore } from './store.tsx';

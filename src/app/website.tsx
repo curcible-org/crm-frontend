@@ -1,4 +1,5 @@
 // The form on the studio's website: its settings for an owner, and the doubtful enquiries that a person has to look at.
+import { Unread } from './trouble.tsx';
 import { Press } from './parts.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Copy } from 'lucide-react';
@@ -25,7 +26,7 @@ export function useCopy() { const { say } = useStore(); return async (text: stri
 export function Website() {
   const [data, setData] = useState<WebForm | null>(null), [failed, setFailed] = useState(false), load = () => { setFailed(false); get<WebForm>('/form').then(setData, () => setFailed(true)); };
   useEffect(load, []);
-  if (!data) return failed ? <p>Could not read this. <button className="link" onClick={load}>Try again</button></p> : <Bones shape="form" what="the form" />;
+  if (!data) return failed ? <Unread again={load} /> : <Bones shape="form" what="the form" />;
   return <WebsiteForm data={data} set={setData} />;
 }
 /** Staff alerts about enquiries that are late, failed or uncertain. The enquiries themselves are saved. */

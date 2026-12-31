@@ -1,6 +1,7 @@
 // The component library. Every page is built from these. Looks live in app.css, meaning lives here.
 import { Bones, type Shape } from './bones.tsx';
-import { Component, createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type KeyboardEvent as Pressed, type ReactNode } from 'react';
+import { Trouble } from './trouble.tsx';
+import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type HTMLAttributes, type KeyboardEvent as Pressed, type ReactNode } from 'react';
 import { Ban, Bell, Check, ChevronLeft, PartyPopper, ChevronRight, Mail, Megaphone, MessageSquare, Phone, TriangleAlert, UserPlus, X, type LucideIcon } from 'lucide-react';
 import { aTrade, counted, TODAY, dayNum, daysBetween, eventDate, month, shortDate, weekday, type Channel } from '../core/model.ts';
 import { alsoFor, digits, type Row } from '../core/rules.ts';
@@ -67,12 +68,15 @@ export function Verb({ row, own }: { row: Row; /** a reminder for the studio its
   const e = row.event!, [I, word] = row.blocked ? [Ban, 'See why'] as const : own || row.task?.purpose === 'internal' ? [Bell, 'Open'] as const : !e.owner ? [UserPlus, 'Assign to me'] as const : [ICONS[e.channel], { text: 'Text', email: 'Email', phone: 'Call', public: 'Reply' }[e.channel]] as const;
   return <span className="verb"><I aria-hidden className="i" />{word}</span>;
 }
+/** Said in words above a page while the server does not answer. */
+const NoAnswer = () => <p><TriangleAlert aria-hidden className="i" /><span><strong>The server is not answering.</strong> This page may be out of date, and changes cannot be saved now.</span><button className="link" onClick={useStore().again}>Try again</button></p>;
+export const Cut = () => (useStore().offline ? <section className="warnings" aria-label="Warnings"><NoAnswer /></section> : null);
 /** Warnings come before work. */
 export function Warnings() {
-  const { state, href, offline, again } = useStore(), over = crowded(state), { left } = useSession();
+  const { state, href, offline } = useStore(), over = crowded(state), { left } = useSession();
   return offline || over.length || left ? <section className="warnings" aria-label="Warnings">
     {left && <p role="alert"><TriangleAlert aria-hidden className="i" /><span><strong>{left}</strong> This is another business you work in.</span><button className="link" onClick={sawLeft}>Close</button></p>}
-    {offline && <p><TriangleAlert aria-hidden className="i" /><span><strong>The server is not answering.</strong> This page may be out of date, and changes cannot be saved now.</span><button className="link" onClick={again}>Try again</button></p>}
+    {offline && <NoAnswer />}
     {over.map((r) => <p key={r.day}><TriangleAlert aria-hidden className="i" /><span><strong>{shortDate(r.day)} has {counted(r.booked.length, 'booking', 'bookings')} but takes {r.limit}.</strong></span><a className="link" href={href('calendar', r.day)}>Look at the day</a></p>)}
   </section> : null;
 }
@@ -107,8 +111,17 @@ export function Pager({ page, pages, set, label }: { page: number; pages: number
 }
 export const Seg = <T extends string>({ label, value, set, options }: { label: string; value: T; set: (v: T) => void; options: readonly (readonly [T, string])[] }) => <div className="seg" role="group" aria-label={label}>{options.map(([id, text]) => <button key={id} aria-pressed={value === id} onClick={() => set(id)}>{text}</button>)}</div>;
 
+/** How long something takes to leave: --glide in motion.css. */
+export const LEAVES = 200;
+/** Something that opens over the page and is no <details>, <dialog> or <select>. It arrives and leaves like all the others, and can't be reached while it leaves. */
+export function Float({ open, children, ...rest }: { open: boolean } & HTMLAttributes<HTMLElement>) {
+  const [here, setHere] = useState(open), last = useRef(children);
+  if (open) last.current = children;
+  useEffect(() => { if (open) { setHere(true); return; } const t = setTimeout(() => setHere(false), LEAVES); return () => clearTimeout(t); }, [open]);
+  return open || here ? <section {...rest} data-float="" inert={!open}>{last.current}</section> : null;
+}
 const PHONE = matchMedia('(max-width: 760px)'), onPhone = (f: () => void) => { PHONE.addEventListener('change', f); return () => PHONE.removeEventListener('change', f); };
-/** A list of less common actions. A form that is opened from it gives the cursor back to its button. Closes on a choice, a click outside or Escape.
+/** A list of less common actions. A form that is opened from it gives the cursor back to its button. Closes on a choice, a click outside or Escape. A button with data-stay leaves it open.
  *  On a phone the list is a sheet at the foot of the screen, with the page behind it out of reach until it is closed. */
 export function Menu({ label, children, className = '' }: { label: ReactNode; children: ReactNode; className?: string }) {
   const box = useRef<HTMLDetailsElement>(null), id = useId(), sheet = useSyncExternalStore(onPhone, () => PHONE.matches), List = sheet ? 'dialog' : 'div';
@@ -126,30 +139,31 @@ export function Menu({ label, children, className = '' }: { label: ReactNode; ch
     const at = list.getBoundingClientRect(), page = (list.closest('.stage') ?? document.documentElement).getBoundingClientRect(), short = page.left + 12 - at.left, over = at.right - (page.right - 12), hangs = list.offsetParent!.getBoundingClientRect();
     if (short > 0 || over > 0) { list.style.right = 'auto'; list.style.left = `${at.left - hangs.left + (short > 0 ? short : -over)}px`; }
   };
-  return <details ref={box} className={`menu ${className}`} onToggle={(e) => { if (e.target === e.currentTarget) place(); /* not the toggle of the sheet inside it */ }}><summary id={id}>{label}</summary><List className="menulist" {...(sheet && { 'aria-labelledby': id, onClose: () => setTimeout(() => { if (box.current) box.current.open = false; }, 200) })} onClick={(e) => {
-    const list = e.currentTarget, at = (e.target as HTMLElement).closest('button, a'); if (!box.current) return;
+  return <details ref={box} className={`menu ${className}`} onToggle={(e) => { if (e.target === e.currentTarget) place(); /* not the toggle of the sheet inside it */ }}><summary id={id}>{label}</summary><List className="menulist" {...(sheet && { 'aria-labelledby': id, onClose: () => setTimeout(() => { if (box.current) box.current.open = false; }, LEAVES) })} onClick={(e) => {
+    const list = e.currentTarget, at = (e.target as HTMLElement).closest('button:not([data-stay]), a'); if (!box.current) return;
     if (list instanceof HTMLDialogElement) { if (at || e.clientY < list.getBoundingClientRect().top) list.close(); return; }
     if (!at) return; box.current.open = false; if (at.tagName === 'BUTTON') box.current.querySelector('summary')?.focus(); }}>{children}{sheet && <button type="button" className="never">Cancel</button>}</List></details>;
 }
 /** Today with nothing on it. A studio that has nothing at all is told what to do first. */
 export function Nothing() {
   const { state, href, open } = useStore(), { leads } = useFound();
-  if (state.events.length || state.archive.length) return <div className="nothing"><h2>Nothing is due today</h2><p>Replies, promises and reminders appear here on their day.</p><a className="btn" href={href('followups')}>See what is coming up</a></div>;
-  return <div className="nothing"><h2>Start with one customer</h2><p>Add somebody who already wrote or called.</p><button className="btn main" onClick={() => open('add')}>Add the first enquiry</button>
-    <ul className="starts"><li><a className="link" href={href('finder')}>{leads?.length ? `Look at ${leads.length} found ${leads.length === 1 ? 'lead' : 'leads'}` : `Find people who may need ${aTrade()}`}</a></li><li><a className="link" href={href('settings', 'team')}>Add your team</a></li><li><a className="link" href={href('settings', 'booking')}>Set jobs per day</a></li></ul></div>;
+  if (state.events.length || state.archive.length) return <Empty title="Nothing is due today" action={<a className="btn" href={href('followups')}>See what is coming up</a>}>Replies, promises and reminders appear here on their day.</Empty>;
+  return <Empty title="Start with one customer" action={<><button className="btn main" onClick={() => open('add')}>Add the first enquiry</button>
+    <ul className="starts"><li><a className="link" href={href('finder')}>{leads?.length ? `Look at ${leads.length} found ${leads.length === 1 ? 'lead' : 'leads'}` : `Find people who may need ${aTrade()}`}</a></li><li><a className="link" href={href('settings', 'team')}>Add your team</a></li><li><a className="link" href={href('settings', 'booking')}>Set jobs per day</a></li></ul></>}>Add somebody who already wrote or called.</Empty>;
 }
-export const Empty = ({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) => <div className="nothing"><h2>{title}</h2>{children && <p>{children}</p>}{action}</div>;
+export const Empty = ({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) => <Trouble kind="empty" title={title} acts={action}>{children}</Trouble>;
 /** One place decides whether the page can be trusted: still reading, could not read, or ready. */
 export function Ready({ what, shape, children }: { what: string; /** the form this part of the page has, drawn in grey while it is read */ shape?: Shape; children: ReactNode }) {
   const { load, again } = useStore();
   if (load === 'loading') return <Bones shape={shape} what={what} />;
-  if (load === 'failed') return <div className="nothing" role="alert"><h2>Could not read {what}</h2><p>The server is not answering. Nothing was changed.</p><button className="btn main" onClick={again}>Try again</button></div>;
+  if (load === 'failed') return <Trouble kind="offline" title={`Could not read ${what}`} acts={<button className="btn" onClick={again}>Try again</button>}>The server is not answering. Nothing was changed.</Trouble>;
   return children;
 }
 export function Toast() {
   const { message, hush } = useStore();
   useEffect(() => { if (!message) return; const t = setTimeout(hush, message.bad ? 12000 : 8000); return () => clearTimeout(t); }, [message?.n]);
-  return <div className="toast" role="status">{message && <div className={message.bad ? 'bad' : message.won ? 'won' : ''} key={message.n}>{message.bad ? <TriangleAlert aria-hidden className="i" /> : message.won ? <PartyPopper aria-hidden className="i" /> : <Check aria-hidden className="i" />}<p>{message.text}</p>{message.go && <a className="btn undo" href={message.go} onClick={hush}>Show</a>}{message.undo && <button className="btn undo" onClick={() => { message.undo!(); hush(); }}>Undo</button>}<button className="btn icon" aria-label="Dismiss message" onClick={hush}><X aria-hidden className="i" /></button></div>}</div>;
+  const last = useRef(message), m = message ?? last.current; last.current = m;
+  return <div className="toast" role="status">{m && <Float open={!!message} className={m.bad ? 'bad' : m.won ? 'won' : ''} key={m.n}>{m.bad ? <TriangleAlert aria-hidden className="i" /> : m.won ? <PartyPopper aria-hidden className="i" /> : <Check aria-hidden className="i" />}<p>{m.text}</p>{m.go && <a className="btn undo" href={m.go} onClick={hush}>Show</a>}{m.undo && <button className="btn undo" onClick={() => { m.undo!(); hush(); }}>Undo</button>}<button className="btn icon" aria-label="Dismiss message" onClick={hush}><X aria-hidden className="i" /></button></Float>}</div>;
 }
 /** A button that saves by itself, outside a form: it locks and says it is busy until the save has answered. */
 export function Press({ go, children, ...rest }: { go: () => Promise<unknown> } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'>) {
@@ -166,10 +180,5 @@ export function useNew(ids: string[], ready = true) {
   if (!ready) return new Set<string>();
   if (!born.current) born.current = new Map(ids.map((id) => [id, 0])); else for (const id of ids) if (!born.current.has(id)) born.current.set(id, now);
   return new Set(ids.filter((id) => now - born.current!.get(id)! < 1600));
-}
-export class Failsafe extends Component<{ children: ReactNode }, { broken: boolean }> {
-  state = { broken: false };
-  static getDerivedStateFromError() { return { broken: true }; }
-  render() { return this.state.broken ? <main className="page"><h1>This screen stopped working</h1><p>What was saved is safe. Reload to carry on.</p><a className="btn main" href="?">Reload</a></main> : this.props.children; }
 }
 export const todayCount = (s: Studio) => buildToday(s).queue.length;

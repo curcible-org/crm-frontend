@@ -4,7 +4,11 @@
 .boot svg { display: block; width: 44px; height: 44px; }
 .boot-dots { display: flex; gap: 6px; }
 .boot-dots i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .25; }
-.boot-off { margin: 40vh auto 0; max-width: 32ch; text-align: center; color: #655d5f; font-family: system-ui, sans-serif; }
+/* It could not start: scripts are off, or the app's file did not arrive. The app's own styles may be missing too, so this stands alone. */
+[data-off] .boot, noscript { display: none; } .boot-off { display: grid; justify-items: center; gap: 8px; margin: 0 auto; padding: 32vh 24px 0; max-width: 440px; text-align: center; color: #4d3c3e; font: 400 16px/1.5 'Segoe UI', system-ui, sans-serif; } .boot-off.none { display: none; } [data-off] .boot-off.none { display: grid; }
+.boot-off h1 { margin: 0; font-size: 28px; line-height: 1.2; color: #2b0c0f; } .boot-off p { margin: 0; } .boot-off a { margin-top: 16px; padding: 12px 24px; border-radius: 24px; background: #701f27; color: #fff; font-weight: 600; text-decoration: none; } .boot-off a:focus-visible { outline: 2px solid #701f27; outline-offset: 2px; }
+:root[data-theme=dark] .boot-off { color: #d5cccd; } :root[data-theme=dark] .boot-off h1 { color: #f5f0f0; }
+@media (scripting: none) { .boot { display: none; } noscript { display: block; } }
 @media (prefers-reduced-motion: no-preference) {
   .boot svg { animation: boot-breathe 1.6s ease-in-out infinite; }
   .boot-dots i { animation: boot-dot 1.2s ease-in-out infinite; }

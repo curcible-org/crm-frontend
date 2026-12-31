@@ -1,4 +1,5 @@
 // The studio's own mailbox: approving an email to a customer, the follow-ups, the pause, and what does not work.
+import { Unread } from './trouble.tsx';
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Check, CirclePause, CirclePlay, Sparkles } from 'lucide-react';
 import { STUDIO, shortDate } from '../core/model.ts';
@@ -87,7 +88,7 @@ export function PausedNote({ page }: { page: string }) {
 export const HOSTS = { private: ['Private Email', 'mail.privateemail.com', 'mail.privateemail.com'], gmail: ['Gmail', 'imap.gmail.com', 'smtp.gmail.com'], other: ['Other', '', ''] } as const;
 export function EmailSettings({ owner }: { owner: boolean }) {
   const { say } = useStore(), agent = useAgent(), { box, failed, read, set } = useBox(), [busy, setBusy] = useState(false), [sure, setSure] = useState(false), [change, setChange] = useState(false);
-  if (!box) return failed ? <p>Could not read this. <button className="link" onClick={read}>Try again</button></p> : <Bones shape="form" what="the mailbox" />;
+  if (!box) return failed ? <Unread again={read} /> : <Bones shape="form" what="the mailbox" />;
   const act = async (f: () => Promise<Box>, words: string) => { setBusy(true); try { set(await f()); say(words); setSure(false); } catch (e) { say(said(e), true); } finally { setBusy(false); } };
   return <>
     <p className={box.error || box.paused ? 'note care' : box.connected ? 'note' : undefined} role="status"><span>{!box.connected ? 'No mailbox is connected. You copy each email and send it yourself.' : box.error ? `${box.address} does not work: ${box.error}` : `Emails go out from ${box.address}. ${box.last_read_at ? `Answers were last read ${whenAt(box.last_read_at)}.` : 'Answers are read every two minutes.'}`}</span></p>
@@ -106,7 +107,7 @@ export function EmailSettings({ owner }: { owner: boolean }) {
 export function Alone({ owner }: { owner: boolean }) {
   const { say, href } = useStore(), agent = useAgent(), { box, failed, read, set } = useBox(), { searches } = useFound(), [busy, setBusy] = useState(false), [turned, setTurned] = useState<Record<string, boolean>>({}), [saved, setSaved] = useSaved(), runs = (searches?.saved ?? []).filter((s) => s.every !== 'off');
   useEffect(() => { void loadSearches(); }, []);
-  if (!box) return failed ? <p>Could not read this. <button className="link" onClick={read}>Try again</button></p> : <Bones shape="few" what="the switches" />;
+  if (!box) return failed ? <Unread again={read} /> : <Bones shape="few" what="the switches" />;
   // A switch shows its new side at the press and says Saved beside itself. If the server says no, it goes back and the reason is said.
   const act = async (f: () => Promise<unknown>, said_: string, what = '', to = false) => { setBusy(true); if (what) setTurned({ [what]: to }); try { const b = await f(); if (b && typeof b === 'object' && 'draft_on' in b) set(b as Box); else await loadSearches(); if (what) setSaved(what); else say(said_); } catch (e) { say(said(e), true); } finally { setTurned({}); setBusy(false); } };
   const row = (what: string, on: boolean, does: string, f: () => Promise<unknown>, can = true) => { const now = turned[what] ?? on; return <li key={what}><strong>{what}</strong><span>{what in turned ? 'Saving… ' : on ? 'On. ' : 'Off. ' /* the words are the server's: only the knob moves before it has answered */}{does}{!can && !now && ' Needs a mailbox.'}</span>{owner && <span className="onoff"><SavedHere on={saved === what} /><button className="btn small" disabled={busy || (!can && !on)} aria-busy={what in turned || undefined} aria-pressed={now} aria-label={`${now ? 'Turn off' : 'Turn on'}: ${what}`} onClick={() => void act(f, '', what, !on)}>{now ? 'Turn off' : 'Turn on'}</button></span>}</li>; };
@@ -171,7 +172,7 @@ export function Problems() {
   const load = () => { setFailed(false); get<System>('/system').then((x) => { setData(x); if (x.operator) get<Platform>('/platform').then(setAll, () => undefined); }, () => setFailed(true)); };
   useEffect(load, []);
   const place = { mailbox: ['settings', 'email'], website: ['settings', 'website'], finder: ['finder', undefined] } as Record<string, [string, string | undefined]>;
-  if (!data) return failed ? <p>Could not read this. <button className="link" onClick={load}>Try again</button></p> : <p role="status">Looking for problems</p>;
+  if (!data) return failed ? <Unread again={load} /> : <p role="status">Looking for problems</p>;
   return <>{data.problems.length ? <ul className="people">{data.problems.map((x, i) => { const to = x.event_id ? href('record', x.event_id) : x.where && place[x.where] ? href(...place[x.where]) : undefined; return <li key={i}><strong>{x.what}</strong><span>{[x.detail, x.at && (x.at.length > 16 ? whenAt(x.at) : shortDate(x.at))].filter(Boolean).join('. ')}</span>{to && <a className="btn small" href={to} aria-label={`Open: ${x.what}`}>Open</a>}</li>; })}</ul> : <p className="note" role="status">No problems found.</p>}
     <p className="acts"><button className="btn" onClick={load}>Look again</button></p>
     <h3>Credits used this month</h3><dl className="plaindl"><div><dt>Searches</dt><dd>{count(data.credits.searches)}</dd></div><div><dt>Assistant and drafts</dt><dd>{count(data.credits.assistant)}</dd></div></dl>

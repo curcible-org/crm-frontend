@@ -4,14 +4,16 @@ import { Check, X } from 'lucide-react';
 import { ApiError, get, post, said } from '../app/api.ts';
 import { Field, FormError, useErrorFocus } from '../app/forms.tsx';
 import { Mark } from '../app/parts.tsx';
+import { Art, type Wrong } from '../app/trouble.tsx';
 import { ZONES, accountGone, enter, hereZone, loadMe, sawLeft, signOut, signedIn, studioChanged, switchTo, useSession, whenAt, type Me } from '../app/session.ts';
 
 export const GATES = ['sign-in', 'sign-up', 'reset', 'new-password', 'invite'];
-function Card({ title, children }: { title: string; children: ReactNode }) {
+function Card({ title, art, children }: { title: string; art?: Wrong; children: ReactNode }) {
   const h = useRef<HTMLHeadingElement>(null);
   useEffect(() => { document.title = title; h.current?.focus(); }, [title]);
-  return <main className="gate"><section><p className="brand"><span className="face"><Mark size={24} /></span><span><strong>Wayland</strong><small>by Curcible</small></span></p><h1 tabIndex={-1} ref={h}>{title}</h1>{children}</section></main>;
+  return <main className="gate"><section><p className="brand"><span className="face"><Mark size={24} /></span><span><strong>Wayland</strong><small>by Curcible</small></span></p>{art && <Art kind={art} />}<h1 tabIndex={-1} ref={h}>{title}</h1>{children}</section></main>;
 }
+const Opening = ({ what }: { what: string }) => <main className="boot" role="status" aria-label={`Opening ${what}`}><Mark size={44} /><span className="boot-dots"><i /><i /><i /></span></main>;
 type E = Record<string, string> | undefined;
 const mail = (x: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(x.trim());
 const LEAST = 10, LONG = `Use at least ${LEAST} characters.`;
@@ -33,13 +35,13 @@ const Text = ({ label, error, hint, value, set, type = 'text', auto }: { label: 
 /** Only the part of the app a signed-out person may see. A pasted link opens its page after signing in. */
 export function Gate({ page, letter }: { page: string; letter: { token: string; invite: string; note: string } }) {
   const { status, ended, left } = useSession();
-  if (status === 'loading') return <main className="boot" role="status" aria-label="Opening Wayland"><Mark size={44} /><span className="boot-dots"><i /><i /><i /></span></main>;
-  if (status === 'offline') return <Card title="The server is not answering"><p>Check your connection, then try again. Nothing was changed.</p><p className="acts"><button className="btn main" onClick={() => void loadMe()}>Try again</button></p></Card>;
+  if (status === 'loading') return <Opening what="Wayland" />;
+  if (status === 'offline') return <Card art="offline" title="The server is not answering"><p>Check your connection, then try again. Nothing was changed.</p><p className="acts"><button className="btn main" onClick={() => void loadMe()}>Try again</button></p></Card>;
   if (status === 'none' && page !== 'invite' && !(page === 'new-password' && letter.token)) return <NoStudio />;
   if (page === 'sign-up') return <SignUp />;
   if (page === 'reset') return <Reset />;
   if (page === 'new-password') return <NewPassword key={letter.token} token={letter.token} done={() => { letter.token = ''; }} />;
-  if (page === 'invite') return letter.invite ? <Invite key={letter.invite} token={letter.invite} done={() => { letter.invite = ''; }} /> : <Card title="Open your invitation link again"><p>For safety the link is not kept in the address. Use the one the business sent you.</p><p className="other"><a className="link" href="#/sign-in">Go to sign in</a></p></Card>;
+  if (page === 'invite') return letter.invite ? <Invite key={letter.invite} token={letter.invite} done={() => { letter.invite = ''; }} /> : <Card art="gone" title="Open your invitation link again"><p>For safety the link is not kept in the address. Use the one the business sent you.</p><p className="other"><a className="link" href="#/sign-in">Go to sign in</a></p></Card>;
   return <><SignIn note={letter.note || (ended ? 'You were signed out. Sign in to carry on. What you typed is still here.' : '')} />{left && !ended && <Done key={left} text={left} hush={sawLeft} />}</>;
 }
 /** Something that went well, said at the bottom like in the app. */
@@ -139,8 +141,8 @@ export function Invite({ token, done }: { token: string; done: () => void }) {
   const { me } = useSession(), [to, setTo] = useState<{ studio: string; email: string } | null>(null), [problem, setProblem] = useState<{ gone: boolean; text: string } | null>(null);
   const load = () => { setProblem(null); post<{ studio: string; email: string }>('/invites/look', { token }).then(setTo, (e) => setProblem({ gone: e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429, text: said(e) })); };
   useEffect(load, [token]);
-  if (problem) return <Card title={problem.gone ? 'This invitation does not work any more' : 'Could not open the invitation'}><p>{problem.gone ? 'It was used, cancelled, or it is too old. Ask the business for a new one.' : problem.text}</p><p className="acts">{problem.gone ? <a className="btn" href={me ? '#/' : '#/sign-in'}>{me ? 'Go to Today' : 'Sign in'}</a> : <button className="btn main" onClick={load}>Try again</button>}</p></Card>;
-  if (!to) return <main className="gate"><p role="status">Opening the invitation</p></main>;
+  if (problem) return <Card art={problem.gone ? 'gone' : 'offline'} title={problem.gone ? 'This invitation does not work any more' : 'Could not open the invitation'}><p>{problem.gone ? 'It was used, cancelled, or it is too old. Ask the business for a new one.' : problem.text}</p><p className="acts">{problem.gone ? <a className="btn" href={me ? '#/' : '#/sign-in'}>{me ? 'Go to Today' : 'Sign in'}</a> : <button className="btn main" onClick={load}>Try again</button>}</p></Card>;
+  if (!to) return <Opening what="the invitation" />;
   if (!me) return <SignUp invite={{ token, ...to }} />;
   if (me.user.email.toLowerCase() !== to.email.toLowerCase()) return <Card title={`Join ${to.studio}`}><p>This invitation is for {to.email}. You are signed in as {me.user.email}.</p><Form button="Sign out, then join" check={() => ({})} send={signOut}>{() => null}</Form><p className="other"><a className="link" href="#/today">Stay signed in</a></p></Card>;
   return <Card title={`Join ${to.studio}`}><p>You will see its customers and bookings. Your other businesses stay as they are.</p><Form button="Join the business" check={() => ({})} send={() => join(token).then(done)}>{() => null}</Form><p className="other"><a className="link" href="#/today">Not now</a></p></Card>;

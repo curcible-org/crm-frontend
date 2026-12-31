@@ -1,3 +1,4 @@
+import { Trouble } from '../app/trouble.tsx';
 import { useEffect, useRef } from 'react';
 // One customer’s event: its dates and messages in one column, the next step beside it. The Inbox shows the same screen for the conversation that is open.
 import { ArrowLeft, ArrowRight, Ban, Bell, CalendarCheck2, CalendarCog, CalendarX2, ChevronDown, Contact, MessageSquarePlus, MessageSquareReply, NotebookPen, PencilLine, ReceiptText, Trash2, Undo2, XCircle } from 'lucide-react';
@@ -5,7 +6,7 @@ import { TODAY, dayNum, longDate, month, shortDate } from '../core/model.ts';
 import { owesAnswer, placed, startWith, type Row } from '../core/rules.ts';
 import { daysOf } from '../core/capacity.ts';
 import { buildToday, clock, daysLeft, historyFor, milestones, rowFor, speaker, stamp, topRow, type Archived } from '../core/studio.ts';
-import { Also, Avatar, Empty, Flag, Menu, Owner, Ready, SameDay, Tile } from '../app/parts.tsx';
+import { Also, Avatar, Flag, Menu, Owner, Ready, SameDay, Tile } from '../app/parts.tsx';
 import { Bones } from '../app/bones.tsx';
 import { DOUBT, NextStep } from '../app/NextStep.tsx';
 import { useFound } from '../app/found.ts';
@@ -24,7 +25,7 @@ const PLACES: { [page: string]: string } = { wayland: 'Wayland', today: 'Today',
 export function Record() {
   const { state, route, href, kept, load } = useStore(), row = rowFor(state, route.id ?? ''), queue = buildToday(state).queue, { leads, offline: unread } = useFound(), lost = leads?.find((l) => l.id === route.id), moved = lost?.status === 'taken' ? lost.event_id : undefined;
   useEffect(() => { if (!row && moved) location.replace(href('record', moved)); }, [moved, !!row]);
-  if (!row) { const gone = state.archive.find((a) => a.id === route.id); return gone ? <Closed a={gone} /> : lost ? <FoundRecord key={lost.id} lead={lost} /> : load !== 'ready' || (!leads && !unread) ? <div className="page record"><h1 className="sr" tabIndex={-1}>Customer record</h1><Ready what="this record" shape="record"><Bones shape="record" what="this record" /></Ready></div> : <div className="page"><h1 tabIndex={-1}>This record is no longer here</h1><Empty title="It may have been removed, or it belongs to another business." action={<a className="btn" href={href('leads')}>Go to Leads</a>} /></div>; }
+  if (!row) { const gone = state.archive.find((a) => a.id === route.id); return gone ? <Closed a={gone} /> : lost ? <FoundRecord key={lost.id} lead={lost} /> : load !== 'ready' || (!leads && !unread) ? <div className="page record"><h1 className="sr" tabIndex={-1}>Customer record</h1><Ready what="this record" shape="record"><Bones shape="record" what="this record" /></Ready></div> : <Trouble whole kind="gone" title="This record is no longer here" acts={<a className="btn main" href={href('leads')}>Go to People</a>}>It may have been removed, or it belongs to another business.</Trouble>; }
   const i = queue.findIndex((r) => r.id === row.id), name = (r: Row) => r.who, from = kept.get('from') as string, person = from === 'customers' ? state.contacts.find((c) => c.id === kept.get('fromId')) : undefined;
   // Whoever was opened from today’s list keeps their place in it, so the next person is one press away after saving.
   if (i >= 0) kept.set('run', { id: row.id, at: i });

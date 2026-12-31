@@ -160,7 +160,7 @@ export function ChatPanel({ home, shut, page = '' }: { home: boolean; shut: () =
       {!items.length && !thinking && <div className="nexts first"><small>{who ? 'For what is open' : 'Try asking'}</small>{who ? forThem.map((t) => <button key={t} onClick={() => send(t)}>{t}</button>) : <>{TIPS.slice(1).filter(([t]) => !repeat || !t.startsWith('Find')).map(([t, I]) => <button key={t} onClick={() => send(t)}><I aria-hidden className="i" />{t}</button>)}{repeat}</>}</div>}
       {items.map((x) => <Row key={x.id} x={x} busy={thinking} open={open} again={x === last && x.kind === 'bot' && x.bad && !x.paused && asked ? () => void askAgain(asked) : undefined} />)}
       {thinking && <p className="dots" role="status"><i /><i /><i /><span className="sr">Wayland is thinking</span></p>}
-      {waiting.map((q) => <div key={q.id} className="me waits" title="It goes after this answer"><Clock role="img" aria-label="Waiting" className="i" /><span>{q.text}</span><button type="button" aria-label={`Cancel: ${q.text}`} onClick={() => { const t = cancel(q.id); if (!text.trim()) type(t); }}>Cancel</button></div>)}
+      {waiting.map((q) => <div key={q.id} className="me waits" title="It goes after this answer"><Clock role="img" aria-label="Waiting" className="i" /><span>{q.text}</span><button type="button" className="btn quiet small" aria-label={`Cancel: ${q.text}`} onClick={() => { const t = cancel(q.id); if (!text.trim()) type(t); }}>Cancel</button></div>)}
       {!thinking && last?.kind === 'bot' && <div className="nexts">{TIPS.filter(([t]) => !items.some((x) => x.kind === 'me' && x.text === t)).slice(0, 2).map(([t]) => <button key={t} onClick={() => send(t)}>{t}</button>)}{repeat}</div>}
       </div>
     </div>

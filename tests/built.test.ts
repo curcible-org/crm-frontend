@@ -25,6 +25,6 @@ test('the built pages work under a strict content security policy', () => {
   for (const f of files('src/').filter((x) => /\.tsx$/.test(x))) { const t = readFileSync(new URL(f, root), 'utf8'); assert.doesNotMatch(t, /dangerouslySetInnerHTML/, f); for (const [a] of t.matchAll(/<a [^>]*target="_blank"[^>]*>/g)) assert.match(a, /noopener noreferrer/, f); }
 });
 test('nothing moves for somebody who asked for less movement', async () => {
-  const css = await (await import('node:fs/promises')).readFile(new URL('../src/app/app.css', import.meta.url), 'utf8'), rule = /@media \(prefers-reduced-motion: reduce\) \{ \*, ::before, ::after \{([^}]*)\}/.exec(css);
+  const css = await (await import('node:fs/promises')).readFile(new URL('../src/app/motion.css', import.meta.url), 'utf8'), rule = /@media \(prefers-reduced-motion: reduce\) \{\s+\*, ::before, ::after \{([^}]*)\}/.exec(css);
   assert.match(rule![1], /animation: none !important/); assert.match(rule![1], /transition: none !important/);
 });

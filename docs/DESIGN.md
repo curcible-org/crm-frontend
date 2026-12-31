@@ -131,10 +131,29 @@ Mona Sans, served by the app itself. Four sizes and three weights (400, 600, 700
 
 Motion answers a press. It shows what changed or where something went. It never decorates and never holds a page back.
 
-- 0.12 seconds for hover and press, 0.2 for a mark that glides, a menu, and a dialog that leaves, 0.32 for a dialog or panel that arrives.
-- `--ease` for what comes in or changes place.
+**A new part moves by itself.** All motion is in `src/app/motion.css`, and its first half works by what a thing is, not by its class. Build with the right element and add no motion of your own:
+
+| You build | With | It does by itself |
+| --- | --- | --- |
+| Anything to press | `<button>`, `<a>`, `<summary>` | Colours change in 0.12 s, and it gives a little under the press |
+| A dropdown | `<select>` | With a mouse its list is a float that opens and closes like a menu. On a phone, and in a browser that can't, it is the system's list |
+| A menu | `Menu` | Opens and closes; a sheet on a phone |
+| Something that opens on the page | `<details>` | Opens and closes |
+| Anything else that opens over the page | `Float`, or an element with `popover` | Arrives, leaves, and can't be pressed while it leaves |
+| A form or a question | `Shell`, `<dialog>` | Comes up from below and leaves |
+| One of a few | `Seg`, `<nav className="tabs">` | The mark glides to the next choice |
+| On or off | a button with `aria-pressed` | Colour and knob move together |
+| How far something is | `role="progressbar"` with an `<i>` as wide as it is | The bar grows |
+| An error, "Saved" | `role="alert"`, `role="status"` | Fades in |
+| Waiting for data | `Bones` | Waits a moment, then breathes |
+
+- A transition or an animation in another style sheet, or in a component, fails `npm run check`. If a part really needs a moment of its own, it goes in the second half of `motion.css` with a line on what it tells.
+- The times are `--quick` (0.12 s, hover and press), `--glide` (0.2 s, a menu, a mark that glides, everything that leaves) and `--arrive` (0.32 s, a dialog or panel that arrives). No other number, except for what repeats while something is at work.
+- `--ease` for what comes in or changes place. `--from` says from where, when a part comes from another side.
+- `LEAVES` in `src/app/parts.tsx` is `--glide` for the code that takes away what has left.
 - One moment is larger than the others: a draft turning solid.
-- For a person who asked for less motion everything changes at once. The rule is in `src/app/app.css`. It doesn't reach `::backdrop`, so say it there again.
+- For a person who asked for less motion everything changes at once. The rule is at the end of `src/app/motion.css`.
+- React takes a thing away at once, so nothing can be seen to leave when a part is written as `{open && ...}`. Use `Float` with `open`.
 
 ## Parts
 
@@ -177,7 +196,7 @@ Use these before making a new one.
 - One line of hint below. Mark what is optional, not what is required. The error takes the place of the hint and says how to put it right.
 - Every box to type in is solid with a clear edge, on every material.
 - Keep what was typed, whatever goes wrong.
-- Use the system's own list and date picker.
+- A list to choose from is a `<select>`, never one drawn by hand: it looks and moves like the app, and keeps the keyboard, the screen reader and the phone's own picker. Dates use the system's picker.
 
 ### Track, tabs and filters
 
@@ -187,11 +206,22 @@ Use these before making a new one.
 
 ### Page, card and table
 
-- A page starts with `Head` (title, one line about it, its buttons at the right), then `Ready`, which handles reading and failing.
+- A page starts with `Head` (title, its buttons at the right), then `Ready`, which handles reading and failing. A line under the title only when it tells something new, such as "2 date conflicts". Never one that explains the page.
+- **The heading stays.** On a laptop the title and its buttons stay at the top while the page scrolls, on a band of glass. Every page gets this from `look.css` (section 14). Anything else that stays, such as a table's column names or the stages of the Board, sits at `top: var(--stay)`, under it. On a phone the top bar holds the name.
+- **Width and height follow what is inside.** Don't stretch a part because there is room. Tables, the Board and the week use the full width. A list of places or a form does not: 560px for a list, 720px for a settings page.
+- **An offer is a button** beside the thing it belongs to, not a strip across the page: "Look every week" stands beside "Find leads".
+- What a person writes goes in the wide column, what they look up goes beside it.
 - `card` holds one thing. A card that opens something is one link and holds no other button.
 - `kpi` is a figure card: what it counts, the figure, one comparison in words. No arrows, no colour for up or down.
 - `grid` is a table: for comparing many. Above about thirty people it reads faster than cards. No stripes. Words left, numbers right.
 - Order inside a card: who, where it stands, what comes next.
+
+### Today's blocks
+
+- "Needs you" and "In order" are always there. The other blocks are listed in `src/core/blocks.ts`, each with its column. A new block is one line there and one entry in `src/pages/Today.tsx`; Arrange then offers it by itself.
+- Each column stacks its own blocks, so a short one never leaves a hole beside a long one. When there is no room for two columns they become one.
+- Arrange shows, hides and moves blocks. The choice is kept on the device for each person in each business (`today:<business>:<person>`), not in the account. The button says how many blocks are hidden, so nobody misses one without knowing.
+- A button in a `Menu` closes it. One that is pressed several times in a row has `data-stay`.
 
 ### Badge and note
 
@@ -211,7 +241,7 @@ Always words, one to three in a badge. One badge on a card, the most urgent one.
 
 ### Bell and switch
 
-- `Bell` in `src/app/bell.tsx`: what happened while a person was not looking. A float under its button, the whole page under the bar on a phone. New ones have semibold words and a dot, and read ones are quiet. Late and waiting colours only for what is late or waiting.
+- `Bell` in `src/app/bell.tsx`: what happened while a person was not looking. A `Float` under its button, the whole page under the bar on a phone. New ones have semibold words and a dot, and read ones are quiet. Late and waiting colours only for what is late or waiting.
 - A line says what happened, then who. The words come from the server.
 - While it is read, `Bones` with the shape `notes` draws grey rows.
 - `switch` in `src/app/bell.css`: something that is on or off at once, without a Save button. Oxblood when it is on, because a person decided it. Inside a form that is saved, use `Tick`.
@@ -221,7 +251,6 @@ Always words, one to three in a badge. One badge on a card, the most urgent one.
 - Every form that changes a record is in `src/app/forms.tsx`: add it to `TITLE` and `Forms`, and build it with `Shell`. The dialog, its focus, its errors, the sheet on a phone and the closing then work by themselves.
 - Heading and buttons stay in place; the middle (`mid`) scrolls. Without `Shell`, wrap the fields in `<div className="mid">` and put `<p className="acts">` after it, as in `src/app/erase.tsx`.
 - For adding one thing, answering one question or confirming what can't be undone. Not for messages or reading, and never on top of another dialog. More than about eight fields is a page.
-- `LEAVES` in `src/app/forms.tsx` and the 0.2 seconds in `src/app/look.css` belong together.
 
 ### Undo or ask
 
@@ -237,7 +266,26 @@ A question names the thing and the act ("Remove this person?"), says in one sent
 
 - Loading: grey shapes in the form of what is coming, from `src/app/bones.tsx`. `Ready` takes the page's `shape`, `Bones` stands for a part that reads by itself, `PageBones` for a page whose code is on its way. They sit in the page's own containers so that nothing jumps, wait 0.12 seconds so that a fast page never flashes, and stand still with less motion. A new page gets its own shape there. Never a sentence such as "Reading" on the screen; `what` says it to a screen reader.
 - A search that runs: `Progress` in `src/app/ChatPanel.tsx`. Four stages with their names, a bar in ink blue because the assistant is at work, and how many leads there are so far.
-- `Empty`: a heading that says how things are, one sentence on what will appear here, one button. No drawings of empty boxes.
+- `Left` in `src/app/left.tsx`: what is left of the plan, as quiet figures with the name above. `text-wait` when there is none left.
+
+### Empty, wrong and not there
+
+Every screen with nothing to show looks the same: a drawing of the one sheet of paper, a heading that says how things are, one sentence, and what to do now. All of it is `src/app/trouble.tsx`; never write such a line by hand (a test refuses it).
+
+| What happened | Use | Drawing |
+| --- | --- | --- |
+| Nothing here yet, or nothing left | `Empty` | a sheet that smiles |
+| No such page | `Trouble` `lost` | the glass that looks for it |
+| It was here: deleted, joined, an old link | `Trouble` `gone` | the clip without its sheet |
+| A page has a fault | `Failsafe`, by itself | the torn sheet with a plaster |
+| No answer from the server | `Ready`, or `Trouble` `offline` | the plug that came out |
+| One small part could not be read | `Unread` | a line with Try again |
+
+- `whole` fills the page and has the one filled button. Without it, it is a card in place of the part that is missing, with a plain button.
+- A message that is all a page has to show has no card and keeps its own size, near the top. It is never stretched to fill the page. Room under a short page is normal.
+- A fault stays where it is. The menu, the other pages and the assistant go on, each inside its own `Failsafe`.
+- Say what happened and what is safe, then one way on. No codes, no "Oops", no apology. While there is no answer, the Ask Wayland button has a dot on its mark (another one while Wayland works) and says why when pointed at. There is no status label in the top bar.
+- Outside the app: `404.html` (the web server's own page not found) uses the same part. `public/loader.css` holds the two screens for when the app can't start, scripts off or its file missing, so they need nothing else. The public form has its own two drawings in `src/public`.
 - Nothing left to do is good news: "That is everything for now".
 
 ### Small answers
@@ -248,6 +296,7 @@ Each says what a press or an arrival did, at the place where it happened.
 - **Saved here:** `SavedHere` beside a switch that saves by itself. Until the server has answered it says "Saving…", never "On" or "Off".
 - **Busy button:** `Press` for a button outside a form that saves. It locks itself.
 - **Kept:** the line under a reply box says since when a person's words are kept. It never says "draft": that word is the assistant's.
+- **Waits its turn:** a question sent while the assistant still answers stands under the conversation with a clock and Cancel, which puts the words back in the box. An outline, not a filled bubble: it was not asked yet.
 - **Arrived:** `useNew` gives a row that came in while the list was open the class `arrived`, a neutral outline that fades. Not oxblood, which would look like focus.
 - **A result:** a job booked or paid gets the notice with a `text-done` icon and edge (`won`). Nothing else does.
 - **On a person's row:** `rowdo` shows Answer, Remind me and Call under the mouse. The record and the keys reach the same, so nothing depends on it. No Call button for a number marked do not contact.
@@ -302,7 +351,8 @@ It is done when it:
 - [ ] was looked at in light, in dark and without glass
 - [ ] works with the keyboard alone and is said properly by a screen reader
 - [ ] was looked at at 1440, 1100 with the assistant open, 768 and 390 wide, with nothing running off the side
-- [ ] stands still for a person who asked for less motion
+- [ ] has its empty state (`Empty`), its loading shape and its failure (`Ready`, `Unread`), looked at once each
+- [ ] moves through `motion.css` alone, and stands still for a person who asked for less motion
 - [ ] is described here, if others will use it
 - [ ] passes `npm run check`
 

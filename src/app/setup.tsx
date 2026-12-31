@@ -1,4 +1,5 @@
 // What a new business still has to do, and the key that lets a lead finder bring leads in. For owners only.
+import { Unread } from './trouble.tsx';
 import { useEffect, useState } from 'react';
 import { Check, Circle, Copy } from 'lucide-react';
 import { del, get, post, said } from './api.ts';
@@ -24,7 +25,7 @@ function useSteps(on: boolean) {
 }
 export function Setup() {
   const { href } = useStore(), { steps, failed, load } = useSteps(true);
-  if (!steps) return failed ? <p>Could not read this. <button className="link" onClick={load}>Try again</button></p> : <Bones shape="few" what="the steps" />;
+  if (!steps) return failed ? <Unread again={load} /> : <Bones shape="few" what="the steps" />;
   const left = steps.filter((s) => s.needed && !s.done).length;
   return <><p className="note" role="status">{left ? `${left} ${left === 1 ? 'step' : 'steps'} left before you are ready.` : 'You are ready for enquiries.'}</p>
     <ol className="people">{steps.map((s) => <li key={s.id}><strong>{s.done ? <Check aria-hidden className="i" /> : <Circle aria-hidden className="i" />}{STEPS[s.id][0]}</strong><span>{s.done ? 'Done' : `${STEPS[s.id][1]}${s.needed ? '' : ' Optional.'}`}</span>{!s.done && <a className="btn small" href={href('settings', s.where)} aria-label={`Open: ${STEPS[s.id][0]}`}>Open</a>}</li>)}</ol>
@@ -41,7 +42,7 @@ export function LeadKey() {
   const { say } = useStore(), copy = useCopy(), [data, setData] = useState<Key | null>(null), [failed, setFailed] = useState(false), [busy, setBusy] = useState(false), [sure, setSure] = useState<'' | 'new' | 'stop'>('');
   const load = () => { setFailed(false); get<Key>('/lead-key').then(setData, () => setFailed(true)); };
   useEffect(load, []);
-  if (!data) return failed ? <p>Could not read this. <button className="link" onClick={load}>Try again</button></p> : <Bones shape="form" what="the key" />;
+  if (!data) return failed ? <Unread again={load} /> : <Bones shape="form" what="the key" />;
   const act = async (f: () => Promise<Key>, words: string) => { setBusy(true); try { setData(await f()); say(words); setSure(''); } catch (e) { say(said(e), true); } finally { setBusy(false); } };
   const make = () => void act(() => post<Key>('/lead-key'), 'The key is ready. Copy it now.'), stop = () => void act(() => del<Key>('/lead-key'), 'The key no longer works.');
   return <><p>A lead finder, such as an automation, can add leads to this account by itself. It needs the address and the key. They appear in Lead Finder, and nobody is contacted.</p>

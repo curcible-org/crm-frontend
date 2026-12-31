@@ -31,6 +31,7 @@ test('what Wayland did since the last visit is counted by the kind of step, and 
   assert.equal(inShort(newSince(list, '5')), ''); // the newest was seen: nothing is new
   // Signing out forgets this person in each of their businesses, and nobody else.
   assert.deepEqual(seenKeys(['did:w1:u1', 'did:w2:u1', 'did:w1:u11', 'did:w1:u2', 'people.look', 'x:u1'], 'u1'), ['did:w1:u1', 'did:w2:u1']);
+  assert.deepEqual(seenKeys(['did:w1:u1', 'today:w1:u1', 'today:w1:u2', 'theme'], 'u1', ['did', 'today']), ['did:w1:u1', 'today:w1:u1'], 'a deleted account takes the layout of Today with it');
   assert.equal(inShort(newSince(list, 'gone')), '2 drafts written, 1 email read, 1 search run and 1 other step'); // the one seen last is no longer on the page
 });
 
