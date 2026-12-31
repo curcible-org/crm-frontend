@@ -9,6 +9,7 @@ import type { Studio } from '../core/studio.ts';
 import { ApiError, get, post, said, save } from './api.ts';
 import { loadLeads } from './found.ts';
 import { Field, FormError, Tick } from './forms.tsx';
+import { Hold } from './parts.tsx';
 import { useSave } from './save.ts';
 import { focusOn, useKept, useStore } from './store.tsx';
 
@@ -32,12 +33,12 @@ export function EraseForm({ id }: { id: string }) {
     done.current = true; const mine = [id, ...parts.map((q) => q.event.id)]; for (const k of [...kept.keys()]) if (mine.some((m) => k.split(':').includes(m))) kept.delete(k);
     shut(); go(c ? 'customers' : 'leads'); again(); void loadLeads(); focusOn('h1'); return [c ? 'The customer was deleted.' : 'The record was deleted.', staysText(left)].filter(Boolean).join(' ');
   });
-  return <form ref={f.ref} className="erase" data-form="erase" noValidate onSubmit={(e) => { e.preventDefault(); void send(); }}><div className="mid"><FormError text={x?.form} />
+  return <form ref={f.ref} className="erase" data-form="erase" noValidate onSubmit={(e) => e.preventDefault() /* Enter in the field deletes nothing */}><div className="mid"><FormError text={x?.form} />
     <p className="note care"><strong>This can’t be undone.</strong></p>
     <div><h3>What goes</h3><p>{c ? first : 'Their post and its words'}{goes.length ? `, with ${sayList(goes)}` : ''}. Also reminders, steps{c ? ', messages from them that were not matched' : ''}, and what Wayland was told about them{talkText(gone)}.</p></div>
     <div><h3>What stays</h3><ul>{payments > 0 && <li>{payments === 1 ? 'One payment' : `${payments} payments`}, only as a date and an amount, so Reports still matches your bank</li>}{(blocked > 0 || page) && <li>The block on {[blocked > 0 && (blocked === 1 ? 'their number or email' : 'their numbers and emails'), page && 'their profile'].filter(Boolean).join(' and ')}, without a name, so nobody writes to them by accident</li>}{stays && <li>{stays}{!!gone?.kept.lines && gone.kept.facts !== undefined && ' Each person can clear their own conversation by starting a new one.'}</li>}<li>“Deleted a customer” in Activity, without the name</li>{!c && <li>The address of the post, so a search doesn’t bring it back</li>}</ul></div>
     <div><h3>What the app can’t reach</h3><p>{c ? 'Files' : 'The post itself, files'} somebody downloaded, what is written about {whom} in other people’s records, a phone’s calendar, and backups until they expire.</p><p>{laterText(c?.ways.length ?? 0, blocked)}</p></div>
     {c && <p><button type="button" className="btn" disabled={busy} onClick={() => void file()}><Download aria-hidden className="i" />Download everything first</button></p>}
     {c ? <Field label="Type their name to delete them" hint={c.name} error={x?.name}>{(a) => <input {...a} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />}</Field> : <Tick label="Yes, delete this record for good" checked={sure} set={setSure} error={x?.sure} />}
-    </div><p className="acts"><button className="btn danger" type="submit" disabled={f.busy}>{f.busy ? 'Deleting' : 'Delete for good'}</button><button className="btn quiet" type="button" onClick={shut}>{c ? 'Keep them' : 'Keep it'}</button></p></form>;
+    </div><p className="acts"><Hold to="delete for good" go={send} /><button className="btn quiet" type="button" onClick={shut}>{c ? 'Keep them' : 'Keep it'}</button></p></form>;
 }

@@ -8,7 +8,7 @@ import { ApiError, del, get, patch, post, put, said } from './api.ts';
 import { count, loadSearches, useFound } from './found.ts';
 import { words } from './leadchat.ts';
 import { Field, FormError, Tick } from './forms.tsx';
-import { By, SavedHere, Seg, useSaved } from './parts.tsx';
+import { By, Hold, SavedHere, Seg, useSaved } from './parts.tsx';
 import { useSave } from './save.ts';
 import { useAgent, whenAt } from './session.ts';
 import { focusOn, useKept, useStore, type useWrite } from './store.tsx';
@@ -47,7 +47,7 @@ export function Approve({ row, w, mail, plan, back, done, children }: { row: Row
     {mail.follow && <Tick label={`If they do not answer, write again by itself after ${mail.follow.join(' and ')} days`} checked={follow} set={setFollow} />}
     {mail.paused && <p role="status">Sending is paused. An owner can start it again in Settings.</p>}
     <p className="hint">{mail.test ? 'This is the test mailbox: nobody will receive it.' : 'It goes out as soon as you press the button, and cannot be called back.'}</p>
-    <p className="acts"><button className={`btn main ${sent ? 'ticked' : ''}`} style={sent ? { '--w': `${sent}px` } as React.CSSProperties : undefined} type="submit" disabled={f.busy || !!sent || mail.paused}>{sent ? <><Check aria-hidden className="i" /><span className="sr">Sent</span></> : f.busy ? 'Sending' : 'Approve and send'}</button><button type="button" className="btn" disabled={f.busy || !!sent} onClick={back}><ArrowLeft aria-hidden className="i" />Change the words</button></p></form>;
+    <p className="acts"><button className={`btn main ${sent ? 'ticked' : ''}`} style={sent ? { '--w': `${sent}px` } as React.CSSProperties : undefined} type="submit" disabled={f.busy || !!sent || mail.paused} aria-busy={f.busy && !sent}>{sent ? <><Check aria-hidden className="i" /><span className="sr">Sent</span></> : f.busy ? 'Sending' : 'Approve and send'}</button><button type="button" className="btn" disabled={f.busy || !!sent} onClick={back}><ArrowLeft aria-hidden className="i" />Change the words</button></p></form>;
 }
 export const subjectOf = (w: ReturnType<typeof useWrite>, mail: MailOf, row: Row) => (w.subject ?? (mail.subject || `${row.event!.title}, ${STUDIO}`)).trim();
 /** The assistant writes a first version. It is not told who the customer is. */
@@ -95,7 +95,7 @@ export function EmailSettings({ owner }: { owner: boolean }) {
     <h3>Pause</h3><p>{box.paused ? `${box.paused_by} paused all sending${box.paused_at ? `, ${whenAt(box.paused_at)}` : ''}. Answers still come in.` : 'Stops every email at once, follow-ups too. Answers still come in.'}</p>
     <p className="acts">{!box.paused ? <button className="btn" disabled={busy} onClick={() => void act(() => post<Box>('/mailbox/pause', { on: true }), 'All sending is paused.')}><CirclePause aria-hidden className="i" />Pause all sending</button> : owner ? <button className="btn main" disabled={busy} onClick={() => void act(() => post<Box>('/mailbox/pause', { on: false }), 'Sending is on again.')}><CirclePlay aria-hidden className="i" />Start sending again</button> : 'Only an owner can start it again.'}</p>
     {owner && <><h3>Mailbox</h3>{box.connected && !change ? <><p className="acts"><button className="btn" onClick={() => setChange(true)}>Change the mailbox</button><button className="btn" onClick={() => setSure(true)}>Disconnect</button></p>
-      {sure && <div className="note care"><div><p><strong>Disconnect {box.address}?</strong> The app forgets the password, and stops sending and reading. Conversations stay.</p><p className="acts"><button className="btn danger" disabled={busy} onClick={() => void act(() => del<Box>('/mailbox'), 'The mailbox is disconnected.')}>Disconnect</button><button className="btn" onClick={() => setSure(false)}>Keep it</button></p></div></div>}</>
+      {sure && <div className="note care"><div><p><strong>Disconnect {box.address}?</strong> The app forgets the password, and stops sending and reading. Conversations stay.</p><p className="acts"><Hold to="disconnect" disabled={busy} go={() => act(() => del<Box>('/mailbox'), 'The mailbox is disconnected.')} /><button className="btn" onClick={() => setSure(false)}>Keep it</button></p></div></div>}</>
       : box.can_connect ? <Connect box={box} done={(b) => { set(b); setChange(false); focusOn('#set-email h2'); }} shut={box.connected ? () => setChange(false) : undefined} /> : <p>Connecting a mailbox is not set up on this server yet.</p>}
     <h3>Confirmation</h3><Confirmation key={`c${box.connected}`} box={box} set={set} />
     <h3>Follow-ups</h3><FollowUps key={String(box.connected)} box={box} set={set} />
@@ -138,7 +138,7 @@ function Connect({ box, done, shut }: { box: Box; done: (b: Box) => void; shut?:
       <div className="pair"><Field label="Incoming server (IMAP)" error={x?.imap_host}>{(a) => <input {...a} autoComplete="off" value={imap} onChange={(e) => setImap(e.target.value)} />}</Field><Field label="Outgoing server (SMTP)" error={x?.smtp_host}>{(a) => <input {...a} autoComplete="off" value={smtp} onChange={(e) => setSmtp(e.target.value)} />}</Field></div><p className="hint">Outlook and Microsoft 365 do not take a password here, so they cannot be connected yet.</p></>}
     <Field label="Mailing address of the business" error={x?.postal} hint="Shown under emails to people who have not written to you. The law asks for it.">{(a) => <input {...a} autoComplete="street-address" maxLength={300} value={postal} onChange={(e) => setPostal(e.target.value)} />}</Field>
     <p className="hint">The app looks at who each new email is from, and reads only those from your customers. Older mail is not read.</p>
-    <p className="acts"><button className="btn main" type="submit" disabled={f.busy}>{f.busy ? 'Trying it' : 'Try it and connect'}</button>{shut && <button type="button" className="btn" onClick={shut}>Back</button>}</p></form>;
+    <p className="acts"><button className="btn main" type="submit" disabled={f.busy} aria-busy={f.busy}>{f.busy ? 'Trying it' : 'Try it and connect'}</button>{shut && <button type="button" className="btn" onClick={shut}>Back</button>}</p></form>;
 }
 function Confirmation({ box, set }: { box: Box; set: (b: Box) => void }) {
   const p = 's:confirm:', f = useSave(p), x = f.errors, [on, setOn] = useKept(`${p}on`, box.confirm_on), [text, setText] = useKept(`${p}text`, box.confirm);
@@ -147,7 +147,7 @@ function Confirmation({ box, set }: { box: Box; set: (b: Box) => void }) {
     <p>One short email right after somebody sends the website form, if they gave an email address. It does not count as your answer: the enquiry stays on your list.</p>
     <Tick label="Send a confirmation by itself" checked={on} set={setOn} />
     <Field label="Words" error={x?.text} hint={`Filled in for you: ${box.confirm_fill.map((w) => `{${w}}`).join(', ')}`}>{(a) => <textarea {...a} rows={7} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} />}</Field>
-    <p className="acts"><button className="btn" type="submit" disabled={f.busy}>Save confirmation</button></p></form>;
+    <p className="acts"><button className="btn" type="submit" disabled={f.busy} aria-busy={f.busy}>Save confirmation</button></p></form>;
 }
 function FollowUps({ box, set }: { box: Box; set: (b: Box) => void }) {
   const p = 's:follow:', f = useSave(p), x = f.errors, [on, setOn] = useKept(`${p}on`, box.follow_on), [steps, setSteps] = useKept(`${p}steps`, box.steps);
@@ -159,7 +159,7 @@ function FollowUps({ box, set }: { box: Box; set: (b: Box) => void }) {
     {steps.map((s, i) => <fieldset key={i}><legend>{i ? 'Second and last' : 'First'}</legend><Field label="Days after your email">{(a) => <input {...a} type="number" min={1} max={30} inputMode="numeric" value={s.days} onChange={(e) => edit(i, { days: e.target.value })} />}</Field>
       <Field label="Words" error={x?.[`text${i}`]} hint={`Filled in for you: ${box.fill.map((w) => `{${w}}`).join(', ')}`}>{(a) => <textarea {...a} rows={5} maxLength={2000} value={s.text} onChange={(e) => edit(i, { text: e.target.value })} />}</Field></fieldset>)}
     <p className="hint">Your business’s name, mailing address and how to stop the emails are added below.</p>
-    <p className="acts"><button className="btn" type="submit" disabled={f.busy}>Save follow-ups</button></p></form>;
+    <p className="acts"><button className="btn" type="submit" disabled={f.busy} aria-busy={f.busy}>Save follow-ups</button></p></form>;
 }
 
 interface Problem { what: string; detail?: string; where?: string; at?: string | null; event_id?: string }

@@ -33,7 +33,7 @@ export function Activity() {
     {problem && <Unread text={problem} again={() => void load(list && more ? list.at(-1)?.id : undefined)} />}
     {!list ? !problem && <Bones shape="few" what="the activity" /> : !list.length ? <p role="status">{member || kind ? 'Nothing fits these choices.' : 'Nothing was recorded yet.'}</p>
       : <ul className="log" ref={box} aria-busy={busy}>{list.map((x) => <li key={x.id} id={`act-${x.id}`} tabIndex={-1}><time>{when(x.at)}</time><p><strong>{x.by}</strong> {x.what}{x.subject && <>. {to(x.subject.id) ? <a className="link" href={to(x.subject.id)}>{x.subject.name}</a> : x.subject.name}</>}{x.reason && <small>Why: {x.reason}</small>}</p></li>)}</ul>}
-    {more && <p><button className="btn" disabled={busy} onClick={() => void load(list!.at(-1)!.id)}>{busy ? 'Reading' : 'Show older'}</button></p>}
+    {more && <p><button className="btn" disabled={busy} aria-busy={busy} onClick={() => void load(list!.at(-1)!.id)}>{busy ? 'Reading' : 'Show older'}</button></p>}
     <p className="hint">Kept for 24 months.</p></>;
 }
 
@@ -50,5 +50,5 @@ function Lift({ r, done }: { r: Restriction; done: () => void }) {
     <Field label="Who asked for this, and how?" error={x?.reason} hint="For example: they called on Monday and asked for a price.">{(a) => <input {...a} value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} />}</Field>
     <Tick label="This person agreed to be contacted again" checked={sure} set={setSure} error={x?.confirmed} />
     <p className="will"><strong>When you save:</strong> {mail ? 'email to this address is possible again.' : r.channel === 'profile' ? 'messages to this profile are possible again.' : 'calls and texts to this number are possible again.'} Other blocks on this person stay. Old reminders stay closed.</p>
-    <p className="acts"><button className="btn main" type="submit" disabled={f.busy}>{f.busy ? 'Saving' : 'Allow contact again'}</button><button className="btn quiet" type="button" onClick={done}>Cancel</button></p></form>;
+    <p className="acts"><button className="btn main" type="submit" disabled={f.busy} aria-busy={f.busy}>{f.busy ? 'Saving' : 'Allow contact again'}</button><button className="btn quiet" type="button" onClick={done}>Cancel</button></p></form>;
 }

@@ -4,6 +4,10 @@
 :root {
   /* hover and press; a menu, a mark that glides, and what leaves (LEAVES in parts.tsx is the same number); what arrives */
   --quick: .12s; --glide: .2s; --arrive: .32s; --ease: cubic-bezier(.2, .7, .2, 1);
+  /* how much later the back edge of something that glides sets off; how long a delete is held (HELD in parts.tsx is the same number) */
+  --lag: .06s; --hold: .8s;
+  /* the one long moment: another look for the whole app */
+  --dawn: .9s;
 }
 
 /* 1. By what it is. :where() has no weight, so any style of a part wins over these. */
@@ -11,17 +15,27 @@
 :where(button, summary, a, input, select, textarea, option, [role=button], [role=option]) { transition: background-color var(--quick), border-color var(--quick), color var(--quick), box-shadow var(--quick), opacity var(--quick), scale var(--quick); }
 :where(li, tr, th, td, .card) { transition: background-color var(--quick), border-color var(--quick), box-shadow var(--quick); }
 :where(button, summary, .btn, [role=button]):active:where(:not(:disabled, [aria-disabled=true])) { scale: .98; }
-/* On or off: the colour changes and the knob or the tick moves with it */
-:where([aria-pressed], [aria-checked], [aria-selected]) > *, :where([aria-pressed], [role=switch])::after { transition: background-color var(--quick), border-color var(--quick), color var(--quick), translate var(--glide) var(--ease); }
+/* On or off: the colour changes. The knob's front edge goes first and its back edge follows, so it stretches as it slides and lands round. It is placed with left and right, never with a width. */
+:where([aria-pressed], [aria-checked], [aria-selected]) > * { transition: background-color var(--quick), border-color var(--quick), color var(--quick), translate var(--glide) var(--ease); }
+:where([aria-pressed=true])::after { transition: right var(--glide) var(--ease), left var(--glide) var(--ease) var(--lag); }
+:where([aria-pressed=false])::after { transition: left var(--glide) var(--ease), right var(--glide) var(--ease) var(--lag); }
 /* Opens and closes. <details>, <Menu>, <Float>, a popover, and a dropdown. What closes is out of reach from the first moment. */
-:where(details > :not(summary, dialog), [data-float], [popover]) { --from: 0 -4px; }
+:where(details > :not(summary, dialog)) { --from: 0 -4px; --zoom: 1; }
+/* What hangs from a button grows out of that button: Menu works out where it is, another float says it with transform-origin */
+:where(.menu > .menulist, [data-float], [popover]) { --from: 0 0; --zoom: .9; }
 details[open] > :not(summary, dialog), [data-float]:not([inert]), [popover]:popover-open { animation: open var(--glide) var(--ease); }
-details > :not(summary, dialog), [data-float], [popover] { transition: opacity var(--glide), translate var(--glide) var(--ease), display var(--glide) allow-discrete, overlay var(--glide) allow-discrete; }
-details:not([open]) > :not(summary, dialog), [data-float][inert], [popover]:not(:popover-open) { opacity: 0; translate: var(--from); pointer-events: none; }
+details > :not(summary, dialog), [data-float], [popover] { transition: opacity var(--glide), translate var(--glide) var(--ease), scale var(--glide) var(--ease), display var(--glide) allow-discrete, overlay var(--glide) allow-discrete; }
+details:not([open]) > :not(summary, dialog), [data-float][inert], [popover]:not(:popover-open) { opacity: 0; translate: var(--from); scale: var(--zoom); pointer-events: none; }
 details::details-content { transition: content-visibility var(--glide) allow-discrete; }
-@keyframes open { from { opacity: 0; translate: var(--from); } }
+/* What opens inside a page makes its room as it opens, so what stands under it slides and does not jump */
+@supports (interpolate-size: allow-keywords) {
+  details:not(.menu) { interpolate-size: allow-keywords; } details:not(.menu)::details-content { height: 0; overflow-y: clip; overflow-clip-margin: 8px; transition: height var(--glide) var(--ease), content-visibility var(--glide) allow-discrete; } details:not(.menu)[open]::details-content { height: auto; }
+}
+/* A box in front grows and shrinks with what is in it (follow.ts) */
+[data-grows] > .inner { flex: none; height: var(--to); } .bellbox { transition: opacity var(--glide), scale var(--glide) var(--ease), height var(--glide) var(--ease), display var(--glide) allow-discrete; }
+@keyframes open { from { opacity: 0; translate: var(--from); scale: var(--zoom, 1); } }
 /* A dialog: up from below, a sheet on a phone (it sets --from). A closing dialog is no longer fixed by itself. */
-dialog { --from: 0 16px; position: fixed; inset: 0; transition: opacity var(--glide), translate var(--glide), display var(--glide) allow-discrete, overlay var(--glide) allow-discrete; }
+dialog { --from: 0 16px; --zoom: 1; position: fixed; inset: 0; transition: opacity var(--glide), translate var(--glide), height var(--glide) var(--ease), display var(--glide) allow-discrete, overlay var(--glide) allow-discrete; }
 dialog::backdrop { transition: opacity var(--glide), display var(--glide) allow-discrete, overlay var(--glide) allow-discrete; }
 dialog[open] { animation: open var(--arrive) var(--ease); } dialog[open]::backdrop { animation: fade var(--arrive); }
 dialog:not([open]) { opacity: 0; translate: var(--from); pointer-events: none; } dialog:not([open])::backdrop { opacity: 0; }
@@ -31,21 +45,24 @@ dialog:not([open]) { opacity: 0; translate: var(--from); pointer-events: none; }
   @media (hover: hover) and (pointer: fine) {
     select, ::picker(select) { appearance: base-select; }
     select { align-items: center; overflow: clip; overflow-clip-margin: content-box; /* long words stop before the arrow */ } select::picker-icon { display: none; }
-    ::picker(select) { position-try-order: normal; margin-block: 8px; padding: 8px; border: 0; border-radius: 16px; max-height: min(360px, 60dvh); background: var(--caught), var(--float); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); box-shadow: var(--lift-3); color: var(--ink); scrollbar-width: thin; opacity: 0; translate: 0 -4px; transition: opacity var(--glide), translate var(--glide) var(--ease), display var(--glide) allow-discrete, overlay var(--glide) allow-discrete; }
-    select:open::picker(select) { opacity: 1; translate: none; }
-    @starting-style { select:open::picker(select) { opacity: 0; translate: 0 -4px; } }
+    ::picker(select) { position-try-order: normal; margin-block: 8px; padding: 8px; border: 0; border-radius: 16px; max-height: min(360px, 60dvh); background: var(--caught), var(--float); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); box-shadow: var(--lift-3); color: var(--ink); scrollbar-width: thin; opacity: 0; scale: .94; transform-origin: 24px 0; transition: opacity var(--glide), scale var(--glide) var(--ease), display var(--glide) allow-discrete, overlay var(--glide) allow-discrete; }
+    select:open::picker(select) { opacity: 1; scale: 1; }
+    @starting-style { select:open::picker(select) { opacity: 0; scale: .94; } }
     select option { gap: 12px; min-height: 40px; padding: 4px 12px; border-radius: 8px; font-size: var(--f2); font-weight: 400; color: var(--ink); }
     select option:is(:hover, :focus-visible):not(:disabled) { background: var(--sunken); outline: none; } select option:checked { font-weight: 600; color: var(--brand-ink); } select option:disabled { color: var(--ink-3); }
     select option::checkmark { order: 1; margin-left: auto; }
   }
 }
-/* The mark of what is chosen glides to the next choice. Without anchor positioning in the browser it jumps. */
+/* The mark of what is chosen glides to the next choice, in a row (tabs, the bar on a phone) or down a list (the menu at the side, Settings). The edge in front goes first and the back one catches up: data-way, from main.tsx. Without anchor positioning in the browser it jumps. */
 @supports (anchor-scope: --on) {
-  .seg, nav.places, .tabs { position: relative; anchor-scope: --on; }
-  :is(.seg, nav.places, .tabs) > * { position: relative; z-index: 1; }
-  .seg > [aria-pressed=true]:nth-child(n), .seg > [aria-pressed=true]:nth-child(n):hover, .tabs [aria-pressed=true]:nth-child(n), .tabs [aria-pressed=true]:nth-child(n):hover, nav.places a[aria-current], nav.places a[aria-current]:hover { anchor-name: --on; background: none; box-shadow: none; }
-  :is(.seg, nav.places, .tabs)::before { content: ''; position: absolute; position-anchor: --on; left: anchor(left); top: anchor(top); width: anchor-size(width); height: anchor-size(height); border-radius: 999px; background: var(--sel-bg); pointer-events: none; transition: left var(--glide) var(--ease), top var(--glide) var(--ease), width var(--glide) var(--ease); }
-  .stage .seg::before, dialog .seg::before, nav.places::before { background: var(--thumb); box-shadow: var(--shadow-control); }
+  .seg, nav.places, .tabs, .rail nav, .bottombar { position: relative; } .seg, nav.places, .tabs, .rail nav, .bottombar, .setlist { anchor-scope: --on; }
+  :is(.seg, nav.places, .tabs, .rail nav, .bottombar, .setlist) > * { position: relative; z-index: 1; }
+  .seg > [aria-pressed=true]:nth-child(n), .seg > [aria-pressed=true]:nth-child(n):hover, .tabs [aria-pressed=true]:nth-child(n), .tabs [aria-pressed=true]:nth-child(n):hover, nav.places a[aria-current], nav.places a[aria-current]:hover, .rail nav a[aria-current], .setlist .setnav[aria-current], .stage .bottombar a[aria-current] .i { anchor-name: --on; background: none; box-shadow: none; }
+  :is(.seg, nav.places, .tabs, .rail nav, .bottombar, .setlist)::before { content: ''; position: absolute; position-anchor: --on; left: anchor(left); right: anchor(right); top: anchor(top); bottom: anchor(bottom); border-radius: 999px; background: var(--sel-bg); pointer-events: none; transition: left var(--glide) var(--ease), right var(--glide) var(--ease), top var(--glide) var(--ease), bottom var(--glide) var(--ease); }
+  .stage .seg::before, dialog .seg::before, nav.places::before, .stage .rail nav::before, .stage .bottombar::before { background: var(--thumb); box-shadow: var(--shadow-control); }
+  .stage .rail nav::before, .stage .bottombar::before { border-radius: 16px; } .stage .setlist::before { margin: 4px; border-radius: 12px; background: var(--sel-soft); }
+  [data-way][data-way=on]::before { transition-delay: var(--lag), 0s, 0s, 0s; } [data-way][data-way=back]::before { transition-delay: 0s, var(--lag), 0s, 0s; }
+  [data-way][data-way=down]::before { transition-delay: 0s, 0s, var(--lag), 0s; } [data-way][data-way=up]::before { transition-delay: 0s, 0s, 0s, var(--lag); }
 }
 /* A bar grows to where it is */
 [role=progressbar] *, [role=meter] * { transition: width var(--arrive) var(--ease); }
@@ -54,8 +71,14 @@ dialog:not([open]) { opacity: 0; translate: var(--from); pointer-events: none; }
 /* At work */
 .spin { animation: turn 1s linear infinite; } @keyframes turn { to { rotate: 360deg; } }
 .dots i { animation: dot 1s ease-in-out infinite alternate; } .dots i:nth-child(2) { animation-delay: .2s; } .dots i:nth-child(3) { animation-delay: .4s; } @keyframes dot { to { opacity: .25; } }
-/* Bones wait a moment: a page that is there at once never shows them */
-.bones { animation: fade var(--glide) .12s backwards; } .bone { animation: wait .8s ease-in-out infinite alternate; } @keyframes wait { to { opacity: .55; } }
+/* A button that waits for the server is the bar itself, and turns back when the answer is there */
+.btn[aria-busy=true]:not([aria-pressed])::before { animation: runs 1.2s ease-in-out infinite; } @keyframes runs { from { translate: -100% 0; } to { translate: 250% 0; } }
+/* A delete is held: it fills while it is pressed and drains back when it is let go early */
+.btn.hold:not([aria-busy=true])::before { transition: scale var(--glide) var(--ease); } .btn.hold[data-held]:not([aria-busy=true])::before { transition: scale var(--hold) linear; }
+/* Bones wait a moment: a page that is there at once never shows them. A light passes over them, and when the real parts are there the same light takes the bones along and leaves the parts behind it (bones.tsx). */
+.bones { mask: linear-gradient(100deg, #000 42%, #0006 50%, #000 58%) 100% 0 / 300% 100% no-clip; animation: fade var(--glide) .12s backwards, pass 1.6s linear infinite; } @keyframes pass { from { mask-position: 100% 0; } to { mask-position: 0 0; } }
+[data-comes] { mask: linear-gradient(100deg, #000 46%, #0000 54%) 0 0 / 300% 100% no-clip; animation: pass var(--arrive) linear; }
+.bones[data-goes] { mask-image: linear-gradient(100deg, #0000 46%, #000 54%); animation: pass var(--arrive) linear both; }
 /* A row that came in while its list was open (useNew). Neutral: nobody chose it, and the oxblood ring means focus. */
 .arrived { animation: camein 1.6s ease-out; outline: 2px solid transparent; outline-offset: -2px; } @keyframes camein { 0% { opacity: 0; translate: 0 -8px; outline-color: var(--border-field); } 25% { opacity: 1; translate: 0; outline-color: var(--border-field); } 100% { outline-color: transparent; } }
 
@@ -68,15 +91,19 @@ dialog:not([open]) { opacity: 0; translate: var(--from); pointer-events: none; }
 .btn.main.ticked { animation: totick var(--glide) var(--ease); } @keyframes totick { from { width: var(--w); background: var(--brand); border-color: var(--brand); } }
 .btn.main.ticked .i, .toast .won > .i { animation: tickin var(--arrive) var(--ease) both; } @keyframes tickin { from { scale: .3; rotate: -90deg; opacity: 0; } }
 /* A notice comes up from the foot of the page */
-.toast > * { --from: 0 8px; }
+.toast > * { --from: 0 8px; --zoom: 1; }
 /* Wayland comes in from the right and the page makes room; on a small window it slides over the page */
 .workarea > .chat:not(.whole) { animation: chatin var(--arrive) var(--ease); }
 @keyframes chatin { from { margin-right: calc(-1 * var(--cw)); } } @keyframes chatover { from { translate: 100% 0; } }
 @media (max-width: 960px) { .workarea > .chat:not(.whole) { animation-name: chatover; } }
 /* A question that waits its turn */
 .chatlog .waits { animation: open var(--glide) var(--ease); --from: 0 8px; }
+/* The search unrolls out of the field, or the icon, in the top bar and rolls back into it (--cut, from Find.tsx) */
+dialog.finding { --from: 0 0; --cut: inset(-48px round 24px); clip-path: inset(-48px round 24px); transition: opacity var(--glide), clip-path var(--glide) var(--ease), height var(--glide) var(--ease), display var(--glide) allow-discrete, overlay var(--glide) allow-discrete; }
+dialog.finding[open] { animation-name: unroll; } @keyframes unroll { from { opacity: 0; clip-path: var(--cut); } 30% { opacity: 1; } } dialog.finding:not([open]) { clip-path: var(--cut); }
+.hit, .hitgroup { animation: fade var(--glide); }
 /* While Wayland writes, the box holds grey lines where the words will be; the dot on its button beats while it works */
-.next:has(.btn[aria-busy=true]) textarea { animation: wait .8s ease-in-out infinite alternate; }
+.next:has([aria-describedby=draftnote][aria-busy=true]) textarea { animation: wait .8s ease-in-out infinite alternate; } @keyframes wait { to { opacity: .55; } }
 .live:not(.cut) { animation: live .8s ease-out infinite; } @keyframes live { 0% { box-shadow: 0 0 0 0 color-mix(in oklab, currentColor 35%, transparent); } 100% { box-shadow: 0 0 0 9px transparent; } }
 .agentopen.busy > i { animation: wpulse 1.2s ease-in-out infinite; } @keyframes wpulse { 50% { opacity: .35; } }
 :is(.stages .now, .stages.more) b { animation: working 1.6s ease-in-out infinite; } @keyframes working { 50% { opacity: .55; } }
@@ -98,17 +125,32 @@ dialog:not([open]) { opacity: 0; translate: var(--from); pointer-events: none; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--quick); }
 @media (min-width: 861px) {
   /* Named only while a page changes: a named part is a layer of its own, and glass inside it would show sharp words through its blur */
-  :root:active-view-transition .page.record { view-transition-name: person; }
+  :root:not([data-turn=look]):active-view-transition .page.record { view-transition-name: person; }
+  /* The menu is not faded with the page, so its mark is seen once, on its way */
+  :root:not([data-turn=look]):active-view-transition .rail nav { view-transition-name: menu; } ::view-transition-old(menu) { display: none; } ::view-transition-new(menu) { animation: none; }
   ::view-transition-group(person) { overflow: clip; border-radius: 16px; animation-duration: var(--arrive); }
   ::view-transition-old(person), ::view-transition-new(person) { height: 100%; object-fit: none; object-position: 0 0; }
 }
 @media (max-width: 860px) {
-  :root:active-view-transition .pane { view-transition-name: page; }
+  :root:not([data-turn=look]):active-view-transition .pane { view-transition-name: page; }
   :root[data-turn=deeper]::view-transition-old(page) { animation: var(--arrive) var(--ease) both outleft; } :root[data-turn=deeper]::view-transition-new(page) { animation: var(--arrive) var(--ease) both inright; }
   :root[data-turn=back]::view-transition-old(page) { animation: var(--arrive) var(--ease) both outright; } :root[data-turn=back]::view-transition-new(page) { animation: var(--arrive) var(--ease) both inleft; }
 }
 @keyframes outleft { to { translate: -24% 0; opacity: 0; } } @keyframes inright { from { translate: 100% 0; } }
 @keyframes outright { to { translate: 100% 0; } } @keyframes inleft { from { translate: -24% 0; opacity: 0; } }
+/* Another look opens from the switch that was pressed, like a light that is turned on there (theme.tsx says where: --x, --y, and --far to the farthest corner).
+   The new look comes in over the old one behind a wide soft edge. The light lies over both and is added to them, as light is: it brightens what is dark and leaves what is white. It is strongest at the switch and is gone before it reaches the far corner, so no ring is ever seen. */
+@property --open { syntax: '<length>'; inherits: true; initial-value: 0px; }
+:root[data-turn=look]::view-transition { pointer-events: none; animation: dawn var(--dawn) cubic-bezier(.4, 0, .1, 1) both; }
+@keyframes dawn { from { --open: 0px; } to { --open: calc(var(--far) + 480px); } }
+:root[data-turn=look]::view-transition-group(*) { animation: none; } :root[data-turn=look]::view-transition-old(*), :root[data-turn=look]::view-transition-new(*) { animation: none; mix-blend-mode: normal; }
+:root[data-turn=look]::view-transition-new(root) { mask: radial-gradient(circle at var(--x) var(--y), #000 calc(var(--open) - 480px), rgb(0 0 0 / .94) calc(var(--open) - 400px), rgb(0 0 0 / .78) calc(var(--open) - 320px), rgb(0 0 0 / .5) calc(var(--open) - 240px), rgb(0 0 0 / .22) calc(var(--open) - 160px), rgb(0 0 0 / .06) calc(var(--open) - 80px), #0000 var(--open)); }
+.dawnlight { position: fixed; inset: 0; pointer-events: none; view-transition-name: light; }
+:root[data-turn=look]::view-transition-group(light) { mix-blend-mode: plus-lighter; animation: shine var(--dawn) ease-out both;
+  --light: color-mix(in oklab, var(--brand) 40%, #fff); background: radial-gradient(circle at var(--x) var(--y), rgb(from var(--light) r g b / .03) calc(var(--open) - 800px), rgb(from var(--light) r g b / .1) calc(var(--open) - 520px), rgb(from var(--light) r g b / .14) calc(var(--open) - 340px), rgb(from var(--light) r g b / .09) calc(var(--open) - 160px), rgb(from var(--light) r g b / .03) var(--open), #0000 calc(var(--open) + 160px)); }
+@keyframes shine { 0% { opacity: 0; } 15% { opacity: 1; } 85%, 100% { opacity: 0; } }
+/* Every part has its new colours at once, so nothing inside the light is still changing. Only the mark on the switch glides. */
+:root[data-turn=look] body :not(.track, .track *), :root[data-turn=look] body :not(.track, .track *)::before, :root[data-turn=look] body :not(.track, .track *)::after { transition: none; }
 
 /* 3. Somebody asked their device for less motion: everything changes at once. *, does not reach a backdrop, a dropdown's list or what a details holds. */
 @media (prefers-reduced-motion: reduce) {

@@ -132,7 +132,7 @@ function Ask({ last: newest, busy, paused, weekly }: { last: Search | null; busy
       <Field label="Details to look for" hint="For example a date, a style, or the least this one should pay">{(a) => <textarea {...a} rows={2} maxLength={500} value={details} onChange={(e) => setDetails(e.target.value)} />}</Field>
       <div className="workas"><span>You work as</span><Seg label="You work as" value={type} set={setType} options={[['individual', 'Individual'], ['business', 'Company']]} /></div></details></>}
     {plain && weekly}
-    <button className="btn main" type="submit" disabled={paused} aria-disabled={busy || sending || undefined}><Glass aria-hidden className="i" />{busy ? 'Looking…' : sending ? 'Starting…' : 'Find leads'}</button>
+    <button className="btn main" type="submit" disabled={paused} aria-disabled={busy || sending || undefined} aria-busy={sending}><Glass aria-hidden className="i" />{busy ? 'Looking…' : sending ? 'Starting…' : 'Find leads'}</button>
     {!plain && last?.city && <button type="button" className="btn quiet" onClick={back}>Cancel</button>}
   </form>;
 }

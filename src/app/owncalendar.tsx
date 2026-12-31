@@ -41,7 +41,7 @@ export function OwnCalendar() {
       <p>Each day in Wayland then shows the times you are not free.</p>
       <Field label="Private link to your calendar" error={error} hint="In Google Calendar: Settings, your calendar, “Secret address in iCal format”. In Outlook: Settings, Calendar, Shared calendars, Publish a calendar, the ICS link.">{(a) => <input {...a} type="url" inputMode="url" autoComplete="off" spellCheck={false} required minLength={8} maxLength={2000} placeholder="https://" value={link} onChange={(e) => setLink(e.target.value)} />}</Field>
       <p className="hint">Only the start and the end of each entry are read. Never what it is called, where it is or who is in it. Only you see your busy times, and you can disconnect at any time.</p>
-      </div><p className="acts"><button className="btn main" disabled={busy || !link.trim()}>{busy ? 'Reading it' : 'Connect'}</button><button type="button" className="btn quiet" onClick={shut}>Cancel</button></p>
+      </div><p className="acts"><button className="btn main" disabled={busy || !link.trim()} aria-busy={busy}>{busy ? 'Reading it' : 'Connect'}</button><button type="button" className="btn quiet" onClick={shut}>Cancel</button></p>
     </form></div></dialog>
   </div>;
 }

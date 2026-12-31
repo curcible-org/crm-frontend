@@ -69,7 +69,7 @@ Never edit `src/app/tokens.css` yourself. A test compares it with its source.
 ### Light, Dark and Auto
 
 - Auto follows the device and is where everybody starts. The choice is kept on the device, not in the account.
-- `public/theme.js` sets the theme before the first paint. The switch is `Theme` in `src/app/theme.tsx`.
+- `public/theme.js` sets the theme before the first paint. The switch is `Theme` in `src/app/theme.tsx`. The new look opens like a light turned on at the switch that was pressed: a wide soft edge and a faint glow that is added to what is under it, never a ring or a band of colour laid over it; when Auto comes out the same as now, or the device itself changes, nothing moves.
 - Only roles change between themes, never a part. Dark is designed, not inverted: a dark grey ground, stronger light, fills one step lighter.
 
 ## Materials
@@ -137,21 +137,24 @@ Motion answers a press. It shows what changed or where something went. It never 
 | --- | --- | --- |
 | Anything to press | `<button>`, `<a>`, `<summary>` | Colours change in 0.12 s, and it gives a little under the press |
 | A dropdown | `<select>` | With a mouse its list is a float that opens and closes like a menu. On a phone, and in a browser that can't, it is the system's list |
-| A menu | `Menu` | Opens and closes; a sheet on a phone |
-| Something that opens on the page | `<details>` | Opens and closes |
-| Anything else that opens over the page | `Float`, or an element with `popover` | Arrives, leaves, and can't be pressed while it leaves |
-| A form or a question | `Shell`, `<dialog>` | Comes up from below and leaves |
-| One of a few | `Seg`, `<nav className="tabs">` | The mark glides to the next choice |
-| On or off | a button with `aria-pressed` | Colour and knob move together |
+| A menu | `Menu` | Grows out of its button and goes back into it; a sheet on a phone |
+| Something that opens on the page | `<details>` | Makes its room as it opens, so what is under it slides |
+| Anything else that opens over the page | `Float`, or an element with `popover` | Grows, leaves, and can't be pressed while it leaves. Give it a `transform-origin` at its button |
+| A form or a question | `Shell`, `<dialog>` with its parts in `<div className="inner">` | Comes up from below and leaves. When a row, a field or an error comes or goes, it grows or shrinks to its new height (`src/app/follow.ts`); the search and the list under the bell do the same |
+| One of a few | `Seg`, `<nav className="tabs">`, the menu at the side, the bar on a phone, the Settings list | The mark glides to the next choice: its front edge goes first, the back one catches up |
+| On or off | a button with `aria-pressed` | The knob stretches as it slides and lands round. Place it with `left` and `right`, never with a width |
+| A button that waits for the server | `aria-busy` on it, or `Press` | The button is the bar: a lighter part runs along inside it until the answer is there |
+| The last step before something is gone | `Hold` | Fills while it is held, drains back when it is let go early |
 | How far something is | `role="progressbar"` with an `<i>` as wide as it is | The bar grows |
 | An error, "Saved" | `role="alert"`, `role="status"` | Fades in |
-| Waiting for data | `Bones` | Waits a moment, then breathes |
+| Waiting for data | `Bones` | Waits a moment, then a light passes over it. When the real parts are there, that light wipes the shapes away and uncovers them |
 
 - A transition or an animation in another style sheet, or in a component, fails `npm run check`. If a part really needs a moment of its own, it goes in the second half of `motion.css` with a line on what it tells.
-- The times are `--quick` (0.12 s, hover and press), `--glide` (0.2 s, a menu, a mark that glides, everything that leaves) and `--arrive` (0.32 s, a dialog or panel that arrives). No other number, except for what repeats while something is at work.
+- The times are `--quick` (0.12 s, hover and press), `--glide` (0.2 s, a menu, a mark that glides, everything that leaves) and `--arrive` (0.32 s, a dialog or panel that arrives). Three more have one use each: `--lag` (0.06 s, how much later a back edge sets off), `--hold` (0.8 s, how long a delete is held) and `--dawn` (0.9 s, another look for the whole app). No other number, except for what repeats while something is at work.
 - `--ease` for what comes in or changes place. `--from` says from where, when a part comes from another side.
 - `LEAVES` in `src/app/parts.tsx` is `--glide` for the code that takes away what has left.
-- One moment is larger than the others: a draft turning solid.
+- Two moments are larger than the others: a draft turning solid, and the look changing.
+- Left out on purpose, as they would decorate: buttons that lean towards the mouse, things that tilt while they are dragged, shapes that slosh.
 - For a person who asked for less motion everything changes at once. The rule is at the end of `src/app/motion.css`.
 - React takes a thing away at once, so nothing can be seen to leave when a part is written as `{open && ...}`. Use `Float` with `open`.
 
@@ -177,11 +180,12 @@ Use these before making a new one.
 | Plain | `btn` | Another real action beside it |
 | Soft | `btn on` | A button whose thing is open or chosen |
 | Quiet | `btn quiet` | Cancel, skip, close |
-| Danger | `btn danger` | Deleting, removing, disconnecting. Plain, with `text-late` words |
+| Danger | `Hold` | Deleting, removing, disconnecting. Plain, with `text-late` words. Never a `btn danger` of your own: a test refuses it |
 
 - Add `small` for the small size and `icon` for an icon alone, which then needs an `aria-label`.
 - Main first, then plain, then quiet, in a `<p className="acts">`.
 - While it works it is locked and says so with a verb: "Saving". After a send it closes into a tick for 0.7 seconds (`ticked`), and only when the server says it was sent.
+- `Hold` in `src/app/parts.tsx` is the last step before something is gone: `<Hold to="remove Ben" go={...} />` reads "Hold to remove Ben". A mouse or a thumb holds it for 0.8 seconds; the keyboard and a screen reader press it twice, as nobody should have to hold a key. Say above it what goes and what stays.
 - Prefer a usable button that says what is missing over one that can't be pressed.
 
 ### Menu
@@ -258,7 +262,7 @@ Always words, one to three in a badge. One badge on a card, the most urgent one.
 | --- | --- |
 | Set aside, discard a draft, dismiss | At once, with Undo where it can be undone |
 | Send a message | The draft itself is the question |
-| Delete a person, remove a colleague, disconnect a mailbox | Ask once |
+| Delete a person, remove a colleague, disconnect a mailbox | Ask once, and the button is held |
 
 A question names the thing and the act ("Remove this person?"), says in one sentence what goes, and its button repeats the verb. Never "Yes" or "OK".
 

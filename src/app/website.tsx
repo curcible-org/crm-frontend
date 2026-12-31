@@ -1,6 +1,6 @@
 // The form on the studio's website: its settings for an owner, and the doubtful enquiries that a person has to look at.
 import { Unread } from './trouble.tsx';
-import { Press } from './parts.tsx';
+import { Hold, Press } from './parts.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Copy } from 'lucide-react';
 import { HEARD, shortDate, type Channel } from '../core/model.ts';
@@ -63,7 +63,7 @@ function WebsiteForm({ data, set }: { data: WebForm; set: (f: WebForm) => void }
       <Field label="Privacy page" error={x?.privacy_url}>{(a) => <input {...a} type="url" placeholder="https://" value={privacy} onChange={(e) => setPrivacy(e.target.value)} />}</Field>
       <Field label="Other contact" error={x?.elsewhere} hint="Shown when the form is busy">{(a) => <input {...a} maxLength={200} value={elsewhere} onChange={(e) => setElsewhere(e.target.value)} />}</Field>
       <Field label="Websites that embed the form" error={site} hint="One address per line">{(a) => <textarea {...a} rows={2} placeholder="https://www.example.com" value={sites} onChange={(e) => setSites(e.target.value)} />}</Field>
-      <p className="acts"><button className="btn main" type="submit" disabled={f.busy}>{data.on ? 'Save form' : 'Save and open the form'}</button></p></form></>;
+      <p className="acts"><button className="btn main" type="submit" disabled={f.busy} aria-busy={f.busy}>{data.on ? 'Save form' : 'Save and open the form'}</button></p></form></>;
 }
 
 /** One link for each place, so that reports show which one works. Visitors who come by it are not asked. */
@@ -85,5 +85,5 @@ export function HeldOne({ h, read }: { h: Held; read: () => void }) {
     <aside className="reply" aria-label="What to do"><section className="next"><h2 tabIndex={-1}>{h.why.includes('changed') ? 'Add these changes to their enquiry?' : 'Is this a real enquiry?'}</h2><p className="why">Deleted after 30 days.</p>
       <dl><div><dt>Held because</dt><dd>{reasons(h.why).join('. ')}</dd></div><div><dt>Answer by</dt><dd>{BY[h.reply_by]}, {h.address}</dd></div>{h.other && <div><dt>Or by</dt><dd>{h.other}</dd></div>}{h.heard && <div><dt>Found you through</dt><dd>{h.heard}</dd></div>}</dl>
       <p className="acts"><button className="btn main" disabled={busy} onClick={() => void decide(true)}>{h.why.includes('changed') ? 'Add the changes' : 'It is real'}</button>{!sure && <button className="btn" disabled={busy} onClick={() => { setSure(true); focusOn('.heldsure button'); }}>Remove</button>}</p>
-      {sure && <div className="note care heldsure"><div><p><strong>Remove this enquiry?</strong> What was sent is deleted and can’t be brought back.</p><p className="acts"><button className="btn danger" disabled={busy} onClick={() => void decide(false)}>Remove it</button><button className="btn quiet" onClick={() => { setSure(false); focusOn('.next h2'); }}>Keep it</button></p></div></div>}</section></aside></>;
+      {sure && <div className="note care heldsure"><div><p><strong>Remove this enquiry?</strong> What was sent is deleted and can’t be brought back.</p><p className="acts"><Hold to="remove it" disabled={busy} go={() => decide(false)} /><button className="btn quiet" onClick={() => { setSure(false); focusOn('.next h2'); }}>Keep it</button></p></div></div>}</section></aside></>;
 }

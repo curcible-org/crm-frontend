@@ -48,7 +48,7 @@ export function Shell({ name, errors, command, submit, onSubmit, after, onCancel
     <form ref={ref} data-form={name} noValidate onSubmit={(e: FormEvent) => { e.preventDefault(); if (submit) onSubmit(); }}>
       <div className="mid"><FormError text={errors?.form} />{errors?.form === CONFLICT && row && <Changed id={row.id} />}{children}
       {will && <p className="will"><strong>When you save:</strong> {will}</p>}</div>
-      <p className="acts">{submit && <button className="btn main" type="submit" disabled={busy}>{busy ? 'Saving' : submit}</button>}<button className="btn" type="button" onClick={() => { onCancel?.(); shut(); }}>{submit ? back : 'Close'}</button></p>
+      <p className="acts">{submit && <button className="btn main" type="submit" disabled={busy} aria-busy={busy}>{busy ? 'Saving' : submit}</button>}<button className="btn" type="button" onClick={() => { onCancel?.(); shut(); }}>{submit ? back : 'Close'}</button></p>
     </form>
   );
 }

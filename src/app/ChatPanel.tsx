@@ -97,7 +97,7 @@ function Offer({ id, search, busy }: { id: number; search: Wanted; busy?: boolea
     <label className="also"><span>Details to look for</span><textarea rows={2} maxLength={500} disabled={busy} placeholder="Style, season, who to avoid…" value={search.details ?? ''} onChange={(e) => edit(id, { ...search, details: e.target.value })} /></label>
     <div className="workas"><span>You work as</span><Seg label="You work as" value={search.type} set={(t) => { if (!busy) edit(id, { ...search, type: t }); }} options={[['individual', 'Individual'], ['business', 'Company']]} /><small>{search.type === 'individual' ? 'Looks for people first' : 'Looks for businesses first'}</small></div>
     <small>Takes about 4 minutes and uses credits.</small>
-    <div className="acts"><button className="btn main" disabled={busy} onClick={() => begin(id, search)}>{busy ? 'Starting…' : 'Start search'}</button><button className="btn" disabled={busy} onClick={() => decline(id)}>Not now</button></div></section>;
+    <div className="acts"><button className="btn main" disabled={busy} aria-busy={busy} onClick={() => begin(id, search)}>{busy ? 'Starting…' : 'Start search'}</button><button className="btn" disabled={busy} onClick={() => decline(id)}>Not now</button></div></section>;
 }
 /** What a search is doing now, and how many leads it brought. Where it looks is not said. */
 export function Progress({ search, run, brief }: { search: Wanted; run: Run; /** the page already says what is searched */ brief?: boolean }) {

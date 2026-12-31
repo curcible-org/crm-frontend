@@ -6,6 +6,7 @@ import { Bell } from './app/bell.tsx';
 import { ChatPanel } from './app/ChatPanel.tsx';
 import { Find } from './app/Find.tsx';
 import { PageBones } from './app/bones.tsx';
+import { followSizes } from './app/follow.ts';
 import { Forms } from './app/forms.tsx';
 import { Avatar, Head, Mark, Menu, Sub, Toast, todayCount } from './app/parts.tsx';
 import { over, useFound } from './app/found.ts';
@@ -77,7 +78,7 @@ function App({ chat, show }: { chat: boolean; show: (on: boolean) => void }) {
   const places = tabs && <nav className="places" aria-label={`In ${NAV.flat().find((x) => x[0] === here)![1]}`}>{tabs.map(([id, label]) => <a key={id} href={href(id)} aria-current={route.page === id ? 'page' : undefined}>{label}</a>)}</nav>;
   const page = <main onScroll={stays} key={`${route.page}/${['inbox', 'settings'].includes(route.page) ? '' : route.id ?? ''}`}><Failsafe way={route.page !== START && <a className="btn" href={href(START)}>Go to {TITLES[START]}</a>}><PausedNote page={route.page} /><Sub.Provider value={places}>{route.page === 'more' ? <More find={find} /> : Page ? <Suspense fallback={<PageBones page={route.page} title={TITLES[route.page]} head={<Head title={route.page === 'leads' ? 'People' : TITLES[route.page]} sub=" " />} tabs={places} month={kept.get('c:as') === 'month'} />}><Page /></Suspense> : <Trouble whole kind="lost" title="Page not found" acts={<><a className="btn main" href={href(START)}>Go to {TITLES[START]}</a><button className="btn" onClick={find}><Search aria-hidden className="i" />Search</button></>}>The address may have a mistake in it, or the page has moved.</Trouble>}</Sub.Provider></Failsafe></main>;
   // Only what is out of the ordinary shows: a dot on Wayland's own mark, and the words for whoever points at it or listens.
-  const ask = <><span className="wsmark" aria-hidden><Mark size={15} />{now && <i className={`live ${cut ? 'cut' : 'busy'}`} />}</span>Ask Wayland{now && <span className="sr">. Wayland is {now}</span>}</>, tip = now ? `Wayland is ${now}` : undefined;
+  const ask = <><span className="wsmark" aria-hidden><Mark size={15} />{now && <i className={`live ${cut ? 'cut' : 'busy'}`} />}</span><span>Ask<span className="long"> Wayland</span></span>{now && <span className="sr">. Wayland is {now}</span>}</>, tip = now ? `Wayland is ${now}` : undefined;
   return <div className="stage">
     <button className="skip" onClick={() => focusOn('h1')}>Skip to the page</button>
     <div className={`app ${agent ? 'first' : ''} ${beside ? 'withpage' : ''} ${home ? 'whole' : ''}`}>
@@ -105,17 +106,26 @@ function App({ chat, show }: { chat: boolean; show: (on: boolean) => void }) {
   </div>;
 }
 
+followSizes();
+// The mark of a choice glides with its front edge first, so motion.css has to know which way it goes. It is told at the press and forgets it after, as a key or the browser's Back can change the choice too.
+document.addEventListener('click', (e) => {
+  const to = (e.target as Element).closest<HTMLElement>(':is(.seg, .tabs, nav.places, .rail nav, .bottombar, .setlist) > *'), row = to?.parentElement, now = row?.querySelector<HTMLElement>(':scope > :is([aria-pressed=true], [aria-current])');
+  if (!to || !row || !now || now === to) return;
+  row.dataset.way = to.offsetLeft !== now.offsetLeft ? (to.offsetLeft > now.offsetLeft ? 'on' : 'back') : to.offsetTop > now.offsetTop ? 'down' : 'up';
+  setTimeout(() => delete row.dataset.way, 400);
+}, true);
+
 // A link from an email or an invitation has a secret in the address. It is read once and taken out at once,
 // so it is not kept in the history, in a bookmark or on a shared screen.
-const letter = { token: '', invite: '', note: '' };
+const letter = { token: '', /** the link came after signing up with an invitation */ join: false, invite: '', note: '' };
 const take = () => {
-  const p = new URLSearchParams(location.hash.replace(/^#\/?/, '')), [, page, secret] = /^#\/(new-password|invite)\/(.+)$/.exec(location.hash) ?? [];
+  const p = new URLSearchParams(location.hash.replace(/^#\/?/, '')), [, page, secret] = /^#\/(new-password|join|invite)\/(.+)$/.exec(location.hash) ?? [];
   const out = (hash: string) => history.replaceState(null, '', `${location.pathname}${hash}`);
   if (page === 'invite') { letter.invite = plain(secret); out('#/invite'); }
-  else if (page) { letter.token = plain(secret); out('#/new-password'); }
+  else if (page) { letter.token = plain(secret); letter.join = page === 'join'; out('#/new-password'); }
   else if (p.has('error') || p.has('error_code')) { letter.note = 'This link does not work any more. Ask for a new one.'; out('#/sign-in'); }
   // A new account and a forgotten password both lead to choosing one.
-  else if (p.has('access_token')) { letter.token = p.get('access_token')!; out('#/new-password'); }
+  else if (p.has('access_token')) { letter.token = p.get('access_token')!; letter.join = new URLSearchParams(location.search).has('join'); out('#/new-password'); }
 };
 const plain = (x: string) => { try { return decodeURIComponent(x); } catch { return x; } };
 const read = (): Route => { take(); const [page, id] = location.hash.replace(/^#\/?/, '').split('/'); return { page, id: id ? plain(id) : undefined }; };

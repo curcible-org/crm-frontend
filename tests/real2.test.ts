@@ -22,7 +22,7 @@ if (REAL) {
 }
 const stamp = Date.now().toString(36), password = `practice-${stamp}`, key = () => crypto.randomUUID(), line = (text: string, amount: string, less = false): Typed => ({ text, amount, less });
 /** The password is chosen with the link, which a server for development gives at once. */
-const signUp = async (body: { name: string; email: string; studio?: string; invite?: string }) => { const { link } = await post<{ link: string }>('/auth/sign-up', body); await post('/auth/new-password', { access_token: link.split('/').at(-1), password }); };
+const signUp = async ({ studio, ...body }: { name: string; email: string; studio?: string; invite?: string }) => { const { link } = await post<{ link: string }>('/auth/sign-up', body); await post('/auth/new-password', { access_token: link.split('/').at(-1), join: !!body.invite, studio, password }); };
 async function studio(tag: string) {
   jar = ''; await signUp({ name: 'Rae Lin', email: `${tag}-${stamp}@example.com`, studio: `${tag} ${stamp}` }); setWorkspace((await get<any>('/me')).workspace.id);
   await put('/workspace', { services: ['wedding', 'family_portraits'], timezone: 'America/Toronto' }); const sync = new Sync(); await sync.refresh();

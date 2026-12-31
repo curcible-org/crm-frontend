@@ -55,6 +55,6 @@ function Card({ a, item, row }: { a: Action; item: number; row: Row }) {
     </>}
     {a.kind === 'close' && <Picks label="Why it ended" options={LOST} value={x.text} set={(text) => put({ text })} error={bad?.reason} />}
     {nobody && <p className="hint">You will look after {who}.</p>}
-    <div className="acts"><button className="btn main" type="submit" disabled={f.busy}>{f.busy ? 'Saving' : 'Save'}</button><button type="button" className="btn" disabled={f.busy} onClick={() => settle(item, a.id, { gone: true }, `The user did not want this saved: ${title}, about ${who}.`)}>Not now</button></div>
+    <div className="acts"><button className="btn main" type="submit" disabled={f.busy} aria-busy={f.busy}>{f.busy ? 'Saving' : 'Save'}</button><button type="button" className="btn" disabled={f.busy} onClick={() => settle(item, a.id, { gone: true }, `The user did not want this saved: ${title}, about ${who}.`)}>Not now</button></div>
   </form>;
 }

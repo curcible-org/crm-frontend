@@ -101,16 +101,16 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
       const inv = body.invite && Object.values(spaces).flatMap((s) => s.invites.map((i) => ({ s, i }))).find((x) => x.i.token === body.invite);
       if (body.invite && !inv) refuse(404, 'This invitation does not work any more.'); if (users.some((u) => u.email === body.email.toLowerCase())) refuse(400, 'There is already an account with this email. Sign in instead.');
       const u: Any = { id: id('u'), name: body.name, email: body.email.toLowerCase(), password: null, first: true, link: id('link'), invite: inv?.i.token }; users.push(u);
-      if (!inv) { u.at = id('s'); spaces[u.at] = space(u.at, { name: body.studio }, blank(), [member(id('m'), u.id, body.name, 'owner', '')]); }
-      return { status: 'confirm_email', link: `http://x/#/new-password/${u.link}` };
+      return { status: 'confirm_email', link: `http://x/#/${inv ? 'join' : 'new-password'}/${u.link}` };
     }
     if (path === '/auth/reset') return {};
     if (path === '/auth/link' || path === '/auth/new-password') {
       const u = body.access_token === 'good' ? users[0] : users.find((x) => x.link && x.link === body.access_token) ?? refuse(400, 'This link has ended. Ask for a new one.');
-      const s = u.invite && Object.values(spaces).find((x) => x.invites.some((i) => i.token === u.invite));
+      const s = body.join && u.invite && Object.values(spaces).find((x) => x.invites.some((i) => i.token === u.invite));
       if (path === '/auth/link') return { email: u.email, first: !!u.first, joins: s ? s.w.name : null };
       strong(); const inv = s && s.invites.find((i: Any) => i.token === u.invite);
       if (inv) { u.at = s.w.id; s.team.push({ ...member(id('m'), u.id, u.name, inv.role, ''), shoots: inv.shoots }); s.invites = s.invites.filter((x: Any) => x !== inv); s.version++; }
+      else if (u.first && !body.join) { if (!body.studio) refuse(422, 'Enter the name of your business.'); u.name = body.name || u.name; u.at = id('s'); spaces[u.at] = space(u.at, { name: body.studio }, blank(), [member(id('m'), u.id, u.name, 'owner', '')]); }
       Object.assign(u, { password: body.password, first: false, link: '', invite: '' }); start(u); return { status: 'signed_in' };
     }
     const given = () => Object.values(spaces).find((x) => x.invites.some((i) => i.token === body.token)) ?? refuse(404, 'This invitation does not work any more.');

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 
 /** What stands in a page's place while it is on its way: grey shapes inside the page's own containers, so the page keeps its form and nothing jumps when the real parts arrive. */
 export type Shape = 'rows' | 'today' | 'inbox' | 'cards' | 'table' | 'board' | 'week' | 'month' | 'due' | 'reports' | 'settings' | 'record' | 'person' | 'line' | 'figures' | 'few' | 'notes' | 'form' | 'step';
@@ -52,8 +52,29 @@ const DRAW: Record<Shape, () => ReactNode> = {
   form: () => <div className="bonecol wide">{times(2, (i) => <span className="bonecol" key={i}><B w={120 + i * 48} /><B h={40} /></span>)}<B c="pill" w={128} h={40} /></div>,
 };
 
+/** The bones hand over to what they stood for: a copy of them stays above it for one sweep of the light, which wipes them away and uncovers the real parts (data-goes and data-comes in motion.css). */
+function handOver(bones: HTMLElement) {
+  const room = bones.parentElement, before = new Set(room?.children), copy = bones.cloneNode(true) as HTMLElement, { offsetLeft: left, offsetTop: top, offsetWidth: width, offsetHeight: height } = bones;
+  // React takes the bones away and puts the parts in right after this.
+  queueMicrotask(() => {
+    const came = room?.isConnected && !bones.isConnected ? [...room.children].filter((x) => !before.has(x)) : [];
+    if (!room || !came.length) return;
+    copy.dataset.goes = ''; copy.inert = true; copy.removeAttribute('role'); Object.assign(copy.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
+    for (const x of came) x.setAttribute('data-comes', '');
+    room.append(copy);
+    copy.addEventListener('animationend', (e) => { if (e.target !== copy) return; copy.remove(); for (const x of came) x.removeAttribute('data-comes'); });
+  });
+}
 /** `what` is said to a screen reader once. Without it the shapes are decoration beside another status. */
-export const Bones = ({ shape = 'rows', what }: { shape?: Shape; what?: string }) => <div className={`bones b-${shape}`} role={what ? 'status' : undefined}>{what && <span className="sr">Reading {what}</span>}<div aria-hidden>{DRAW[shape]()}</div></div>;
+export function Bones({ shape = 'rows', what }: { shape?: Shape; what?: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = box.current!, born = performance.now();
+    // What is there almost at once, or is out of sight, never showed its bones, so there is nothing to hand over.
+    return () => { if (performance.now() - born > 160 && el.offsetWidth && !matchMedia('(prefers-reduced-motion: reduce)').matches) handOver(el); };
+  }, []);
+  return <div ref={box} className={`bones b-${shape}`} role={what ? 'status' : undefined}>{what && <span className="sr">Reading {what}</span>}<div aria-hidden>{DRAW[shape]()}</div></div>;
+}
 
 const TABS = <nav className="tabs" aria-hidden style={{ overflow: 'hidden' }}>{[96, 120, 84, 104].map((w) => <B key={w} c="pill" w={w} h={32} />)}</nav>;
 const TOOLS = <div className="tools" aria-hidden><B c="pill" w={320} h={40} /><B c="pill" w={128} h={40} /><B c="pill" w={128} h={40} /></div>;

@@ -136,8 +136,12 @@ export function Menu({ label, children, className = '' }: { label: ReactNode; ch
     const list = box.current?.querySelector<HTMLElement>('.menulist'); if (!list || !box.current?.open) return;
     if (list instanceof HTMLDialogElement) { if (!list.open) { list.showModal(); list.querySelector<HTMLElement>('button, a')?.focus(); } return; }
     list.style.left = list.style.right = '';
-    const at = list.getBoundingClientRect(), page = (list.closest('.stage') ?? document.documentElement).getBoundingClientRect(), short = page.left + 12 - at.left, over = at.right - (page.right - 12), hangs = list.offsetParent!.getBoundingClientRect();
-    if (short > 0 || over > 0) { list.style.right = 'auto'; list.style.left = `${at.left - hangs.left + (short > 0 ? short : -over)}px`; }
+    // The offsets are those of the full size: the list is still growing now.
+    const hangs = list.offsetParent!.getBoundingClientRect(), left = hangs.left + list.offsetLeft, page = (list.closest('.stage') ?? document.documentElement).getBoundingClientRect(), short = page.left + 12 - left, over = left + list.offsetWidth - (page.right - 12);
+    if (short > 0 || over > 0) { list.style.right = 'auto'; list.style.left = `${left - hangs.left + (short > 0 ? short : -over)}px`; }
+    // It grows out of the middle of its button.
+    const b = box.current.querySelector('summary')!.getBoundingClientRect(), within = (x: number, most: number) => `${Math.max(0, Math.min(most, x))}px`;
+    list.style.transformOrigin = `${within(b.left + b.width / 2 - hangs.left - list.offsetLeft, list.offsetWidth)} ${within(b.top + b.height / 2 - hangs.top - list.offsetTop, list.offsetHeight)}`;
   };
   return <details ref={box} className={`menu ${className}`} onToggle={(e) => { if (e.target === e.currentTarget) place(); /* not the toggle of the sheet inside it */ }}><summary id={id}>{label}</summary><List className="menulist" {...(sheet && { 'aria-labelledby': id, onClose: () => setTimeout(() => { if (box.current) box.current.open = false; }, LEAVES) })} onClick={(e) => {
     const list = e.currentTarget, at = (e.target as HTMLElement).closest('button:not([data-stay]), a'); if (!box.current) return;
@@ -170,6 +174,17 @@ export function Press({ go, children, ...rest }: { go: () => Promise<unknown> } 
   const [busy, setBusy] = useState(false), here = useRef(true);
   useEffect(() => () => { here.current = false; }, []);
   return <button type="button" {...rest} disabled={busy || rest.disabled} aria-busy={busy || undefined} onClick={async () => { setBusy(true); try { await go(); } finally { if (here.current) setBusy(false); } }}>{children}</button>;
+}
+/** How long a delete is held: --hold in motion.css. */
+export const HELD = 800;
+/** The last step before something is gone. With a mouse or a thumb it is held until it is full, and let go early it drains back. The keyboard and a screen reader press it twice, as nobody should have to hold a key. */
+export function Hold({ to, go, className = '', ...rest }: { /** what it does, after "Hold to" */ to: string; go: () => unknown } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'>) {
+  const [held, setHeld] = useState(false), [twice, setTwice] = useState(false), [busy, setBusy] = useState(false), t = useRef(0), here = useRef(true), again = `Press again to ${to}`;
+  useEffect(() => { here.current = true; return () => { here.current = false; clearTimeout(t.current); }; }, []);
+  const drain = () => { clearTimeout(t.current); setHeld(false); }, run = async () => { drain(); setTwice(false); setBusy(true); try { await go(); } finally { if (here.current) setBusy(false); } };
+  return <><button type="button" {...rest} className={`btn danger hold ${className}`} disabled={busy || rest.disabled} aria-busy={busy || undefined} data-held={held ? '' : undefined} onContextMenu={(e) => e.preventDefault()}
+    onPointerDown={(e) => { if (e.button) return; drain(); setHeld(true); t.current = window.setTimeout(() => void run(), HELD); }} onPointerUp={drain} onPointerLeave={drain} onPointerCancel={drain}
+    onClick={(e) => { if (e.detail) return; /* a mouse or a thumb */ if (twice) void run(); else setTwice(true); }} onBlur={() => { drain(); setTwice(false); }}>{twice ? again : `Hold to ${to}`}</button><span className="sr" role="status">{twice && again}</span></>;
 }
 /** "Saved" beside the thing that was changed, for a moment, in place of a message at the foot of the page. */
 export function useSaved(): [string, (what: string) => void] { const [at, set] = useState(''); useEffect(() => { if (!at) return; const t = setTimeout(() => set(''), 2500); return () => clearTimeout(t); }, [at]); return [at, set]; }

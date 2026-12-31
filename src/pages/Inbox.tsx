@@ -52,7 +52,7 @@ function Place({ m }: { m: Stray }) {
         {maybe.length > 0 && <fieldset className="when"><legend>It mentions something about</legend>{maybe.map(choice)}</fieldset>}
         <Field label={maybe.length ? 'Or find someone else' : 'Find the customer'}>{(x) => <input {...x} type="search" placeholder="Name or event" value={q} onChange={(v) => setQ(v.target.value)} />}</Field>
         {found.length > 0 && <fieldset className="when"><legend className="sr">Found</legend>{found.map(choice)}</fieldset>}
-        <p className="acts"><button className="btn main" type="submit" disabled={f.busy}>Add to this customer</button></p>
+        <p className="acts"><button className="btn main" type="submit" disabled={f.busy} aria-busy={f.busy}>Add to this customer</button></p>
       </form>
       <p className="acts sec"><button className="btn" onClick={() => { kept.set('add:via', m.channel); kept.set('add:address', m.from); kept.set('add:words', m.text); kept.set('add:stray', m.id); open('add'); }}>New enquiry from this</button><button className="btn" onClick={away}>Not a customer</button></p></section></aside>
   </>;

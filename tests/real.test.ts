@@ -19,7 +19,7 @@ if (REAL) {
 type Me = { user: { email: string }; workspace: { id: string; name: string }; workspaces: { id: string }[] };
 const now = Date.now().toString(36), password = `practice-${now}`, key = () => crypto.randomUUID();
 /** The password is chosen with the link, which a server for development gives at once. */
-const signUp = async (body: { name: string; email: string; studio?: string; invite?: string }) => { const { link } = await post<{ link: string }>('/auth/sign-up', body); await post('/auth/new-password', { access_token: link.split('/').at(-1), password }); };
+const signUp = async ({ studio, ...body }: { name: string; email: string; studio?: string; invite?: string }) => { const { link } = await post<{ link: string }>('/auth/sign-up', body); await post('/auth/new-password', { access_token: link.split('/').at(-1), join: !!body.invite, studio, password }); };
 const refused = (status: number) => (e: unknown) => e instanceof ApiError && e.status === status;
 
 test('every request of the pages is understood by the real backend', only, async (t) => {
