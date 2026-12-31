@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 import { keyOf, wrong } from '../src/core/typed.ts';
 import { usualTime, type Run } from '../src/app/found.ts';
 import { TODAY } from '../src/core/model.ts';
+import { blockedWay, customers, phoneToCall } from '../src/core/customers.ts';
+import { leadsFor } from '../src/core/studio.ts';
+import { makeStudio } from './sample.ts';
 
 test('a field says what cannot be right about what was typed, and nothing about an empty box', () => {
   assert.equal(wrong({ value: '', type: 'email', validity: { valid: true } }), '');
@@ -34,4 +37,17 @@ test('a search says how long one usually takes only when one has finished', () =
   assert.equal(usualTime([run('running', '2031-01-01T10:00:00Z', null), run('failed', '2031-01-01T09:00:00Z', '2031-01-01T09:00:05Z')]), '', 'a failed one says nothing about a good one');
   assert.equal(usualTime([run('completed', '2031-01-01T10:00:00Z', '2031-01-01T10:00:40Z')]), 'under a minute');
   assert.equal(usualTime([run('completed', '2031-01-01T10:00:00Z', '2031-01-01T10:03:10Z'), run('completed', '2031-01-01T08:00:00Z', '2031-01-01T08:02:50Z'), run('completed', '2031-01-01T07:00:00Z', '2031-01-01T07:09:00Z')]), 'about 3 minutes');
+});
+
+test('a number marked do not contact is never offered for a call, also when the enquiry came by email', () => {
+  const s = makeStudio(), c = [...customers(s).values()].find((x) => !x.ways.some((w) => blockedWay(s, w)) && x.ways.some((w) => w.kind === 'phone') && x.parts.some((p) => !p.closed))!;
+  const phone = c.ways.find((w) => w.kind === 'phone')!.address, e = s.events.find((x) => x.id === c.parts.find((p) => !p.closed)!.event.id)!, rowOf = (st: typeof s) => leadsFor(st).find((l) => l.id === e.id)!.row!;
+  // both ways are on file, and this enquiry came by email
+  Object.assign(e, { channel: 'email', address: 'someone@example.com' });
+  s.contacts.find((x) => x.id === c.id)!.ways = [{ id: 'w1', kind: 'phone', address: phone }, { id: 'w2', kind: 'email', address: 'someone@example.com' }];
+  const free = structuredClone(s);
+  assert.equal(phoneToCall(free, rowOf(free)), phone, 'a number nobody blocked can be called');
+  const stopped = structuredClone(s); stopped.restrictions.push({ ...(stopped.restrictions[0] ?? {}), channel: 'phone', address: phone } as (typeof s.restrictions)[number]);
+  assert.equal(rowOf(stopped).blocked, null, 'the enquiry itself, by email, is not blocked');
+  assert.equal(phoneToCall(stopped, rowOf(stopped)), '', 'and still the blocked number is not offered');
 });

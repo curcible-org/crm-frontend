@@ -12,7 +12,7 @@ import { Opportunities, Order, useOrder } from '../app/Opportunities.tsx';
 import { eventOf, first, kept, nameOf, sourceOf, stageOf, stepOf, toCheck, town } from '../app/reallead.ts';
 import { useAgent, useMe } from '../app/session.ts';
 import { focusOn, useKept, useStore } from '../app/store.tsx';
-import { customers } from '../core/customers.ts';
+import { phoneToCall } from '../core/customers.ts';
 import { digits } from '../core/rules.ts';
 
 const NOUN: { [view: string]: [string, string] } = { found: ['opportunity', 'opportunities'], enquiries: ['enquiry', 'enquiries'], unassigned: ['unassigned lead', 'unassigned leads'], partners: ['partner', 'partners'], archived: ['archived lead', 'archived leads'] };
@@ -28,7 +28,7 @@ const asRow = (l: FoundLead): Lead => ({ id: l.id, open: l.id, name: nameOf(l), 
 function Quick({ l }: { l: Lead }) {
   const { state, open, go } = useStore(), row = l.row, e = row?.event, id = l.open;
   if (!row || !e || !id) return null;
-  const phone = row.blocked ? '' : customers(state).get(e.contactId ?? '')?.ways.find((w) => w.kind === 'phone')?.address ?? (e.channel !== 'email' && e.channel !== 'public' ? e.address ?? '' : '');
+  const phone = phoneToCall(state, row);
   return <span className="quick" onClick={(x) => x.stopPropagation()}>
     {!row.blocked && e.stage !== 'booked' && <button type="button" tabIndex={-1} title="Answer" aria-label={`Answer ${l.name}`} onClick={() => { go('record', id); focusOn('.next h2'); }}><Reply aria-hidden className="i" /></button>}
     <button type="button" tabIndex={-1} title="Remind me" aria-label={`Set a reminder about ${l.name}`} onClick={() => open('remind', row)}><Bell aria-hidden className="i" /></button>
