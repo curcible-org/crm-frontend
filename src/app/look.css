@@ -331,6 +331,8 @@ button.wsum:hover { background: var(--card-hi); } .wsum > span:nth-child(2) { fl
 /* 10. Small screens: what the pages above still need at phone width */
 @container frame (max-width: 860px) {
   .head { flex-wrap: wrap; } .head > div:first-child { flex: 1 1 100%; }
+  /* The top bar already says this page's name: only a screen reader gets it again, and an empty line does not stay behind */
+  .head.named h1, .head.named > div:first-child:not(:has(.titlerow, p:not(.sr))) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .head.named:not(:has(.titlerow, p:not(.sr), .acts)) { margin: 0; }
   /* The top bar already says Inbox */
   .talks .head > div:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .talks .head { min-height: 0; padding: 0; border: 0; }
   .rec .pvhead { position: relative; } .rec .pvmain, .rec .pvside { padding: 16px; }
