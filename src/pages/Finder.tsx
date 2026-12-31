@@ -8,6 +8,7 @@ import { service, words, serviceCode, SERVICES, sourceName } from '../app/leadch
 import { Progress } from '../app/ChatPanel.tsx';
 import { Brief, Decide, Opportunities, Order, useOrder } from '../app/Opportunities.tsx';
 import { Empty, Head, Ready, Seg, openFirst } from '../app/parts.tsx';
+import { Bones } from '../app/bones.tsx';
 import { Field, FormError, useErrorFocus } from '../app/forms.tsx';
 import { LISTS, first, listOf, seen, sourceOf, titleOf } from '../app/reallead.ts';
 import { useAgent, useMe, whenAt } from '../app/session.ts';
@@ -36,7 +37,7 @@ export function Finder() {
     {/* How the last search went, in a few words beside the title. The whole of it is one press away, under Searches. */}
     <Head title="Find customers" sub={leads ? `${left} ${left === 1 ? 'lead' : 'leads'} to check` : ' '} aside={runs[0] && <span role="status"><button type="button" className={`badge runstate ${running ? 'accent' : bad(runs[0]) ? 'warn' : ''}`} title="See the searches" onClick={() => { setTab('runs'); setTimeout(() => document.querySelector('.allleads')?.scrollIntoView({ block: 'start' }), 60); }}>{running ? <><LoaderCircle aria-hidden className="i spin" />Searching{running.search && ` ${running.search.city}`}</> : <>{bad(runs[0]) && <TriangleAlert aria-hidden className="i" />}Last search: {short(runs[0])}</>}</button></span>} />
     {agent && searches?.paused && <p className="note care" role="status">{searches.paused}{searches.saved?.some((s) => s.every !== 'off') && ' Saved searches wait until then too.'}</p>}
-    {!agent ? null : searches ? <Ask last={nextSearch(w, runs)} busy={!!running} paused={!!searches.paused} /> : !offline && <div className="reading" role="status"><span className="sr">Reading your searches</span><i /></div>}
+    {!agent ? null : searches ? <Ask last={nextSearch(w, runs)} busy={!!running} paused={!!searches.paused} /> : !offline && <Bones shape="line" what="your searches" />}
     {agent && searches && <p className="meter"><strong>{usd(searches.spent_usd)} of {usd(searches.allowance_usd)}</strong> used this month.{searches.unknown_cost_runs > 0 && ` ${searches.unknown_cost_runs} ${searches.unknown_cost_runs === 1 ? 'search' : 'searches'} did not report a cost, so the most ${searches.unknown_cost_runs === 1 ? 'it' : 'they'} could have cost is set aside.`}{searches.allowance_usd < me.workspace.allowance_usd && running && ' Some is set aside for the search that is running.'}{searches.allowance_usd < me.workspace.allowance_usd && !running && (!searches.unknown_cost_runs || me.workspaces.filter((x) => x.role === 'owner').length > 1) && ` Your setting is ${usd(me.workspace.allowance_usd)}, but the owner’s businesses together have less left this month.`}{me.workspace.role === 'owner' && <> <a className="link" href={href('settings', 'studio')} aria-label="Change the allowance">Change</a></>}</p>}
     {agent && searches && w.role === 'owner' && w.allowance_usd > 0 && <Weekly saved={searches.saved ?? []} search={nextSearch(w, runs)} most={w.allowance_usd} />}
     {/* The ones that need a look now: one row of small cards that scrolls sideways, so it has the same height for three leads or thirty. */}

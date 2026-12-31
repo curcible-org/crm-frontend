@@ -14,7 +14,7 @@ export function FollowUps() {
   const groups: [string, string, Due[]][] = [['late', 'Late', late], ...days.map((d): [string, string, Due[]] => [d, d === TODAY ? 'Today' : d === TOMORROW ? 'Tomorrow' : longDate(d), list.filter((p) => p.day === d)]), ['later', `After ${shortDate(days[13])}`, later], ['held', 'Do not contact', held]];
   return <div className="page follow">
     <Head title="Coming up" sub={load === 'ready' ? [[late.length, 'late'], [list.filter((p) => p.day === TODAY).length, 'for today'], [list.filter((p) => p.day > TODAY).length, 'coming up']].filter(([n]) => n).map(([n, w]) => `${n} ${w}`).join(', ') || 'Nothing planned' : ' '}><Seg label="Whose follow-ups" value={whose} set={setWhose} options={[['all', 'Everyone’s'], ['mine', 'Mine']]} /></Head>
-    <Ready what="follow-ups">
+    <Ready what="follow-ups" shape="due">
       <ol className="strip" aria-label="The next two weeks">{days.map((d) => { const n = list.filter((p) => p.day === d).length; return <li key={d} className={d === TODAY ? 'is' : ''}>{n ? <button onClick={() => focusOn(`[data-day="${d}"]`)}><span>{weekday(d)}</span> <b>{dayNum(d)}</b> <strong>{n}<span className="sr"> due</span></strong></button> : <span className="off"><span>{weekday(d)}</span><b>{dayNum(d)}</b></span>}</li>; })}</ol>
       {!list.length && !held.length && <Empty title={whose === 'mine' ? 'Nothing is due from you' : 'No follow-ups are set'}>{whose === 'mine' ? 'Someone else may still have follow-ups.' : 'Reminders you set appear here on their day.'}</Empty>}
       {groups.map(([id, title, rows]) => rows.length > 0 && <Day key={id} id={id} title={title} rows={rows} />)}

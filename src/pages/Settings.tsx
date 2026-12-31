@@ -48,7 +48,7 @@ export function Settings() {
   const place = GROUPS.find((g) => g[0] === at)!;
   return <div className={`page settings ${route.id ? 'one' : ''}`}><Head title="Settings" sub="Six places. Each one opens as a single page." />
     {route.id !== 'setup' && <SetupLine />}
-    <Ready what="settings"><div className="setg">
+    <Ready what="settings" shape="settings"><div className="setg">
       <nav className="card setlist" aria-label="Settings">{GROUPS.map(([id, name, sub, , I]) => <a key={id} className="setnav" href={href('settings', id)} aria-current={id === at ? 'page' : undefined}><span className="prepic"><I aria-hidden className="i" /></span><span><strong>{name}</strong><small>{sub}</small></span><ChevronRight aria-hidden className="i" /></a>)}</nav>
       <div className="setbody">
         <a className="btn small quiet backset" href={href('settings')}><ArrowLeft aria-hidden className="i" />Settings</a>

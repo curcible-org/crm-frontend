@@ -1,4 +1,5 @@
 // The component library. Every page is built from these. Looks live in app.css, meaning lives here.
+import { Bones, type Shape } from './bones.tsx';
 import { Component, createContext, useContext, useEffect, useRef, type KeyboardEvent as Pressed, type ReactNode } from 'react';
 import { Ban, Bell, Check, ChevronLeft, ChevronRight, Mail, Megaphone, MessageSquare, Phone, TriangleAlert, UserPlus, X, type LucideIcon } from 'lucide-react';
 import { aTrade, counted, TODAY, dayNum, daysBetween, eventDate, month, shortDate, weekday, type Channel } from '../core/model.ts';
@@ -130,9 +131,9 @@ export function Nothing() {
 }
 export const Empty = ({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) => <div className="nothing"><h2>{title}</h2>{children && <p>{children}</p>}{action}</div>;
 /** One place decides whether the page can be trusted: still reading, could not read, or ready. */
-export function Ready({ what, children }: { what: string; children: ReactNode }) {
+export function Ready({ what, shape, children }: { what: string; /** the form this part of the page has, drawn in grey while it is read */ shape?: Shape; children: ReactNode }) {
   const { load, again } = useStore();
-  if (load === 'loading') return <div className="reading" role="status"><span className="sr">Reading {what}</span>{[0, 1, 2, 3, 4, 5].map((i) => <i key={i} />)}</div>;
+  if (load === 'loading') return <Bones shape={shape} what={what} />;
   if (load === 'failed') return <div className="nothing" role="alert"><h2>Could not read {what}</h2><p>The server is not answering. Nothing was changed.</p><button className="btn main" onClick={again}>Try again</button></div>;
   return children;
 }

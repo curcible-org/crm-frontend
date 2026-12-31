@@ -50,7 +50,7 @@ export function Today() {
         {tabs && <div className="acts">{tabs}</div>}
       </header>
       {did.fresh.length > 0 && (agent ? <button className="wsum" onClick={seeDid}>{away}<span className="see">See what it did<ChevronRight aria-hidden className="i" /></span></button> : <p className="wsum" role="status">{away}</p>)}
-      <Ready what="today’s plan">{!lines.length && <SetupLine />}
+      <Ready what="today’s plan" shape="today">{!lines.length && <SetupLine />}
         {<div className="qgrid">
           <section className="card qneed" aria-label="Needs you">
             <header className="cardhead"><div><h2>Needs you</h2><span>{todo.length ? `${todo.length} left, most urgent first` : lines.length ? 'Nobody to write to' : 'All done'}</span></div>{cur && todo.length > 1 && <span className="qbar" aria-hidden>{todo.slice(0, 12).map((l) => <i key={l.key} className={l === cur ? 'now' : ''} />)}</span>}</header>
