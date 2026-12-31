@@ -3,7 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 import { BellOff, BellRing } from 'lucide-react';
 import { get, post, said } from './api.ts';
 import { useStore } from './store.tsx';
+import { Bones } from './bones.tsx';
 import { askAgain } from './notices.ts';
+import { LEAVES } from './forms.tsx';
 
 const able = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const device = async () => (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
@@ -28,9 +30,9 @@ export function OfferAlerts({ page }: { page: string }) {
   }, [page === 'settings']);
   useEffect(() => { const d = box.current; if (key && d && !d.open) d.showModal(); }, [key]);
   if (!key) return null;
-  const no = () => { later(); setKey(''); };
-  const on = async () => { setBusy(true); try { say(await turnOn(key)); setKey(''); } catch (e) { setBlocked(e instanceof Error && e.message ? e.message : said(e)); } finally { setBusy(false); } };
-  return <dialog ref={box} className="form offer" aria-labelledby="offer-t" onClose={no} onClick={(e) => { if (e.target === box.current) no(); }}><div className="inner">
+  const no = () => box.current?.close();
+  const on = async () => { setBusy(true); try { say(await turnOn(key)); no(); } catch (e) { setBlocked(e instanceof Error && e.message ? e.message : said(e)); } finally { setBusy(false); } };
+  return <dialog ref={box} className="form offer" aria-labelledby="offer-t" onClose={() => { later(); setTimeout(() => setKey(''), LEAVES); }} onClick={(e) => { if (e.target === box.current) no(); }}><div className="inner">
     <span className="offerpic"><BellRing aria-hidden className="i" /></span><h2 id="offer-t">Never miss an enquiry</h2><p role="status">{blocked || 'Get an alert on this device when somebody writes.'}</p>
     <button className="btn main" disabled={busy} onClick={() => void on()}>{blocked ? 'Try again' : 'Turn on alerts'}</button><button className="btn quiet" onClick={no}>Not now</button></div></dialog>;
 }
@@ -44,7 +46,7 @@ export function PhoneAlerts() {
   const phone = /iPhone|iPad/.test(navigator.userAgent), standing = matchMedia('(display-mode: standalone)').matches;
   return <>
     <p>An alert when a new enquiry or an answer by email comes in. It only says that something is waiting, never who wrote.</p>
-    {!data ? failed ? <p>Could not read this. <button className="link" onClick={load}>Try again</button></p> : <p role="status">Reading your alerts</p> : !data.key ? <p className="note" role="status">Alerts are not set up on this server yet.</p>
+    {!data ? failed ? <p>Could not read this. <button className="link" onClick={load}>Try again</button></p> : <Bones shape="form" what="your alerts" /> : !data.key ? <p className="note" role="status">Alerts are not set up on this server yet.</p>
       : !able() ? <p className="note" role="status">{phone && !standing ? 'On an iPhone or iPad, add the app to your home screen first and open it from there.' : 'This browser cannot get alerts.'}</p>
       : <p className="acts">{here ? <button className="btn" disabled={busy} onClick={() => void off(false)}><BellOff aria-hidden className="i" />Switch off on this device</button> : <button className="btn main" disabled={busy} onClick={() => void on()}><BellRing aria-hidden className="i" />Switch on for this device</button>}{data.devices > (here ? 1 : 0) && <button className="btn" disabled={busy} onClick={() => void off(true)}>Switch off everywhere</button>}</p>}
     {!standing && <><h3>Put the app on your phone</h3><p>iPhone: open this page in Safari, press Share, then Add to Home Screen. Android: open the menu in Chrome, then Add to Home screen.</p></>}</>;

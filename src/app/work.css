@@ -2,8 +2,6 @@
    It comes last and only sets how the shared parts look. Where things go is in app.css and stage2.css.
    A phone keeps its full-width lists and large targets, so panels begin above 720px. */
 
-/* This font also widens commas and dots with even-width figures, which breaks amounts apart. */
-:is(.parts li > span:last-child, .bar1 b, .chatcard h2 span) { font-variant-numeric: normal; }
 .btn, .menu summary, .seg button, .agentopen { border-color: var(--border); } .btn.main { border-color: var(--brand); } .btn.quiet, .btn.icon { border-color: transparent; } .seg [aria-pressed=true] { border-color: var(--brand-ink); }
 .agentopen { border-width: 1px; width: var(--tap); height: var(--tap); } .agentopen .i { width: 20px; height: 20px; }
 input:not([type=checkbox], [type=radio]), select, textarea { border-color: var(--border-strong); }
@@ -17,7 +15,7 @@ input:not([type=checkbox], [type=radio]), select, textarea { border-color: var(-
 .avatar { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 50%; background: rgb(255 255 255 / .15); font: 600 var(--f1)/1 var(--text); } .side .account > p { display: flex; align-items: center; gap: 8px; padding: 0 8px; } .side .account > p > span:last-child { min-width: 0; } .sets .avatar { display: none; }
 
 /* The next step is the one panel with a strong edge. */
-.next { background: var(--panel); border: 1px solid var(--brand-ink); border-radius: 16px; box-shadow: 0 2px 8px rgb(25 15 18 / .08); }
+.next { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; }
 
 @container stage (min-width: 720.02px) {
   .app { background: var(--page); font-size: var(--f2); } h1 { font-size: var(--f4); } h2 { font-size: var(--f2); }
@@ -73,7 +71,7 @@ input:not([type=checkbox], [type=radio]), select, textarea { border-color: var(-
 @container stage (min-width: 720.02px) and (max-width: 1080px) { .sheets > section { padding-inline: 16px; } .paytable :is(th, td) { padding-right: 8px; font-size: var(--f1); } .paytable thead th.num { white-space: normal; vertical-align: bottom; } .paytable :is(th, td):last-child { padding-right: 0; } }
 
 /* One calm ring while typing. Buttons and links keep the strong one, because only the keyboard shows it. */
-:is(input:not([type=checkbox], [type=radio]), select, textarea):focus-visible { outline: 2px solid var(--brand-ink); outline-offset: -1px; box-shadow: 0 0 0 3px rgb(110 31 58 / .16); } .findbox input:focus-visible, .chatbox textarea:focus-visible { outline: none; box-shadow: none; }
+:is(input:not([type=checkbox], [type=radio]), select, textarea):focus-visible { outline: 2px solid var(--ring); outline-offset: -1px; } .findbox input:focus-visible, .chatbox textarea:focus-visible { outline: none; box-shadow: none; }
 .sorter select { color: var(--ink); } .placelite { display: none; } .ask > details + .btn { margin-top: 0; } .chip.found { border: 1px dashed var(--border); background: none; } .chip.found .fr { display: none; } .cmp { white-space: nowrap; }
 
 @container stage (min-width: 720.02px) {
@@ -135,13 +133,12 @@ section > .seg { display: flex; max-width: 100%; margin-bottom: 12px; } section 
 .sets fieldset > .field + .field, .sets fieldset > .pair + .field, .sets fieldset > .opts + .pair { margin-top: 12px; }
 .oneday .ent.call { margin-bottom: 12px; }
 
-/* Garnet: a light menu where the page you are on has a pale tint, pill buttons, and the Wayland mark. Wine is the brand; text and the toast are charcoal. */
+/* Oxblood: a light menu where the page you are on has a pale tint, pill buttons, and the Wayland mark. */
 .side { background: var(--panel); color: var(--ink); border-right: 1px solid var(--line); --nav-hover: var(--page); } .side .seal { color: var(--ink); } .side nav > div + div { border-top-color: var(--line); }
 .btn.add { background: var(--brand); color: var(--on-brand); border-radius: 16px; } .btn.add:hover { background: var(--brand-2); }
 .side nav a[aria-current] { background: var(--sel-bg); color: var(--ink); } .side nav a[aria-current] .i { color: inherit; } .side nav b { box-shadow: 0 0 0 2px var(--panel); } .avatar { background: var(--sel-bg); }
 .btn, .menu summary { border-radius: 24px; } .face { border-radius: 12px; } .wl { display: block; flex: none; }
 .brand { display: flex; align-items: center; gap: 12px; } .brand strong { display: block; font-size: var(--f3); font-weight: 700; letter-spacing: -.03em; line-height: 1.1; }
-.toast > div { background: var(--ink); }
 @container stage (min-width: 720.02px) and (max-width: 1080px) { .side nav b, .side nav a[aria-current] b { background: var(--brand); color: var(--on-brand); } }
 /* Tabs for the pages inside one menu place, and the one thing to do first on Today. */
 nav.places { display: flex; gap: 4px; padding: 16px var(--gap) 0; overflow-x: auto; scrollbar-width: none; } nav.places + .page { padding-top: 16px; }
@@ -150,19 +147,18 @@ nav.places a:hover { background: var(--page); } nav.places a[aria-current] { bac
 @container stage (max-width: 720px) { nav.places { padding: 12px 16px 0; } }
 /* Today: greeting, a box to ask the assistant, and on a phone the Ask button in the middle of the bar. */
 .dayhead { align-items: start; } .dayhead .date { font-size: var(--f1); font-weight: 600; margin: 0 0 4px; } .dayhead h1 { font-size: var(--f4); line-height: 1.15; max-width: 22ch; text-wrap: balance; }
-.askbox { display: flex; align-items: center; gap: 8px; max-width: 760px; min-height: 56px; padding: 0 8px 0 16px; border: 1.5px solid var(--ink); border-radius: 999px; background: var(--panel); margin-bottom: 8px; } .askbox:focus-within { outline: 3px solid var(--ring); outline-offset: 2px; }
+.askbox { display: flex; align-items: center; gap: 8px; max-width: 760px; min-height: 56px; padding: 0 8px 0 16px; border: 1.5px solid var(--ink); border-radius: 999px; background: var(--panel); margin-bottom: 8px; } .askbox:focus-within { outline: 2px solid var(--ring); outline-offset: 2px; }
 .askbox input:not([type=checkbox], [type=radio]) { flex: 1; min-width: 0; border: 0; background: none; padding: 0; outline: 0; box-shadow: none; } .askbox button { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; } .askbox button:disabled { color: var(--ink-3); } .askbox .wl { flex: none; color: var(--brand-ink); }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; } .chips button { min-height: 40px; padding: 0 16px; border: 1.5px solid var(--border); border-radius: 999px; background: var(--panel); font-weight: 600; font-size: var(--f2); } .chips button:hover { background: var(--sel-bg); }
 @container stage (max-width: 720px) {
   .dayhead h1 { font-size: var(--f4); } .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding-inline: 16px; } .chips button { white-space: nowrap; flex: none; }
 }
-/* Dark: the Start here card stays wine with white text. */
 
 
 /* ---- Find customers: the leads to check now, as one row of small cards (Finder.tsx) ---- */
 .checknow { margin-bottom: 16px; } .checknow h2 { margin-bottom: 8px; } .checknow .hint { margin-top: 2px; }
 .qcards { display: flex; gap: 12px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; padding: 2px 2px 12px; scrollbar-width: thin; }
-.sidehead { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .ways { display: inline-flex; gap: 4px; flex: none; } .ways .btn { padding: 0 12px; }
+.sidehead { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .slide { display: inline-flex; gap: 8px; flex: none; } .slide .btn { padding: 0 12px; }
 .qcards > li { flex: 0 0 272px; display: grid; grid-template-rows: auto auto 1fr auto; gap: 4px; padding: 12px 16px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shade); }
 .qcards small { color: var(--ink-3); font-size: var(--f1); } .qcards p { font-size: var(--f1); color: var(--ink-2); } .qcards .decide { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .qcards a { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-weight: 700; line-height: 1.3; color: var(--ink); text-decoration: none; } .qcards a:hover { text-decoration: underline; }
@@ -178,7 +174,6 @@ nav.places a:hover { background: var(--page); } nav.places a[aria-current] { bac
 .needs, .inorder > section { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shade); min-width: 0; }
 .needs > header { display: flex; align-items: center; gap: 8px; padding: 12px 12px 12px 16px; border-bottom: 1px solid var(--line); min-height: 56px; } .needs > header h2 { font-size: var(--f2); } .needs > header span { color: var(--ink-3); font-size: var(--f2); } .needs > header .btn { margin-left: auto; }
 .needs > .row1 { padding: 16px 16px 2px; } .needs > .row1:hover { background: none; } .needs > .row1 strong { font-size: var(--f3); } .needs > .hint { padding: 16px 16px; }
-.qdraft { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin: 8px 16px 0; font-size: var(--f2); color: var(--ink-3); }
 .needs > .work { background: none; padding: 16px 16px 16px; }
 .inorder { display: grid; gap: 16px; min-width: 0; } .inorder > section { padding: 16px 0 8px; overflow: hidden; } .inorder > section > :is(h2, .hint, .btn, .link) { margin-inline: 16px; } .inorder h2 { font-size: var(--f2); } .inorder .due { margin-top: 8px; border-top: 1px solid var(--line); } .inorder .due + .btn { margin-top: 4px; }
 .inorder > .near { gap: 0; } .inorder > .near ul { margin-inline: 4px; }
@@ -209,7 +204,7 @@ nav.places a:hover { background: var(--page); } nav.places a[aria-current] { bac
 /* A customer's next step, opened in the conversation (Work.tsx). The pieces look as they do on the record. */
 .work { display: grid; gap: 12px; width: 100%; padding: 16px; background: var(--page-2); } .work > * { min-width: 0; } .work > .link { justify-self: start; display: inline-flex; align-items: center; gap: 4px; } .bot .work { border: 1px solid var(--line); border-radius: var(--r); }
 .work .latest { display: grid; gap: 4px; } .work .latest h2 { font-size: var(--f2); } .work > .facts { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px 16px; } .work .latetag { display: block; }
-.lead1 > .decide { grid-column: 2 / -1; display: flex; gap: 8px; margin-top: 12px; } .draft header { flex-wrap: wrap; gap: 4px; } .draft header > .main { margin-left: auto; }
+.lead1 > .decide { grid-column: 2 / -1; display: flex; gap: 8px; margin-top: 12px; }
 .due > li, .work, .needs { scroll-margin-top: 14px; } .work:focus-visible { outline: none; box-shadow: none; }
 .lead1 > .btn { grid-column: 2 / -1; justify-self: start; margin-top: 12px; }
 /* An action that Wayland prepared */
@@ -234,9 +229,9 @@ nav.places a:hover { background: var(--page); } nav.places a[aria-current] { bac
 
 /* Reports: four numbers on top. Money stays apart by currency, one line each. */
 .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; } .kpi { display: grid; gap: 4px; align-content: start; text-align: left; padding: 16px 16px 16px; min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shade); color: var(--ink); } button.kpi:hover { border-color: var(--brand-ink); }
-.kpi > span { display: flex; align-items: center; gap: 8px; font-size: var(--f1); font-weight: 600; } .kpi > span .i { width: 17px; height: 17px; color: var(--brand-ink); } .kpi strong { font-size: var(--f4); line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; } .kpi strong.more { font-size: var(--f3); } .kpi strong span { display: block; } .kpi small { font-size: var(--f1); color: var(--ink-3); }
+.kpi > span { display: flex; align-items: center; gap: 8px; font-size: var(--f1); font-weight: 600; } .kpi > span .i { width: 17px; height: 17px; color: var(--brand-ink); } .kpi strong { font-size: var(--f4); line-height: 1.2; overflow-wrap: anywhere; } .kpi strong.more { font-size: var(--f3); } .kpi strong span { display: block; } .kpi small { font-size: var(--f1); color: var(--ink-3); }
 @container stage (max-width: 1080px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } } @container stage (max-width: 480px) { .kpis { gap: 8px; } .kpi { padding: 12px 12px 16px; } .kpi strong { font-size: var(--f3); } .kpi strong.more { font-size: var(--f2); } }
-.sheets .plaindl + .plaindl { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); } .sheets .plaindl > div { display: flex; justify-content: space-between; gap: 12px; } .sheets .plaindl dd { font-weight: 600; font-variant-numeric: tabular-nums; } .sheets p.acts { display: flex; gap: 16px; margin-top: 8px; }
+.sheets .plaindl + .plaindl { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); } .sheets .plaindl > div { display: flex; justify-content: space-between; gap: 12px; } .sheets .plaindl dd { font-weight: 600; } .sheets p.acts { display: flex; gap: 16px; margin-top: 8px; }
 
 /* Calendar: the week. Seven tall days with everybody in them, and on a phone every day of it, also an empty one. */
 .month.days7 > ol > li:not(.dow) { display: grid; min-height: 280px; } .month.days7 .ent > span:not(.sr) { display: block; } .dayn { font-size: var(--f1); color: var(--ink-3); overflow-wrap: anywhere; } .tray.top { margin: 0 0 16px; } .callink { margin-top: 24px; max-width: 760px; }

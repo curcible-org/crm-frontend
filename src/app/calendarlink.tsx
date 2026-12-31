@@ -6,6 +6,7 @@ import { Field } from './forms.tsx';
 import { whenAt } from './session.ts';
 import { focusOn, useStore } from './store.tsx';
 import { useCopy } from './website.tsx';
+import { Bones } from './bones.tsx';
 
 type What = 'mine' | 'all';
 interface Link { on: boolean; what: What | null; created_at: string | null; last_read_at: string | null; link?: string }
@@ -15,7 +16,7 @@ export function CalendarLink() {
   const load = () => { setFailed(false); get<Link>('/calendar-link').then((x) => { setData(x); setWhat(x.what ?? 'mine'); }, () => setFailed(true)); };
   useEffect(load, []);
   const act = async (f: () => Promise<Link>, words: string, to: string) => { if (going.current) return; going.current = true; setBusy(true); try { setData(await f()); setSure(''); say(words); focusOn(to); } catch (e) { say(said(e), true); } finally { going.current = false; setBusy(false); } };
-  if (!data) return failed ? <p>Could not read this. <button className="link" onClick={load}>Try again</button></p> : <p role="status">Reading your calendar link</p>;
+  if (!data) return failed ? <p>Could not read this. <button className="link" onClick={load}>Try again</button></p> : <Bones shape="form" what="your calendar link" />;
   const make = () => void act(() => post<Link>('/calendar-link', { what }), 'Your link is ready.', '#set-calendar .copyrow input'), stop = () => void act(async () => { await del('/calendar-link'); return { on: false, what: null, created_at: null, last_read_at: null }; }, 'The link no longer works.', '#set-calendar h2');
   return <>
     <p className="note">Anyone with the link can see each job’s type, first name, place and day. Nothing else.</p>

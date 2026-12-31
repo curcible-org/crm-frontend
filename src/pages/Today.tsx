@@ -50,13 +50,13 @@ export function Today() {
         {tabs && <div className="acts">{tabs}</div>}
       </header>
       {did.fresh.length > 0 && (agent ? <button className="wsum" onClick={seeDid}>{away}<span className="see">See what it did<ChevronRight aria-hidden className="i" /></span></button> : <p className="wsum" role="status">{away}</p>)}
-      <Ready what="today’s plan">{!lines.length && <SetupLine />}
+      <Ready what="today’s plan" shape="today">{!lines.length && <SetupLine />}
         {<div className="qgrid">
           <section className="card qneed" aria-label="Needs you">
             <header className="cardhead"><div><h2>Needs you</h2><span>{todo.length ? `${todo.length} left, most urgent first` : lines.length ? 'Nobody to write to' : 'All done'}</span></div>{cur && todo.length > 1 && <span className="qbar" aria-hidden>{todo.slice(0, 12).map((l) => <i key={l.key} className={l === cur ? 'now' : ''} />)}</span>}</header>
             {cur ? <>
-              <div className="qwho" key={`who ${cur.key}`}><Avatar name={cur.who} /><span><span><span className={`badge ${cur.late ? 'warn' : 'accent'}`}>{ICONS[cur.kind][1]}</span><strong>{cur.who}</strong></span><small>{cur.what}. {cur.when}</small></span><a className="btn small quiet" href={href('record', cur.id)} onClick={() => kept.set('from', 'today')}>Open {cur.who.trim().split(/\s+/)[0]}<ChevronRight aria-hidden className="i" /></a></div>
-              <Work key={cur.key} id={cur.id} kind={cur.kind} step={cur.kind === 'after' ? cur.key.slice(cur.id.length + 1) : undefined} from="today" note={cur.kind === 'answer' && state.drafts?.[cur.id] && <p className="qdraft"><span className="badge accent">Draft by Wayland</span><span>Read it, change it, then send. Nothing goes out by itself.</span></p>} />
+              <div className="qwho" key={`who ${cur.key}`}><Avatar name={cur.who} /><span><span><span className={`badge ${cur.late ? 'warn' : ''}`}>{ICONS[cur.kind][1]}</span><strong>{cur.who}</strong></span><small>{cur.what}. {cur.when}</small></span><a className="btn small quiet" href={href('record', cur.id)} onClick={() => kept.set('from', 'today')}>Open {cur.who.trim().split(/\s+/)[0]}<ChevronRight aria-hidden className="i" /></a></div>
+              <Work key={cur.key} id={cur.id} kind={cur.kind} step={cur.kind === 'after' ? cur.key.slice(cur.id.length + 1) : undefined} from="today" />
               {(todo.length > 1 || (cur.kind === 'answer' && state.drafts?.[cur.id])) && <p className="qfoot">{todo.length > 1 && <button type="button" className="btn quiet" onClick={() => skip(cur.key)}>Skip for now</button>}{cur.kind === 'answer' && state.drafts?.[cur.id] && <button type="button" className="btn quiet" disabled={busy} onClick={() => void drop(cur.id)}><Trash2 aria-hidden className="i" />Discard the draft</button>}</p>}
             </> : lines.length ? <p className="hint">Nobody on today’s list may be written to. Open one to read it, or to record what they said.</p> : state.events.length || state.archive.length ? <div className="nothing"><CircleCheck aria-hidden className="i" /><h2>That is everything for now</h2><p>Replies, promises and reminders appear here on their day.</p><p className="acts"><a className="btn small" href={href('inbox')}>Open the Inbox</a><a className="btn small" href={href('leads')}>Open People</a></p></div> : <Nothing />}
           </section>

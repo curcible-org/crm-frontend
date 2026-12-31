@@ -7,7 +7,7 @@ import { stamp } from '../core/studio.ts';
 import { post, said } from './api.ts';
 import { loadLeads, type FoundLead } from './found.ts';
 import { Field, FormError } from './forms.tsx';
-import { Seg } from './parts.tsx';
+import { By, Seg } from './parts.tsx';
 import { askedIn, chatOf, draftTo, foundIn, gapIn, postOf, profileOf, subjectTo, web } from './reallead.ts';
 import { useSave } from './save.ts';
 import { useAgent } from './session.ts';
@@ -50,14 +50,14 @@ function Edit({ lead: l, p, shut, again }: P & { p: string; shut: () => void }) 
 /** The one message to them: written, looked over, approved. Afterwards, what was sent. */
 export function Write({ lead: l, again }: P) {
   const p = `${l.id}:write:`, f = useSave(p), { state, say, kept } = useStore(), mail = l.mail, canMail = !!l.email && !!mail, profile = profileOf(l), there = profile ?? postOf(l), chat = chatOf(l), app = profile ? 'their profile' : `the ${askedIn(l) ?? 'listing'}`, agent = useAgent();
-  const [way, setWay] = useKept<'email' | 'by_hand' | ''>(`${p}way`, ''), [typed, setText] = useKept<string | null>(`${p}text`, null), [about, setAbout] = useKept<string | null>(`${p}subject`, null), [look, setLook] = useKept(`${p}look`, false), [byHand, setByHand] = useState(false), [auto, setAuto] = useKept<string | null>(`${p}auto`, null), [writing, setWriting] = useState(false), [tick, setTick] = useState(0); // the width the button had when the message went, for it to close from
-  const email = canMail && way !== 'by_hand', usual = draftTo(l, STUDIO, state.signOff), ai = auto ?? l.draft ?? null, text = typed ?? ai ?? (writing ? '' : usual), own = !!typed?.trim() && typed !== ai && typed !== usual, gap = gapIn(text), subject = about ?? subjectTo(l), whole = email ? text.trim() + mail!.footer : text.trim(), sent = l.outreach, x = f.errors;
+  const [way, setWay] = useKept<'email' | 'by_hand' | ''>(`${p}way`, ''), [typed, setText] = useKept<string | null>(`${p}text`, null), [about, setAbout] = useKept<string | null>(`${p}subject`, null), [look, setLook] = useKept(`${p}look`, false), [byHand, setByHand] = useState(false), [auto, setAuto] = useKept<string | null>(`${p}auto`, null), [writing, setWriting] = useState(false), [by, setBy] = useKept<'ai' | 'me' | null>(`${p}by`, null), [tick, setTick] = useState(0); // the width the button had when the message went, for it to close from
+  const email = canMail && way !== 'by_hand', usual = draftTo(l, STUDIO, state.signOff), ai = auto ?? l.draft ?? null, text = typed ?? ai ?? (writing ? '' : usual), own = !!typed?.trim() && typed !== ai && typed !== usual, gap = gapIn(text), wayland = !!text.trim() && (by ? by === 'ai' : typed === null && !!ai) /* it stays Wayland's draft when a person changes some of it */, subject = about ?? subjectTo(l), whole = email ? text.trim() + mail!.footer : text.trim(), sent = l.outreach, x = f.errors;
   // The assistant writes the first message for this person, or puts the user's own words better. The server keeps the first one, so it is written once.
   const write = async (words = '', again = !words) => {
     setWriting(true);
     try {
-      const r = await post<{ text: string }>(path(l, 'draft'), { channel: email ? 'email' : 'by_hand', text: words, again });
-      if (words) { setText(r.text); say('The assistant put it in better words. Read it before you go on.', false, () => setText(words)); } else { setAuto(r.text); setText(null); }
+      const r = await post<{ text: string }>(path(l, 'draft'), { channel: email ? 'email' : 'by_hand', text: words, again }); setBy('ai');
+      if (words) { setText(r.text); say('Wayland put it in better words. Read it before you go on.', false, () => { setText(words); setBy('me'); }); } else { setAuto(r.text); setText(null); }
     } catch (e) { if (again || words) say(said(e), true); /* by itself it stays quiet: the usual message is there */ } finally { setWriting(false); }
   };
   const first = agent && !l.outreach_state && typed === null && !ai && !kept.has(`${p}asked`);
@@ -84,14 +84,14 @@ export function Write({ lead: l, again }: P) {
     {!look ? <>
       {canMail && there && <Seg label="Send it by" value={email ? 'email' : 'by_hand'} set={setWay} options={[['email', 'Email'], ['by_hand', 'By hand']]} />}
       {email && <Field label="Subject" error={x?.subject}>{(a) => <input {...a} type="text" maxLength={150} value={subject} onChange={(e) => setAbout(e.target.value)} />}</Field>}
-      <Field label="Message" hint={`${typed !== null ? '' : ai ? 'The assistant wrote this for them. ' : writing ? 'The assistant is writing this for them. ' : 'The app wrote this from what it knows about them. '}Read it, and change what isn’t right.`}>{(a) => <textarea {...a} rows={7} maxLength={4500} value={text} aria-busy={writing} placeholder={writing ? 'The assistant is writing…' : undefined} onChange={(e) => setText(e.target.value)} />}</Field>
+      <div className={wayland ? 'draft' : undefined}>{wayland && <By />}<Field label="Message" hint={`${typed !== null || ai ? '' : writing ? 'Wayland is writing this for them. ' : 'The app wrote this from what it knows about them. '}Read it, and change what isn’t right.`}>{(a) => <textarea {...a} rows={7} maxLength={4500} value={text} aria-busy={writing} placeholder={writing ? 'Wayland is writing…' : undefined} onChange={(e) => { setBy(wayland && e.target.value.trim() ? 'ai' : 'me'); setText(e.target.value); }} />}</Field></div>
       {l.email && !mail && <p className="hint">No mailbox is connected yet. An owner can do that in Settings, under Email. Copy the message, or <a className="link" href={`mailto:${encodeURIComponent(l.email)}`}>write from your own mailbox</a>.</p>}
-      <p className="acts">{email ? <button className="btn" disabled={!text.trim() || !subject.trim() || !!gap} onClick={() => turn(true)}><Mail aria-hidden className="i" />Look it over</button> : <button className="btn" disabled={!text.trim() || !!gap} onClick={() => void copy()}><Copy aria-hidden className="i" />{chat ? 'Copy and open the chat' : there ? `Copy and open ${app}` : 'Copy the message'}</button>}{agent && <button className="btn" disabled={writing} onClick={() => void write(own ? typed! : '')}><PenLine aria-hidden className="i" />{writing ? 'The assistant is writing' : own ? 'Improve my wording' : ai ? 'Write another' : 'Ask the assistant for a draft'}</button>}{typed === null && ai && <button className="btn quiet" onClick={() => setText(usual)}>Use the usual message</button>}</p>
+      <p className="acts">{email ? <button className="btn" disabled={!text.trim() || !subject.trim() || !!gap} onClick={() => turn(true)}><Mail aria-hidden className="i" />Look it over</button> : <button className="btn" disabled={!text.trim() || !!gap} onClick={() => void copy()}><Copy aria-hidden className="i" />{chat ? 'Copy and open the chat' : there ? `Copy and open ${app}` : 'Copy the message'}</button>}{agent && <button className="btn" disabled={writing} onClick={() => void write(own ? typed! : '')}><PenLine aria-hidden className="i" />{writing ? 'Wayland is writing' : own ? 'Improve my wording' : ai ? 'Write another' : 'Ask Wayland for a draft'}</button>}{typed === null && ai && <button className="btn quiet" onClick={() => { setText(usual); setBy('me'); }}>Use the usual message</button>}</p>
       {gap && <p className="hint" role="status">Fill in {gap} before you go on.</p>}
       {!l.form_link && <p className="hint">An owner can open the website form in Settings. New drafts then have a link to it, and what people send there arrives in your Inbox.</p>}
       <p className="hint">Nothing is sent yet.</p></>
     : email ? <>
-      <dl><div><dt>To</dt><dd>{l.email}</dd></div><div><dt>From</dt><dd>{STUDIO}, {mail!.from}</dd></div><div><dt>Subject</dt><dd>{subject}</dd></div></dl><pre>{whole}</pre>
+      <dl><div><dt>To</dt><dd>{l.email}</dd></div><div><dt>From</dt><dd>{STUDIO}, {mail!.from}</dd></div><div><dt>Subject</dt><dd>{subject}</dd></div></dl>{wayland ? <div className={`draft ${tick ? 'settled' : ''}`}><By sent={tick > 0 && `Sent to ${l.email}`} /><p className="words">{whole}</p></div> : <pre>{whole}</pre>}
       <p className="hint">{mail!.test ? 'This is the test mailbox: nobody will receive it.' : 'It goes out as soon as you press the button, and cannot be called back.'}</p>
       <p className="acts">{go(mail!.test ? 'Sent to the test mailbox. Nobody received it.' : `Sent to ${l.email}.`, 'Approve and send', 'Sent')}<button className="btn" disabled={f.busy} onClick={() => turn(false)}><ArrowLeft aria-hidden className="i" />Change the words</button></p></>
     : <>

@@ -11,10 +11,11 @@
     "build": "tsc --noEmit && vite build",
     "pretest": "node -e \"const [a,b]=process.versions.node.split('.');if(a<22||(a==22&&b<18)){console.error('The tests need Node 22.18 or newer. This is '+process.versions.node+'. Run: nvm use');process.exit(1)}\"",
     "test": "node --test tests/*.test.ts",
+    "tokens": "node design/check.mjs && node design/write.mjs",
     "check": "npm run build && npm test"
   },
   "dependencies": {
-    "@fontsource-variable/figtree": "^6.0.0",
+    "@fontsource-variable/mona-sans": "^6.0.2",
     "lucide-react": "^1.91.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

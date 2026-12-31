@@ -5,6 +5,7 @@ import { CalendarDays, ChartNoAxesColumn, ChevronRight, Inbox as InboxIcon, Menu
 import { Bell } from './app/bell.tsx';
 import { ChatPanel } from './app/ChatPanel.tsx';
 import { Find } from './app/Find.tsx';
+import { PageBones } from './app/bones.tsx';
 import { Forms } from './app/forms.tsx';
 import { Avatar, Failsafe, Head, Mark, Menu, Sub, Toast, todayCount } from './app/parts.tsx';
 import { over, useFound } from './app/found.ts';
@@ -12,6 +13,7 @@ import { listOf } from './app/reallead.ts';
 import { PausedNote } from './app/mail.tsx';
 import { Account } from './app/Account.tsx';
 import { OfferAlerts, mine, quiet } from './app/alerts.tsx';
+import { Keys } from './app/keys.tsx';
 import { beforeLeaving, loadMe, spaceOf, useAgent, useMe, useSession } from './app/session.ts';
 import { StoreProvider, focusOn, useMyName, useStore, type Route } from './app/store.tsx';
 import { inbox } from './core/crm.ts';
@@ -19,8 +21,6 @@ import { turnOf } from './core/motion.ts';
 import { Closing, GATES, Gate, Invite } from './pages/Gate.tsx';
 import { Onboarding } from './pages/Onboarding.tsx';
 import './app/app.css';
-// The look somebody chose on this device, set before anything is drawn. The public form does not load this file and stays light.
-document.documentElement.dataset.theme = localStorage.getItem('theme') === 'dark' ? 'dark' : 'light';
 import './app/stage2.css';
 import './app/work.css';
 import './app/look.css';
@@ -43,8 +43,6 @@ const FILES = {
   finder: () => import('./pages/Finder.tsx').then((m) => m.Finder), reports: () => import('./pages/Reports.tsx').then((m) => m.Reports), settings: () => import('./pages/Settings.tsx').then((m) => m.Settings), import: () => import('./pages/Import.tsx').then((m) => m.Import),
 };
 const PAGES: Record<string, ComponentType> = Object.fromEntries(Object.entries(FILES).map(([id, load]) => [id, lazy(() => load().then((page) => ({ default: page })))]));
-/** The page’s own heading and grey lines stay in place while it loads. */
-const Loading = ({ title }: { title: string }) => <div className="page"><Head title={title} /><div className="reading" role="status"><span className="sr">Opening {title}</span><i /><i /><i /><i /></div></div>;
 /** The ones at the bottom of a phone. The other three are on the page More. */
 const SHORT = ['today', 'inbox', 'leads', 'finder'].map((id) => NAV.flat().find((x) => x[0] === id)!), BRIEF: Record<string, string> = { finder: 'Find' };
 const MORE: [string, string][] = [['calendar', 'This week, and your own calendar'], ['reports', 'Your numbers'], ['settings', 'Business, Wayland, messages, team, data']];
@@ -77,7 +75,7 @@ function App({ chat, show }: { chat: boolean; show: (on: boolean) => void }) {
   const link = ([id, label, I]: [string, string, LucideIcon], brief = false) => <a key={id} href={href(id)} aria-current={here === id ? 'page' : undefined} onClick={() => { if (route.page === id && !route.id) focusOn('h1'); }}><I aria-hidden className="i" /><span>{(brief && BRIEF[id]) || label}</span>{counts[id] > 0 && <b key={counts[id]} aria-label={`${counts[id]} waiting`}>{counts[id]}</b>}</a>;
   const place = NAV.flat().find(([id]) => id === here)?.[1] ?? TITLES[here] ?? TITLES[route.page] ?? '';
   const places = tabs && <nav className="places" aria-label={`In ${NAV.flat().find((x) => x[0] === here)![1]}`}>{tabs.map(([id, label]) => <a key={id} href={href(id)} aria-current={route.page === id ? 'page' : undefined}>{label}</a>)}</nav>;
-  const page = <main key={`${route.page}/${['inbox', 'settings'].includes(route.page) ? '' : route.id ?? ''}`}><PausedNote page={route.page} /><Sub.Provider value={places}>{route.page === 'more' ? <More find={find} /> : Page ? <Suspense fallback={<Loading title={TITLES[route.page]} />}><Page /></Suspense> : <div className="page lost"><Lost /><h1 tabIndex={-1}>Page not found</h1><a className="btn" href={href(START)}>Go to {TITLES[START]}</a></div>}</Sub.Provider></main>;
+  const page = <main key={`${route.page}/${['inbox', 'settings'].includes(route.page) ? '' : route.id ?? ''}`}><PausedNote page={route.page} /><Sub.Provider value={places}>{route.page === 'more' ? <More find={find} /> : Page ? <Suspense fallback={<PageBones page={route.page} title={TITLES[route.page]} head={<Head title={route.page === 'leads' ? 'People' : TITLES[route.page]} sub=" " />} tabs={places} month={kept.get('c:as') === 'month'} />}><Page /></Suspense> : <div className="page lost"><Lost /><h1 tabIndex={-1}>Page not found</h1><a className="btn" href={href(START)}>Go to {TITLES[START]}</a></div>}</Sub.Provider></main>;
   // What Wayland did by itself opens in its panel, beside whatever page is open.
   const did = () => { kept.set('chat:tab', 'did'); dispatchEvent(new Event('agent-open')); dispatchEvent(new Event('agent-did')); };
   return <div className="stage">
@@ -104,7 +102,7 @@ function App({ chat, show }: { chat: boolean; show: (on: boolean) => void }) {
         <nav className="bottombar" aria-label="Main, short">{SHORT.map((x) => link(x, true))}<a href={href('more')} aria-current={['more', ...MORE.map((m) => m[0])].includes(here) ? 'page' : undefined}><MenuIcon aria-hidden className="i" /><span>More</span></a></nav>
       </div>
     </div>
-    <Toast />{finding && <Find shut={() => setFinding(false)} pages={Object.entries(TITLES).filter(([id]) => id in FILES && id !== 'record')} />}
+    <Toast /><Keys find={find} />{finding && <Find shut={() => setFinding(false)} pages={Object.entries(TITLES).filter(([id]) => id in FILES && id !== 'record')} />}
   </div>;
 }
 
@@ -151,7 +149,8 @@ function Root() {
       const paint = () => { set(read()); if (matchMedia(NARROW).matches) setChat(false); /* there it covers the whole page */ };
       // The old page turns into the new one where the browser can do that and the person has not asked for less motion.
       document.documentElement.dataset.turn = turnOf(now, to);
-      if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(() => flushSync(paint)).finished.catch(() => {}); else paint();
+      // A window nobody is looking at has nothing to animate, and the browser may refuse to there: the page is simply painted.
+      if (document.startViewTransition && document.visibilityState === 'visible' && !matchMedia('(prefers-reduced-motion: reduce)').matches) { const t = document.startViewTransition(() => flushSync(paint)); t.finished.catch(() => {}); t.ready.catch(() => {}); } else paint();
       now = to; top = 0; link = '';
       const go = back; setTimeout(() => { const m = main(); if (!go || !m) return; m.scrollTop = go.top; top = go.top; const a = go.link && m.querySelector<HTMLElement>(`a[href="${CSS.escape(go.link).replace(/\\([#/])/g, '$1')}"]`); if (a) a.focus({ preventScroll: true }); }, 70);
     };

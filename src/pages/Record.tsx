@@ -6,6 +6,7 @@ import { owesAnswer, placed, startWith, type Row } from '../core/rules.ts';
 import { daysOf } from '../core/capacity.ts';
 import { buildToday, clock, daysLeft, historyFor, milestones, rowFor, speaker, stamp, topRow, type Archived } from '../core/studio.ts';
 import { Also, Avatar, Empty, Flag, Menu, Owner, Ready, SameDay, Tile } from '../app/parts.tsx';
+import { Bones } from '../app/bones.tsx';
 import { DOUBT, NextStep } from '../app/NextStep.tsx';
 import { useFound } from '../app/found.ts';
 import { Perhaps } from '../app/people.tsx';
@@ -23,7 +24,7 @@ const PLACES: { [page: string]: string } = { wayland: 'Wayland', today: 'Today',
 export function Record() {
   const { state, route, href, kept, load } = useStore(), row = rowFor(state, route.id ?? ''), queue = buildToday(state).queue, { leads, offline: unread } = useFound(), lost = leads?.find((l) => l.id === route.id), moved = lost?.status === 'taken' ? lost.event_id : undefined;
   useEffect(() => { if (!row && moved) location.replace(href('record', moved)); }, [moved, !!row]);
-  if (!row) { const gone = state.archive.find((a) => a.id === route.id); return gone ? <Closed a={gone} /> : lost ? <FoundRecord key={lost.id} lead={lost} /> : load !== 'ready' || (!leads && !unread) ? <div className="page record"><h1 className="sr" tabIndex={-1}>Customer record</h1><Ready what="this record"><div className="reading" role="status"><span className="sr">Reading this record</span><i /><i /><i /></div></Ready></div> : <div className="page"><h1 tabIndex={-1}>This record is no longer here</h1><Empty title="It may have been removed, or it belongs to another business." action={<a className="btn" href={href('leads')}>Go to Leads</a>} /></div>; }
+  if (!row) { const gone = state.archive.find((a) => a.id === route.id); return gone ? <Closed a={gone} /> : lost ? <FoundRecord key={lost.id} lead={lost} /> : load !== 'ready' || (!leads && !unread) ? <div className="page record"><h1 className="sr" tabIndex={-1}>Customer record</h1><Ready what="this record" shape="record"><Bones shape="record" what="this record" /></Ready></div> : <div className="page"><h1 tabIndex={-1}>This record is no longer here</h1><Empty title="It may have been removed, or it belongs to another business." action={<a className="btn" href={href('leads')}>Go to Leads</a>} /></div>; }
   const i = queue.findIndex((r) => r.id === row.id), name = (r: Row) => r.who, from = kept.get('from') as string, person = from === 'customers' ? state.contacts.find((c) => c.id === kept.get('fromId')) : undefined;
   // Whoever was opened from today’s list keeps their place in it, so the next person is one press away after saving.
   if (i >= 0) kept.set('run', { id: row.id, at: i });
@@ -52,16 +53,16 @@ export function Person({ row, Name = 'h1' }: { row: Row; /** the Inbox has its o
           {!row.blocked && <button onClick={() => { kept.delete('remind:kind'); open('remind', row); }}><Bell aria-hidden className="i" />Set a reminder</button>}
           <button onClick={() => open('change', row)}><CalendarCog aria-hidden className="i" />Change booking</button><button onClick={() => open('details', row)}><PencilLine aria-hidden className="i" />Change the details</button>
           {(e.address || e.profile) && !row.blocked && <button onClick={() => open('restrict', row)}><Ban aria-hidden className="i" />Mark do not contact</button>}
-          {isDone(state, e.id) ? <button onClick={() => void mark(e.id, false)}><Undo2 aria-hidden className="i" />Mark as not done</button> : owner && <button onClick={() => open('cancel', row)}><CalendarX2 aria-hidden className="i" />Cancel this booking</button>}{owner && !e.contactId && <button onClick={() => open('eraseRecord', undefined, undefined, undefined, { id: e.id })}><Trash2 aria-hidden className="i" />Delete this record</button>}</Menu>}
+          {isDone(state, e.id) ? <button onClick={() => void mark(e.id, false)}><Undo2 aria-hidden className="i" />Mark as not done</button> : owner && <button onClick={() => open('cancel', row)}><CalendarX2 aria-hidden className="i" />Cancel this booking</button>}{owner && !e.contactId && <button className="danger" onClick={() => open('eraseRecord', undefined, undefined, undefined, { id: e.id })}><Trash2 aria-hidden className="i" />Delete this record</button>}</Menu>}
         {lead && <Menu label={<>More<ChevronDown aria-hidden className="i" /></>}>
           <button onClick={() => open('reply', row)}><MessageSquareReply aria-hidden className="i" />Record their reply</button>
           <button onClick={() => open('message', row)}><MessageSquarePlus aria-hidden className="i" />Add a message they sent</button><button onClick={() => open('note', row)}><NotebookPen aria-hidden className="i" />Write a note</button><button onClick={() => open('contact', row)}><Contact aria-hidden className="i" />Change contact details</button>
           {mine && !row.blocked && <><button onClick={() => open('quote', row)}><ReceiptText aria-hidden className="i" />Prepare a quote</button><button onClick={() => open('book', row)}><CalendarCheck2 aria-hidden className="i" />Confirm a booking</button><button onClick={() => { kept.delete('remind:kind'); open('remind', row); }}><Bell aria-hidden className="i" />Set a reminder</button></>}
           <button onClick={() => open('details', row)}><PencilLine aria-hidden className="i" />Change the details</button>
           {(e.address || e.profile) && !row.blocked && <button onClick={() => open('restrict', row)}><Ban aria-hidden className="i" />Mark do not contact</button>}
-          <button onClick={() => open('lose', row)}><XCircle aria-hidden className="i" />Close this enquiry</button>{owner && !e.contactId && <button onClick={() => open('eraseRecord', undefined, undefined, undefined, { id: e.id })}><Trash2 aria-hidden className="i" />Delete this record</button>}</Menu>}</div>}
+          <button onClick={() => open('lose', row)}><XCircle aria-hidden className="i" />Close this enquiry</button>{owner && !e.contactId && <button className="danger" onClick={() => open('eraseRecord', undefined, undefined, undefined, { id: e.id })}><Trash2 aria-hidden className="i" />Delete this record</button>}</Menu>}</div>}
     </header>
-    <Ready what="this record"><SameDay row={row} /><div className="pv">
+    <Ready what="this record" shape="person"><SameDay row={row} /><div className="pv">
       <div className="pvmain"><Also row={row} />{e.contactId && <Perhaps id={e.contactId} />}
         <Diary row={row} />
         <NextStep row={row} />
@@ -76,7 +77,7 @@ function Closed({ a }: { a: Archived }) {
   const owner = useMe().workspace.role === 'owner', { state, href, run, newKey, go, open } = useStore(), reopen = async () => { if ((await run({ type: 'reopen', key: newKey(), archivedId: a.id })).ok) { go('record', a.id); focusOn('h1'); } }, talk = state.threads[a.id] ?? [];
   return <div className="page record"><nav className="queue" aria-label="Back"><a className="link" href={href('leads')}><ArrowLeft aria-hidden className="i" />Leads</a></nav>
     <header className="who"><Tile day={a.event?.day ?? null} note={a.date} size="big" /><div><h1 tabIndex={-1}>{a.name}</h1><p>{a.title} in {a.place}</p></div></header>
-    <Ready what="this record"><div className="closedone"><section className="next"><h2 tabIndex={-1}>This enquiry is closed</h2><dl><div><dt>Why</dt><dd>{a.reason}</dd></div><div><dt>Closed on</dt><dd>{shortDate(a.on)}</dd></div>{a.booking && <div><dt>It was booked for</dt><dd>{a.booking.amount}{!state.money?.[a.id] && `, deposit ${a.booking.deposit}`}</dd></div>}</dl>
+    <Ready what="this record" shape="person"><div className="closedone"><section className="next"><h2 tabIndex={-1}>This enquiry is closed</h2><dl><div><dt>Why</dt><dd>{a.reason}</dd></div><div><dt>Closed on</dt><dd>{shortDate(a.on)}</dd></div>{a.booking && <div><dt>It was booked for</dt><dd>{a.booking.amount}{!state.money?.[a.id] && `, deposit ${a.booking.deposit}`}</dd></div>}</dl>
       {a.event && <><p>Opening it again puts {(a.name === 'Name not known' ? 'They' : a.name.split(' ')[0])} on your list for today. {a.booking ? 'The day is not booked again.' : 'Nothing is sent.'}</p><p className="acts"><button className="btn main" onClick={reopen}>Open it again</button>{owner && !a.event.contactId && <button className="btn" onClick={() => open('eraseRecord', undefined, undefined, undefined, { id: a.id })}>Delete this record</button>}</p></>}</section>
       <Money id={a.id} closed />{a.event && <Quotes event={a.event} />}
       {talk.length > 0 && <section><h2>What was said</h2><ol className="hist">{talk.map((m, i) => <li key={i}><time>{stamp(m.at)}</time><span>{m.from === 'customer' ? (a.name === 'Name not known' ? 'They' : a.name.split(' ')[0]) : speaker(m)}: {m.text}</span></li>)}</ol></section>}</div></Ready></div>;

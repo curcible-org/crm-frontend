@@ -41,9 +41,25 @@ export async function loadLeads() {
     shown = turn; if (found.offline || !same(leads, found.leads)) set({ leads, offline: false });
   } catch { if (here === where && turn > shown) set({ offline: true }); }
 }
+/** A choice shows at once, before the server has it. An answer already on its way is older than the choice and is dropped. Returns the way back, for when the server says no. */
+export function mark(id: string, as: Partial<FoundLead>) {
+  const was = found.leads?.find((l) => l.id === id);
+  if (!was) return () => {};
+  shown = ++asked; set({ leads: found.leads!.map((l) => (l.id === id ? { ...l, ...as } : l)) });
+  return () => { if (found.leads) set({ leads: found.leads.map((l) => (l.id === id ? was : l)) }); };
+}
 /** The leads as the server has them now, or null when that cannot be known. */
 export const freshLeads = async () => { await loadLeads(); return found.offline ? null : found.leads; };
-let askedRuns = 0, shownRuns = 0;
+let askedRuns = 0, shownRuns = 0, ended: (text: string, bad: boolean) => void = () => {};
+/** Who wants to hear that a search is over. Returns how to stop hearing it. */
+export const whenSearchEnds = (f: typeof ended) => { ended = f; return () => { ended = () => {}; }; };
+/** How long a search usually takes here, from the ones that finished. Nothing when none has. */
+export function usualTime(runs: Run[]) {
+  const s = runs.filter((r) => r.status === 'completed' && r.finished_at).map((r) => (Date.parse(r.finished_at!) - Date.parse(r.created_at)) / 1000).filter((x) => x > 0 && x < 3600).sort((a, b) => a - b);
+  if (!s.length) return '';
+  const mid = s[Math.floor(s.length / 2)];
+  return mid < 50 ? 'under a minute' : `about ${Math.round(mid / 60)} ${Math.round(mid / 60) === 1 ? 'minute' : 'minutes'}`;
+}
 export async function loadSearches() {
   const here = where, turn = ++askedRuns, was = found.searches?.runs.filter((r) => !over(r)).map((r) => r.run_id) ?? [];
   clearTimeout(timer);
@@ -52,7 +68,8 @@ export async function loadSearches() {
     if (turn < shownRuns) return;
     shownRuns = turn; clearTimeout(timer);
     if (found.offline || !same(searches, found.searches)) set({ searches, offline: false });
-    if (was.some((id) => searches.runs.some((r) => r.run_id === id && over(r)))) void loadLeads();
+    const done = searches.runs.filter((r) => was.includes(r.run_id) && over(r));
+    if (done.length) { void loadLeads(); const r = done[0]; ended(r.status === 'failed' ? 'The search could not finish.' : r.new_leads ? `The search is finished: ${r.new_leads} new ${r.new_leads === 1 ? 'lead' : 'leads'}.` : 'The search is finished: nothing new this time.', r.status === 'failed'); }
     if (on) void loadLeads(); // they are saved while it runs
     if (on) timer = setTimeout(() => void loadSearches(), 4000);
   } catch { if (here === where && turn > shownRuns) { clearTimeout(timer); set({ offline: true }); if (was.length) timer = setTimeout(() => void loadSearches(), 8000); } }

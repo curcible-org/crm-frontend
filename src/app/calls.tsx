@@ -1,4 +1,5 @@
 // A call at an agreed time: on the customer's record, and in the settings of the website form.
+import { Press } from './parts.tsx';
 import { useState } from 'react';
 import { PhoneCall } from 'lucide-react';
 import { TODAY, longDate } from '../core/model.ts';
@@ -14,7 +15,7 @@ export function CallTime({ event: e }: { event: EventRec }) {
     <p className="acts"><button className="btn" type="submit" disabled={f.busy}>Save the time</button><button type="button" className="btn quiet" onClick={shut}>Back</button></p></form></section>;
   if (!e.call || past) return <p className="acts calltime"><button className="btn quiet" onClick={() => { setAt(''); setOpen(true); focusOn('.calltime h2'); }}><PhoneCall aria-hidden className="i" />Set a time for a call</button></p>;
   return <section className="facts calltime"><h2 tabIndex={-1}><PhoneCall aria-hidden className="i" />Call</h2><p><strong>{longDate(e.call.at)} at {clock(e.call.at)}</strong>, {e.call.minutes} minutes</p>
-    <p className="acts"><button className="btn" onClick={() => { setAt(e.call!.at); setOpen(true); focusOn('.calltime h2'); }}>Move it</button><button className="btn" onClick={() => void run({ type: 'call', key: newKey(), eventId: e.id, at: '' })}>Take it away</button></p></section>;
+    <p className="acts"><button className="btn" onClick={() => { setAt(e.call!.at); setOpen(true); focusOn('.calltime h2'); }}>Move it</button><Press className="btn" go={() => run({ type: 'call', key: newKey(), eventId: e.id, at: '' })}>Take it away</Press></p></section>;
 }
 export interface Calls { days: number[]; from: string; to: string; minutes: number }
 export const USUAL: Calls = { days: [0, 1, 2, 3, 4], from: '09:00', to: '17:00', minutes: 30 };
