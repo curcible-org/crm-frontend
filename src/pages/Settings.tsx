@@ -11,7 +11,7 @@ import { distance, fits, milesFrom, mostOf, shown, unitOf } from '../app/distanc
 import { service, serviceCode } from '../app/leadchat.ts';
 import { Account } from '../app/Account.tsx';
 import { DeleteAccount, DeleteStudio } from './Gate.tsx';
-import { Empty, Head, Places, Ready } from '../app/parts.tsx';
+import { Empty, Head, Places, Ready, Press } from '../app/parts.tsx';
 import { ZONES, changeWorkspace, loadMe, useMe, whenAt, type Role, type Workspace } from '../app/session.ts';
 import { Field, FormError, Tick, useErrorFocus } from '../app/forms.tsx';
 import { Activity, Blocked } from './Activity.tsx';
@@ -151,7 +151,7 @@ function Join({ made, again }: { again: () => void; made: (l: { email: string; l
 }
 function Partners() {
   const { state, run, newKey } = useStore(), f = useForm('s:partner:', () => undefined), ref = useErrorFocus(f.errors), [name, setName] = useKept('s:partner:name', '');
-  return <>{state.partners.length > 0 && <ul className="people">{state.partners.map((p) => { const n = state.events.filter((e) => e.referral === p).length; return <li key={p}><strong>{p}</strong><span>{n ? `Sent ${n} ${n === 1 ? 'customer' : 'customers'}` : 'Nobody yet'}</span><button className="btn small" aria-label={`Remove ${p}`} onClick={() => void run({ type: 'removePartner', key: newKey(), name: p })}>Remove</button></li>; })}</ul>}
+  return <>{state.partners.length > 0 && <ul className="people">{state.partners.map((p) => { const n = state.events.filter((e) => e.referral === p).length; return <li key={p}><strong>{p}</strong><span>{n ? `Sent ${n} ${n === 1 ? 'customer' : 'customers'}` : 'Nobody yet'}</span><Press className="btn small" aria-label={`Remove ${p}`} go={() => run({ type: 'removePartner', key: newKey(), name: p })}>Remove</Press></li>; })}</ul>}
     <form ref={ref} data-form="partner" noValidate onSubmit={(e) => { e.preventDefault(); if (name.trim()) void f.send({ type: 'addPartner', key: f.key, name: name.trim() }); else f.setErrors({ name: 'Enter a name.' }); }}><FormError text={f.errors?.form} /><Field label="Name" error={f.errors?.name}>{(a) => <input {...a} value={name} autoComplete="off" onChange={(e) => setName(e.target.value)} />}</Field><p className="acts"><button className="btn" type="submit" disabled={f.busy}>Add partner</button></p></form></>;
 }
 function Numbers() {
@@ -164,7 +164,7 @@ function Numbers() {
 function Days({ owner }: { owner: boolean }) {
   const { state, run, newKey, href } = useStore(), f = useForm('s:day', () => undefined), ref = useErrorFocus(f.errors), [day, setDay] = useKept('s:day', ''), [limit, setLimit] = useKept('s:day:n', ''), [why, setWhy] = useKept('s:day:w', ''), list = Object.entries(state.capacity.days).sort();
   const choices = [...Array(state.capacity.most + 1).keys()];
-  return <>{list.length > 0 && <ul className="people">{list.map(([d, x]) => <li key={d}><strong><a className="link" href={href('calendar', d)}>{shortDate(d)}</a></strong><span>{x.why}<Places room={roomOn(state, d)} /></span>{owner && <button className="btn small" aria-label={`Make ${shortDate(d)} a usual day again`} onClick={() => void run({ type: 'day', key: newKey(), day: d, limit: null, why: '' })}>Back to usual</button>}</li>)}</ul>}
+  return <>{list.length > 0 && <ul className="people">{list.map(([d, x]) => <li key={d}><strong><a className="link" href={href('calendar', d)}>{shortDate(d)}</a></strong><span>{x.why}<Places room={roomOn(state, d)} /></span>{owner && <Press className="btn small" aria-label={`Make ${shortDate(d)} a usual day again`} go={() => run({ type: 'day', key: newKey(), day: d, limit: null, why: '' })}>Back to usual</Press>}</li>)}</ul>}
     {owner && <form ref={ref} data-form="day" noValidate onSubmit={(e) => { e.preventDefault(); if (limit === '') f.setErrors({ limit: 'Choose how many jobs.' }); else void f.send({ type: 'day', key: f.key, day, limit: Number(limit), why }); }}><FormError text={f.errors?.form} />
       <div className="pair"><Field label="Day" error={f.errors?.day}>{(a) => <input {...a} type="date" min={TODAY} value={day} onChange={(e) => { const d = e.target.value; setDay(d); if (d) { setLimit(String(roomOn(state, d).limit)); setWhy(state.capacity.days[d]?.why ?? ''); } }} />}</Field><Field label="This day takes" error={f.errors?.limit}>{(a) => <select {...a} value={limit} onChange={(e) => setLimit(e.target.value)}><option value="">Choose</option>{choices.map((n) => <option key={n} value={n}>{n === 0 ? 'Nothing, we are closed' : `${n} ${n === 1 ? 'shoot' : 'shoots'}`}</option>)}</select>}</Field></div>
       <Field label="Why" error={f.errors?.why}>{(a) => <input {...a} type="text" value={why} onChange={(e) => setWhy(e.target.value)} />}</Field>

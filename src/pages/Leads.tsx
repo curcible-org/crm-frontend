@@ -1,6 +1,6 @@
 // Leads: enquiries and found leads in one place, as cards or as a table. Find, narrow, sort, and give work to someone, at 20 or at 500.
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Copy, Download, Plus, Search, Telescope, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Bell, Copy, Download, Phone, Plus, Reply, Search, Telescope, X } from 'lucide-react';
 import { TODAY, dayNum, month } from '../core/model.ts';
 import { narrow, originOf } from '../core/crm.ts';
 import { TEAM, VIEWS, leadsFor, pick, type Lead, type Sort, type View } from '../core/studio.ts';
@@ -11,7 +11,9 @@ import { said, save } from '../app/api.ts';
 import { Opportunities, Order, useOrder } from '../app/Opportunities.tsx';
 import { eventOf, first, kept, nameOf, sourceOf, stageOf, stepOf, toCheck, town } from '../app/reallead.ts';
 import { useAgent, useMe } from '../app/session.ts';
-import { useKept, useStore } from '../app/store.tsx';
+import { focusOn, useKept, useStore } from '../app/store.tsx';
+import { customers } from '../core/customers.ts';
+import { digits } from '../core/rules.ts';
 
 const NOUN: { [view: string]: [string, string] } = { found: ['opportunity', 'opportunities'], enquiries: ['enquiry', 'enquiries'], unassigned: ['unassigned lead', 'unassigned leads'], partners: ['partner', 'partners'], archived: ['archived lead', 'archived leads'] };
 
@@ -22,6 +24,17 @@ const SORTS: [Sort, string][] = [['next', 'What needs doing first'], ['day', 'Ev
 
 /** A found lead as a row in the same table. */
 const asRow = (l: FoundLead): Lead => ({ id: l.id, open: l.id, name: nameOf(l), title: eventOf(l), place: town(l.location), date: '', day: null, days: [], stage: stageOf(l), owner: '', next: l.blocked ? 'Do not contact' : kept(l) ? stepOf(l) : 'Dismissed', due: l.revisit_on?.slice(0, 10) ?? '', when: l.revisit_on && toCheck(l) ? 'now' : l.revisit_on ? 'later' : 'none', turn: 'none', value: '', received: l.created_at ?? '', contact: '', views: !kept(l) ? ['archived'] : toCheck(l) && !l.blocked ? ['all', 'found'] : ['all'], origin: sourceOf(l), words: [l.name, l.email, l.phone].filter(Boolean).join(' ') });
+/** What is done most often about a person, one press away while the mouse is on their row. The keyboard has R and Enter for the same, so these are left out of the tab order. */
+function Quick({ l }: { l: Lead }) {
+  const { state, open, go } = useStore(), row = l.row, e = row?.event, id = l.open;
+  if (!row || !e || !id) return null;
+  const phone = row.blocked ? '' : customers(state).get(e.contactId ?? '')?.ways.find((w) => w.kind === 'phone')?.address ?? (e.channel !== 'email' && e.channel !== 'public' ? e.address ?? '' : '');
+  return <span className="quick" onClick={(x) => x.stopPropagation()}>
+    {!row.blocked && e.stage !== 'booked' && <button type="button" tabIndex={-1} title="Answer" aria-label={`Answer ${l.name}`} onClick={() => { go('record', id); focusOn('.next h2'); }}><Reply aria-hidden className="i" /></button>}
+    <button type="button" tabIndex={-1} title="Remind me" aria-label={`Set a reminder about ${l.name}`} onClick={() => open('remind', row)}><Bell aria-hidden className="i" /></button>
+    {digits(phone).length === 10 && <a tabIndex={-1} title={`Call ${phone}`} aria-label={`Call ${l.name}`} href={`tel:+1${digits(phone)}`}><Phone aria-hidden className="i" /></a>}
+  </span>;
+}
 export function Leads() {
   const { state, href, go, load, open, run, newKey, say } = useStore(), me = useMe(), agent = useAgent(), { leads, searches, offline } = useFound(), mine = leadsFor(state), found = (leads ?? []).filter((l) => l.status !== 'taken').sort(first), all = [...mine.filter((l) => l.turn === 'you'), ...found.map(asRow), ...mine.filter((l) => l.turn !== 'you')], top = useRef<HTMLDivElement>(null), order = useOrder('l:opps');
   const [chosenView, setView] = useKept<View | ''>('l:view', ''), view: View = chosenView || (!leads || leads.some((l) => toCheck(l) && !l.blocked) || !mine.length ? 'found' : 'enquiries'), [q, setQ] = useKept('l:q', ''), [f, setF] = useKept('l:f', { owner: '', origin: '', stage: '' }), [s, setS] = useKept<{ sort: Sort; desc: boolean }>('l:sort', { sort: 'next', desc: false }), [page, setPage] = useKept('l:page', 0), [chosen, setChosen] = useKept<string[]>('l:chosen', []), [to, setTo] = useKept('l:to', ''), [look, setLook] = useState<'cards' | 'list'>(() => (localStorage.getItem(LOOK) === 'list' ? 'list' : 'cards'));
@@ -60,12 +73,12 @@ export function Leads() {
           {copies.length > 0 && <button className="btn" onClick={copy}><Copy aria-hidden className="i" />Copy {copies.length} {copies.length === 1 ? 'contact' : 'contacts'}</button>}<button className="btn quiet" onClick={() => setChosen([])}>Cancel</button></div>}
         {view === 'found' ? <Opportunities key={`${q}|${f.origin}|${f.stage}`} order={order[0]} leads={found.filter((l) => list.some((x) => x.id === l.id))} kept="l:opps" label="opportunities" /> : <>{look === 'cards' ? <ul className="pgrid" aria-label={`${name} leads, ${list.length}`}>{shown.map((l) => <li key={l.id} className={l.open ? '' : 'still'} onClick={(e) => { if (l.open && !(e.target as HTMLElement).closest('a')) go('record', l.open); }}>
           <Avatar name={l.name} /><strong className={isFound(l) ? 'realname' : ''}>{l.open ? <a href={href('record', l.open)}>{l.name}</a> : l.name}</strong><span className="ev">{[l.title, l.place].filter(Boolean).join(', ')}</span>{l.row?.event ? <span className="stagep"><i className={`dot ${l.row.event.stage}`} aria-hidden />{l.stage}</span> : stage(l)}
-          <p><b>Next:</b> {l.next}{l.row && <Flag row={l.row} />}</p>{state.drafts?.[l.id] && <span className="badge accent">Draft ready</span>}{(l.due || (l.owner && l.owner !== 'Nobody')) && <small className={`due ${l.when}`}>{[l.due && `Reminder ${due(l)}`, l.owner !== 'Nobody' && l.owner].filter(Boolean).join(' · ')}</small>}
+          <p><b>Next:</b> {l.next}{l.row && <Flag row={l.row} />}</p>{state.drafts?.[l.id] && <span className="badge accent">Draft ready</span>}{(l.due || (l.owner && l.owner !== 'Nobody')) && <small className={`due ${l.when}`}>{[l.due && `Reminder ${due(l)}`, l.owner !== 'Nobody' && l.owner].filter(Boolean).join(' · ')}</small>}<Quick l={l} />
         </li>)}</ul> : <table className="grid"><caption className="sr">{name} leads, {list.length}</caption>
           <thead><tr><th scope="col" className="pickcell">{canHere.length > 0 && <label><input type="checkbox" aria-label="Choose everyone on this page" checked={canHere.every((l) => chosen.includes(l.id))} onChange={(e) => setChosen(e.target.checked ? [...new Set([...chosen, ...canHere.map((l) => l.id)])] : chosen.filter((x) => !canHere.some((l) => l.id === x)))} /></label>}</th>{head('name', 'Customer')}<th scope="col">Event</th>{head('day', 'Event date')}<th scope="col">Stage</th><th scope="col">What is next</th>{head('due', 'Reminder')}<th scope="col" className="num">Amount</th><th scope="col">Assigned to</th></tr></thead>
           <tbody>{shown.map((l) => <tr key={l.id} className={`${l.open ? '' : 'still'} ${chosen.includes(l.id) ? 'on' : ''}`} onClick={(e) => { if (l.open && !(e.target as HTMLElement).closest('a, label, button')) go('record', l.open); }}>
             <td className="pickcell">{open2(l) && <label><input type="checkbox" aria-label={`Choose ${l.name}`} checked={chosen.includes(l.id)} onChange={(e) => setChosen(e.target.checked ? [...chosen, l.id] : chosen.filter((x) => x !== l.id))} /></label>}</td>
-            <th scope="row" className={isFound(l) ? 'realname' : ''}>{l.open ? <a href={href('record', l.open)}>{l.name}</a> : l.name}</th><td className="ev">{l.title}<small>{l.place}</small></td><td className="dt">{l.day ? short(l.day) : l.date || (isFound(l) ? '–' : '')}{l.days.length > 1 && <small>{l.days.length} days</small>}</td><td className="stg">{stage(l)}</td><td className="nx">{l.next}{l.when === 'late' && <span className="latetag">Late since {short(l.due)}</span>}{l.row && <Flag row={l.row} />}</td><td className={`due ${l.when}`}>{due(l)}</td><td className="num">{l.value}</td><td className="own">{l.owner === 'Nobody' ? <em>Nobody yet</em> : l.owner}</td>
+            <th scope="row" className={isFound(l) ? 'realname' : ''}>{l.open ? <a href={href('record', l.open)}>{l.name}</a> : l.name}</th><td className="ev">{l.title}<small>{l.place}</small></td><td className="dt">{l.day ? short(l.day) : l.date || (isFound(l) ? '–' : '')}{l.days.length > 1 && <small>{l.days.length} days</small>}</td><td className="stg">{stage(l)}</td><td className="nx">{l.next}{l.when === 'late' && <span className="latetag">Late since {short(l.due)}</span>}{l.row && <Flag row={l.row} />}</td><td className={`due ${l.when}`}>{due(l)}</td><td className="num">{l.value}</td><td className="own">{l.owner === 'Nobody' ? <em>Nobody yet</em> : l.owner}<Quick l={l} /></td>
           </tr>)}</tbody></table>}
         <Pager page={at} pages={pages} set={turn} label="Pages of leads" /></>}</>}
     </Ready>

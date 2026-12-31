@@ -7,7 +7,7 @@ import { ApiError, del, get, patch, post, put, said } from './api.ts';
 import { loadSearches, useFound } from './found.ts';
 import { words } from './leadchat.ts';
 import { Field, FormError, Tick } from './forms.tsx';
-import { Seg } from './parts.tsx';
+import { SavedHere, Seg, useSaved } from './parts.tsx';
 import { useSave } from './save.ts';
 import { useAgent, whenAt } from './session.ts';
 import { focusOn, useKept, useStore, type useWrite } from './store.tsx';
@@ -105,11 +105,12 @@ export function EmailSettings({ owner }: { owner: boolean }) {
 }
 /** Everything the app does without being asked, in one list, each with its switch. */
 export function Alone({ owner }: { owner: boolean }) {
-  const { say, href } = useStore(), agent = useAgent(), { box, failed, read, set } = useBox(), { searches } = useFound(), [busy, setBusy] = useState(false), runs = (searches?.saved ?? []).filter((s) => s.every !== 'off');
+  const { say, href } = useStore(), agent = useAgent(), { box, failed, read, set } = useBox(), { searches } = useFound(), [busy, setBusy] = useState(false), [turned, setTurned] = useState<Record<string, boolean>>({}), [saved, setSaved] = useSaved(), runs = (searches?.saved ?? []).filter((s) => s.every !== 'off');
   useEffect(() => { void loadSearches(); }, []);
   if (!box) return failed ? <p>Could not read this. <button className="link" onClick={read}>Try again</button></p> : <Bones shape="few" what="the switches" />;
-  const act = async (f: () => Promise<unknown>, said_: string) => { setBusy(true); try { const b = await f(); if (b && typeof b === 'object' && 'draft_on' in b) set(b as Box); else await loadSearches(); say(said_); } catch (e) { say(said(e), true); } finally { setBusy(false); } };
-  const row = (what: string, on: boolean, does: string, f: () => Promise<unknown>, can = true) => <li key={what}><strong>{what}</strong><span>{on ? 'On. ' : 'Off. '}{does}{!can && !on && ' Needs a mailbox.'}</span>{owner && <button className="btn small" disabled={busy || (!can && !on)} aria-pressed={on} aria-label={`${on ? 'Turn off' : 'Turn on'}: ${what}`} onClick={() => void act(f, `${what}: ${on ? 'off' : 'on'}.`)}>{on ? 'Turn off' : 'Turn on'}</button>}</li>;
+  // A switch shows its new side at the press and says Saved beside itself. If the server says no, it goes back and the reason is said.
+  const act = async (f: () => Promise<unknown>, said_: string, what = '', to = false) => { setBusy(true); if (what) setTurned({ [what]: to }); try { const b = await f(); if (b && typeof b === 'object' && 'draft_on' in b) set(b as Box); else await loadSearches(); if (what) setSaved(what); else say(said_); } catch (e) { say(said(e), true); } finally { setTurned({}); setBusy(false); } };
+  const row = (what: string, on: boolean, does: string, f: () => Promise<unknown>, can = true) => { const now = turned[what] ?? on; return <li key={what}><strong>{what}</strong><span>{now ? 'On. ' : 'Off. '}{does}{!can && !now && ' Needs a mailbox.'}</span>{owner && <span className="onoff"><SavedHere on={saved === what} /><button className="btn small" disabled={busy || (!can && !on)} aria-busy={what in turned || undefined} aria-pressed={now} aria-label={`${now ? 'Turn off' : 'Turn on'}: ${what}`} onClick={() => void act(f, '', what, !on)}>{now ? 'Turn off' : 'Turn on'}</button></span>}</li>; };
   return <>
     {box.paused && <p className="note care" role="status"><span><strong>Sending is paused</strong>{box.paused_by && ` by ${box.paused_by}`}. No email below goes out until an owner starts it again in <a className="link" href={href('settings', 'email')}>Email</a>.</span></p>}
     <ul className="people">

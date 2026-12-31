@@ -2,12 +2,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { LoaderCircle, Search as Glass, TriangleAlert } from 'lucide-react';
 import { del, patch, post, said } from '../app/api.ts';
-import { changed, emptyText, leftOut, loadSearches, missing, nextSearch, over, startSearch, suggest, useFound, type Run, type Saved, type Search } from '../app/found.ts';
+import { changed, emptyText, leftOut, loadSearches, missing, nextSearch, over, startSearch, suggest, usualTime, useFound, type Run, type Saved, type Search } from '../app/found.ts';
 import { distance, fits, milesFrom, mostOf, shown, unitOf } from '../app/distance.ts';
 import { service, words, serviceCode, SERVICES, sourceName } from '../app/leadchat.ts';
 import { Progress } from '../app/ChatPanel.tsx';
 import { Brief, Decide, Opportunities, Order, useOrder } from '../app/Opportunities.tsx';
-import { Empty, Head, Ready, Seg, openFirst } from '../app/parts.tsx';
+import { Empty, Head, Ready, Seg, openFirst, useNew } from '../app/parts.tsx';
 import { Bones } from '../app/bones.tsx';
 import { Field, FormError, useErrorFocus } from '../app/forms.tsx';
 import { LISTS, first, listOf, seen, sourceOf, titleOf } from '../app/reallead.ts';
@@ -32,16 +32,16 @@ export function Finder() {
   const [tab, setTab] = useKept<'leads' | 'runs'>('d:tab', 'leads'), [show, setShow] = useKept('d:show', ''), [source, setSource] = useKept('d:in', ''), order = useOrder('d:opps');
   const list = all.filter((l) => (!show || listOf(l) === show) && (!source || sourceOf(l) === source)), n = (x: string) => all.filter((l) => listOf(l) === x).length, fresh = all.filter((l) => listOf(l) === 'New').sort(first), left = fresh.length, sources = [...new Set(all.map(sourceOf))].sort();
   // Every lead is in the list, whatever was decided about it. A group with nothing in it is left out, so the row stays short. The open one always stays.
-  const groups = ['', ...LISTS.map(([x]) => x).filter((x) => x === show || n(x) > 0)];
+  const groups = ['', ...LISTS.map(([x]) => x).filter((x) => x === show || n(x) > 0)], came = useNew(all.map((l) => l.id), !!leads), usual = running ? usualTime(runs) : '';
   return <div className="page finder">
     {/* How the last search went, in a few words beside the title. The whole of it is one press away, under Searches. */}
-    <Head title="Find customers" sub={leads ? `${left} ${left === 1 ? 'lead' : 'leads'} to check` : ' '} aside={runs[0] && <span role="status"><button type="button" className={`badge runstate ${running ? 'accent' : bad(runs[0]) ? 'warn' : ''}`} title="See the searches" onClick={() => { setTab('runs'); setTimeout(() => document.querySelector('.allleads')?.scrollIntoView({ block: 'start' }), 60); }}>{running ? <><LoaderCircle aria-hidden className="i spin" />Searching{running.search && ` ${running.search.city}`}</> : <>{bad(runs[0]) && <TriangleAlert aria-hidden className="i" />}Last search: {short(runs[0])}</>}</button></span>} />
+    <Head title="Find customers" sub={leads ? `${left} ${left === 1 ? 'lead' : 'leads'} to check` : ' '} aside={runs[0] && <span role="status"><button type="button" className={`badge runstate ${running ? 'accent' : bad(runs[0]) ? 'warn' : ''}`} title="See the searches" onClick={() => { setTab('runs'); setTimeout(() => document.querySelector('.allleads')?.scrollIntoView({ block: 'start' }), 60); }}>{running ? <><LoaderCircle aria-hidden className="i spin" />Searching{running.search && ` ${running.search.city}`}{usual && <small>, usually {usual}</small>}</> : <>{bad(runs[0]) && <TriangleAlert aria-hidden className="i" />}Last search: {short(runs[0])}</>}</button></span>} />
     {agent && searches?.paused && <p className="note care" role="status">{searches.paused}{searches.saved?.some((s) => s.every !== 'off') && ' Saved searches wait until then too.'}</p>}
     {!agent ? null : searches ? <Ask last={nextSearch(w, runs)} busy={!!running} paused={!!searches.paused} /> : !offline && <Bones shape="line" what="your searches" />}
     {agent && searches && <p className="meter"><strong>{usd(searches.spent_usd)} of {usd(searches.allowance_usd)}</strong> used this month.{searches.unknown_cost_runs > 0 && ` ${searches.unknown_cost_runs} ${searches.unknown_cost_runs === 1 ? 'search' : 'searches'} did not report a cost, so the most ${searches.unknown_cost_runs === 1 ? 'it' : 'they'} could have cost is set aside.`}{searches.allowance_usd < me.workspace.allowance_usd && running && ' Some is set aside for the search that is running.'}{searches.allowance_usd < me.workspace.allowance_usd && !running && (!searches.unknown_cost_runs || me.workspaces.filter((x) => x.role === 'owner').length > 1) && ` Your setting is ${usd(me.workspace.allowance_usd)}, but the owner’s businesses together have less left this month.`}{me.workspace.role === 'owner' && <> <a className="link" href={href('settings', 'studio')} aria-label="Change the allowance">Change</a></>}</p>}
     {agent && searches && w.role === 'owner' && w.allowance_usd > 0 && <Weekly saved={searches.saved ?? []} search={nextSearch(w, runs)} most={w.allowance_usd} />}
     {/* The ones that need a look now: one row of small cards that scrolls sideways, so it has the same height for three leads or thirty. */}
-    {fresh.length > 0 && <section className="checknow"><h2>Check these now <span className="n">{fresh.length}</span></h2><ul className="qcards">{fresh.slice(0, CARDS).map((l) => <li key={l.id}><small>{[sourceOf(l), seen(l)].filter(Boolean).join(', ')}</small><a href={href('record', l.id)}>{titleOf(l)}</a><Brief l={l} /><Decide lead={l} later /></li>)}</ul>{fresh.length > CARDS && <p className="hint">The other {fresh.length - CARDS} are in the list below, under New.</p>}</section>}
+    {fresh.length > 0 && <section className="checknow"><h2>Check these now <span className="n">{fresh.length}</span></h2><ul className="qcards">{fresh.slice(0, CARDS).map((l) => <li key={l.id} className={came.has(l.id) ? 'arrived' : undefined}><small>{[sourceOf(l), seen(l)].filter(Boolean).join(', ')}</small><a href={href('record', l.id)}>{titleOf(l)}</a><Brief l={l} /><Decide lead={l} later /></li>)}</ul>{fresh.length > CARDS && <p className="hint">The other {fresh.length - CARDS} are in the list below, under New.</p>}</section>}
     <section className="card allleads" aria-label="All leads"><header className="cardhead"><h2>All leads</h2></header>
     <nav className="tabs" aria-label="Show">{groups.map((x) => <button key={x} aria-pressed={tab === 'leads' && show === x} onClick={() => { setTab('leads'); setShow(x); }}>{x || 'All'}<span className="n">{x ? n(x) : all.length}</span></button>)}<button aria-pressed={tab === 'runs'} onClick={() => setTab('runs')}>Searches<span className="n">{runs.length}</span></button></nav>
     <Ready what="found leads">{offline && (!leads || !searches) ? <Empty title="Could not read found leads">The server is not answering. It is tried again when you come back to this page.</Empty> : tab === 'leads' ? <>

@@ -3,7 +3,7 @@ import { consequences, publicTextProblems, type Command, type Row } from '../cor
 import { NOW, TOMORROW, type Channel } from '../core/model.ts';
 import type { AnyCommand, CrmCommand } from '../core/crm.ts';
 import { GAP, TEAM, openingFor, t12, type Studio } from '../core/studio.ts';
-import { EVERY, SHOWS_FOUND, loadFound, loadLeads, refreshFound } from './found.ts';
+import { EVERY, SHOWS_FOUND, loadFound, loadLeads, refreshFound, whenSearchEnds } from './found.ts';
 import { keptFor, spaceOf, useMe } from './session.ts';
 import { Sync, type Same, type Saved } from './sync.ts';
 import { contactBasis } from './basis.ts';
@@ -18,7 +18,7 @@ let n = 0;
 interface Copy { id: string; basis: string | null }
 interface Store {
   state: Studio; run: (c: AnyCommand, inForm?: boolean, sent?: string) => Promise<Saved>; newKey: () => string; kept: Map<string, unknown>;
-  message: { text: string; bad: boolean; n: number; undo?: () => void; about?: Copy } | null; say: (text: string, bad?: boolean, undo?: () => void, about?: Copy) => void; hush: () => void;
+  message: { text: string; bad: boolean; n: number; undo?: () => void; about?: Copy; /** a job was booked or paid */ won?: boolean; /** where to see it */ go?: string } | null; say: (text: string, bad?: boolean, undo?: () => void, about?: Copy, more?: { won?: boolean; go?: string }) => void; hush: () => void;
   load: Load; offline: boolean; again: () => void; /** the records as the server has them now, or null when that cannot be known */ fresh: () => Promise<Studio | null>; /** which state of the records this page shows */ version: number;
   form: { id: FormId; row?: Row; leadId?: string; contactId?: string; about?: About } | null; open: (id: FormId, row?: Row, leadId?: string, contactId?: string, about?: About) => void; shut: () => void;
   route: Route; go: (page: string, id?: string) => void; href: (page: string, id?: string) => string;
@@ -49,12 +49,14 @@ export function StoreProvider({ route, children }: { route: Route; children: Rea
   }, [route.page]);
   // Going to another page closes an open form. What was typed is kept for when it is opened again.
   useEffect(() => setForm(null), [route.page, route.id]);
-  const say = (text: string, bad = false, undo?: () => void, about?: Copy) => setMessage({ text, bad, undo, about, n: ++n });
+  const say: Store['say'] = (text, bad = false, undo, about, more) => setMessage({ text, bad, undo, about, ...more, n: ++n });
+  // A search runs for minutes: whoever went to another page hears when it is over.
+  useEffect(() => whenSearchEnds((text, bad) => { if (!location.hash.startsWith('#/finder')) say(text, bad, undefined, undefined, { go: '#/finder' }); }), []);
   const href = (page: string, id?: string) => `#/${page}${id ? `/${encodeURIComponent(id)}` : ''}`;
   const run: Store['run'] = async (c, inForm, sent) => {
     const r = await sync.run(c, sent);
     if (r.ok && c.type.endsWith('Lead')) await loadLeads();
-    const back = r.ok && undoes(c); if (r.ok || !inForm) say(t12(r.message), !r.ok, back ? () => void run({ ...back, key: crypto.randomUUID() } as AnyCommand) : undefined); else setMessage(null);
+    const back = r.ok && undoes(c); if (r.ok || !inForm) say(t12(r.message), !r.ok, back ? () => void run({ ...back, key: crypto.randomUUID() } as AnyCommand) : undefined, undefined, r.ok && !r.replayed && (c.type === 'book' || c.type === 'pay') ? { won: true } : undefined); else setMessage(null);
     if (r.ok && c.type === 'untakeLead' && route.page === 'record') location.hash = href('record', c.leadId);
     return r;
   };
@@ -108,7 +110,7 @@ export function fillWords(kept: Map<string, unknown>, s: Studio, row: Row, text:
 
 export function useWrite(row: Row) {
   const { state, say, kept, fresh, offline } = useStore(), e = row.event!, box = useRef<HTMLTextAreaElement>(null), [, again] = useState(0), subjectBox = useRef<HTMLInputElement>(null), at = (k: string) => `${row.id}:${k}`, put = (k: string, v: unknown) => { if (v === undefined) kept.delete(at(k)); else kept.set(at(k), v); };
-  const words = wordsFor(kept, state, row), text = words.text, setText = (t: string) => { bind(); kept.set(`${row.id}:words`, { ...words, text: t }); again((i) => i + 1); };
+  const words = wordsFor(kept, state, row), text = words.text, setText = (t: string) => { bind(); kept.set(`${row.id}:words`, { ...words, text: t }); put('keptat', Date.now()); again((i) => i + 1); };
   const subject = e.channel === 'email' ? (kept.get(at('subject')) as string | undefined) ?? null : null, setSubject = (t: string) => { bind(); put('subject', t); again((i) => i + 1); };
   // Words somebody typed, or took from a template, are for the person and address shown then. A change never carries them to another one by itself.
   const recipient = JSON.stringify([e.channel, e.address, row.who]), edited = words.text !== words.from || subject !== null, held = edited && kept.has(at('to')) && kept.get(at('to')) !== recipient;
@@ -150,7 +152,7 @@ export function useWrite(row: Row) {
   const sendable = !offline && kept.has(at('for')) && kept.get(at('for')) === contactBasis(state, row.id);
   const toggle = (ask: string) => setText(text.includes(ask) ? text.replace(` ${ask}`, '').replace(ask, '').trim() : `${text.trimEnd()} ${ask}`);
   const hint = GAP.test(text) ? 'Fill in the part in brackets.' : undefined;
-  return { held, keepWords, newWords, sendable, byHand: !!kept.get(`${row.id}:byhand`), subject, setSubject, subjectBox, copySubject, typed, drafted, use, e, hint, box, text, setText, problems, unready, problem: problems.length ? `Take out ${problems.join(' and ')} before you copy. Anyone can read this reply.` : undefined, copy, toggle };
+  return { held, keepWords, newWords, sendable, byHand: !!kept.get(`${row.id}:byhand`), subject, setSubject, subjectBox, copySubject, typed, drafted, use, e, hint, box, text, setText, /** when the changed words were last kept, while they differ from what was prepared */ keptAt: text !== words.from ? (kept.get(at('keptat')) as number | undefined) : undefined, problems, unready, problem: problems.length ? `Take out ${problems.join(' and ')} before you copy. Anyone can read this reply.` : undefined, copy, toggle };
 }
 /** Answers typed while talking. They wait here until the call or the reply is saved, and are saved with it. */
 export const useAnswers = (row: Row) => useKept<Record<string, string>>(`${row.id}:learn`, {});

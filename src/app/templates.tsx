@@ -4,7 +4,7 @@ import { ChevronDown, Copy } from 'lucide-react';
 import type { Row } from '../core/rules.ts';
 import { useName, USES, WORDS, fill, known, templatesFor, type Template } from '../core/templates.ts';
 import { Field, FormError, useErrorFocus } from './forms.tsx';
-import { Menu } from './parts.tsx';
+import { Menu, Press } from './parts.tsx';
 import { useMe } from './session.ts';
 import { focusOn, useForm, useKept, useMyName, useStore, type useWrite } from './store.tsx';
 
@@ -22,7 +22,7 @@ export function Subject({ w }: { w: ReturnType<typeof useWrite> }) {
 
 export function Templates() {
   const { state, run, newKey } = useStore(), all = [...(state.templates ?? [])].sort((a, b) => USES.indexOf(a.use as 'Other') - USES.indexOf(b.use as 'Other') || a.name.localeCompare(b.name)), [open, setOpen] = useState(''), [sure, setSure] = useState(''), close = () => { setOpen(''); focusOn('#set-messages h2'); };
-  return <>{all.length > 0 ? <ul className="people prices">{all.map((t) => <li key={t.id}><strong>{t.name}</strong><span>{useName(t.use)}<small>{FOR[t.for]}</small></span><span className="rowacts"><button className="btn small" aria-expanded={open === t.id} aria-label={`Change ${t.name}`} onClick={() => setOpen(open === t.id ? '' : t.id)}>Change</button>{sure === t.id ? <><button className="btn small" aria-label={`Yes, remove ${t.name}`} onClick={async () => { if ((await run({ type: 'templateOff', key: newKey(), id: t.id })).ok) close(); }}>Yes, remove</button><button className="btn small" onClick={() => setSure('')}>Keep it</button></> : <button className="btn small" aria-label={`Remove ${t.name}`} onClick={() => setSure(t.id)}>Remove</button>}</span>
+  return <>{all.length > 0 ? <ul className="people prices">{all.map((t) => <li key={t.id}><strong>{t.name}</strong><span>{useName(t.use)}<small>{FOR[t.for]}</small></span><span className="rowacts"><button className="btn small" aria-expanded={open === t.id} aria-label={`Change ${t.name}`} onClick={() => setOpen(open === t.id ? '' : t.id)}>Change</button>{sure === t.id ? <><Press className="btn small" aria-label={`Yes, remove ${t.name}`} go={async () => { if ((await run({ type: 'templateOff', key: newKey(), id: t.id })).ok) close(); }}>Yes, remove</Press><button className="btn small" onClick={() => setSure('')}>Keep it</button></> : <button className="btn small" aria-label={`Remove ${t.name}`} onClick={() => setSure(t.id)}>Remove</button>}</span>
       {open === t.id && <Edit key={t.id} t={t} done={close} />}</li>)}</ul> : <p>No templates yet.</p>}
     {all.length < 50 ? <Edit key="new" done={() => undefined} /> : <p>There are 50 templates. Remove one to add another.</p>}</>;
 }

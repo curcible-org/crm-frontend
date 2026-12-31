@@ -1,7 +1,7 @@
 // The component library. Every page is built from these. Looks live in app.css, meaning lives here.
 import { Bones, type Shape } from './bones.tsx';
-import { Component, createContext, useContext, useEffect, useRef, type KeyboardEvent as Pressed, type ReactNode } from 'react';
-import { Ban, Bell, Check, ChevronLeft, ChevronRight, Mail, Megaphone, MessageSquare, Phone, TriangleAlert, UserPlus, X, type LucideIcon } from 'lucide-react';
+import { Component, createContext, useContext, useEffect, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent as Pressed, type ReactNode } from 'react';
+import { Ban, Bell, Check, ChevronLeft, PartyPopper, ChevronRight, Mail, Megaphone, MessageSquare, Phone, TriangleAlert, UserPlus, X, type LucideIcon } from 'lucide-react';
 import { aTrade, counted, TODAY, dayNum, daysBetween, eventDate, month, shortDate, weekday, type Channel } from '../core/model.ts';
 import { alsoFor, digits, type Row } from '../core/rules.ts';
 import { daysOf, roomOn, type Room } from '../core/capacity.ts';
@@ -140,7 +140,23 @@ export function Ready({ what, shape, children }: { what: string; /** the form th
 export function Toast() {
   const { message, hush } = useStore();
   useEffect(() => { if (!message) return; const t = setTimeout(hush, message.bad ? 12000 : 8000); return () => clearTimeout(t); }, [message?.n]);
-  return <div className="toast" role="status">{message && <div className={message.bad ? 'bad' : ''} key={message.n}>{message.bad ? <TriangleAlert aria-hidden className="i" /> : <Check aria-hidden className="i" />}<p>{message.text}</p>{message.undo && <button className="btn undo" onClick={() => { message.undo!(); hush(); }}>Undo</button>}<button className="btn icon" aria-label="Dismiss message" onClick={hush}><X aria-hidden className="i" /></button></div>}</div>;
+  return <div className="toast" role="status">{message && <div className={message.bad ? 'bad' : message.won ? 'won' : ''} key={message.n}>{message.bad ? <TriangleAlert aria-hidden className="i" /> : message.won ? <PartyPopper aria-hidden className="i" /> : <Check aria-hidden className="i" />}<p>{message.text}</p>{message.go && <a className="btn undo" href={message.go} onClick={hush}>Show</a>}{message.undo && <button className="btn undo" onClick={() => { message.undo!(); hush(); }}>Undo</button>}<button className="btn icon" aria-label="Dismiss message" onClick={hush}><X aria-hidden className="i" /></button></div>}</div>;
+}
+/** A button that saves by itself, outside a form: it locks and says it is busy until the save has answered. */
+export function Press({ go, children, ...rest }: { go: () => Promise<unknown> } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'>) {
+  const [busy, setBusy] = useState(false), here = useRef(true);
+  useEffect(() => () => { here.current = false; }, []);
+  return <button type="button" {...rest} disabled={busy || rest.disabled} aria-busy={busy || undefined} onClick={async () => { setBusy(true); try { await go(); } finally { if (here.current) setBusy(false); } }}>{children}</button>;
+}
+/** "Saved" beside the thing that was changed, for a moment, in place of a message at the foot of the page. */
+export function useSaved(): [string, (what: string) => void] { const [at, set] = useState(''); useEffect(() => { if (!at) return; const t = setTimeout(() => set(''), 2500); return () => clearTimeout(t); }, [at]); return [at, set]; }
+export const SavedHere = ({ on }: { on: boolean }) => <span className="savedhere" role="status">{on && <><Check aria-hidden className="i" />Saved</>}</span>;
+/** The rows that came in while the list was open, for a moment. `ids` is everything the list could show, so changing a filter marks nothing. */
+export function useNew(ids: string[], ready = true) {
+  const born = useRef<Map<string, number> | null>(null), now = Date.now();
+  if (!ready) return new Set<string>();
+  if (!born.current) born.current = new Map(ids.map((id) => [id, 0])); else for (const id of ids) if (!born.current.has(id)) born.current.set(id, now);
+  return new Set(ids.filter((id) => now - born.current!.get(id)! < 1600));
 }
 export class Failsafe extends Component<{ children: ReactNode }, { broken: boolean }> {
   state = { broken: false };

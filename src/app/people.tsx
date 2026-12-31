@@ -1,4 +1,5 @@
 // Forms about a person rather than one event: their details, joining two records, and the question whether two are the same.
+import { Press } from './parts.tsx';
 import { useState } from 'react';
 import { ArrowRight, Ban, Plus, TriangleAlert, X } from 'lucide-react';
 import { blockedWay, customers, perhapsSame, plain, sameWay, type Customer, type Way } from '../core/customers.ts';
@@ -54,5 +55,5 @@ export function MergeForm({ id, done }: { id: string; done: (id?: string) => voi
 /** Only a question. Two planners can share one address, so a person decides. */
 export function Perhaps({ id }: { id: string }) {
   const { state, open, run, newKey, kept, href } = useStore(), list = perhapsSame(state, id);
-  return <>{list.map((c) => <div className="note perhaps" key={c.id}><div><p><strong>Perhaps the same person:</strong> <a className="link" href={href('customers', c.id)}>{c.name}</a> has the same number or email.</p><p className="acts"><button className="btn small" onClick={() => { kept.set(`merge:${id}:other`, c.id); open('merge', undefined, undefined, id); }}>Compare<ArrowRight aria-hidden className="i" /></button><button className="btn small" onClick={() => void run({ type: 'notSame', key: newKey(), contactIds: [id, c.id] }).then((r) => { if (r.ok) focusOn('h1'); })}>Not the same</button></p></div></div>)}</>;
+  return <>{list.map((c) => <div className="note perhaps" key={c.id}><div><p><strong>Perhaps the same person:</strong> <a className="link" href={href('customers', c.id)}>{c.name}</a> has the same number or email.</p><p className="acts"><button className="btn small" onClick={() => { kept.set(`merge:${id}:other`, c.id); open('merge', undefined, undefined, id); }}>Compare<ArrowRight aria-hidden className="i" /></button><Press className="btn small" go={() => run({ type: 'notSame', key: newKey(), contactIds: [id, c.id] }).then((r) => { if (r.ok) focusOn('h1'); })}>Not the same</Press></p></div></div>)}</>;
 }

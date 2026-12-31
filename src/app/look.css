@@ -505,3 +505,36 @@ input.sr:nth-child(n):nth-child(n) { width: 1px; min-height: 0; padding: 0; bord
 @container stage (max-width: 900px) { .inbox > .rec.wait { display: none; } }
 /* Not at once: a page that is there within a moment never shows them. */
 @media (prefers-reduced-motion: no-preference) { .bones { animation: bonesin .2s .12s backwards; } .bone { animation: wait .8s ease-in-out infinite alternate; } @keyframes bonesin { from { opacity: 0; } } }
+
+/* ===== 15 Small answers. Each says what a press or an arrival did, at the place where it happened. ===== */
+/* Saved, beside the switch that was turned. The switch keeps its full colour while it is being saved, as it already shows the new side. */
+.onoff { display: inline-flex; align-items: center; gap: 8px; } .savedhere { display: inline-flex; align-items: center; gap: 4px; font-size: var(--f1); font-weight: 600; color: var(--ok-ink); white-space: nowrap; } .savedhere .i { width: 16px; height: 16px; }
+.setin .people button[aria-pressed][aria-busy=true]:disabled { opacity: 1; }
+/* Changed words are kept, and since when. */
+.keptnote { display: flex; align-items: center; gap: 4px; margin-top: -8px; font-size: var(--f1); color: var(--ink-3); } .keptnote .i { width: 16px; height: 16px; color: var(--ok-ink); flex: none; }
+/* The Board: the card in the hand leaves its outline behind, and the lane under it opens a place. */
+.lanes li.held { opacity: 1; border-style: dashed; border-color: var(--border); background: transparent; box-shadow: none; } .lanes li.held > * { opacity: .35; }
+.lanes li.slot { min-height: 64px; place-content: center; text-align: center; border: 2px dashed var(--brand-ink); background: var(--sel-bg); box-shadow: none; font-size: var(--f1); font-weight: 600; color: var(--brand-ink); pointer-events: none; }
+/* What is done most often about a person, while the mouse is on their row. */
+.quick { display: none; } .pgrid > li, td.own { position: relative; }
+@media (hover: hover) {
+  .quick { position: absolute; top: 12px; right: 12px; display: flex; gap: 4px; opacity: 0; pointer-events: none; transition: opacity .12s; } td.own .quick { top: 50%; right: 8px; translate: 0 -50%; padding-left: 12px; background: linear-gradient(to right, transparent, var(--panel) 12px); }
+  :is(.pgrid > li, table.grid tr):hover .quick { opacity: 1; pointer-events: auto; }
+  .quick > * { display: grid; place-items: center; width: 32px; height: 32px; min-height: 0; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--panel); color: var(--ink-2); cursor: pointer; } .quick > *:hover { color: var(--brand-ink); border-color: var(--brand-ink); } .quick .i { width: 16px; height: 16px; }
+}
+/* A running search says how long one usually takes. */
+.runstate small { font-weight: 400; opacity: .85; }
+/* The list of keys. */
+dialog.keysheet { width: min(760px, 100vw - 24px); } .keycols { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 24px; } .keycols h3 { font-size: var(--f1); font-weight: 600; color: var(--ink-3); margin-bottom: 8px; }
+.keycols dl { display: grid; gap: 8px; } .keycols dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: var(--f2); } .keycols dt { white-space: nowrap; } .keycols dt span { margin: 0 4px; font-size: var(--f1); color: var(--ink-3); } .keycols dd { text-align: right; color: var(--ink-2); }
+kbd { display: inline-block; min-width: 24px; padding: 0 4px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 6px; background: var(--panel); font: inherit; font-size: var(--f1); font-weight: 600; line-height: 20px; text-align: center; }
+/* A job was booked or paid: the same message, marked as a result. */
+.toast .won { box-shadow: 0 0 0 2px var(--ok), 0 8px 28px rgb(25 15 18 / .3); }
+@media (prefers-reduced-motion: no-preference) {
+  .savedhere > * , .keptnote { animation: bonesin .2s; }
+  .lanes li.slot { animation: slotin .14s ease-out; } @keyframes slotin { from { min-height: 0; opacity: 0; } }
+  /* Something that came in while the list was open. */
+  .arrived { animation: arrive 1.6s ease-out; outline: 2px solid transparent; outline-offset: -2px; } @keyframes arrive { 0% { opacity: 0; translate: 0 -8px; outline-color: var(--brand-ink); } 25% { opacity: 1; translate: 0; outline-color: var(--brand-ink); } 100% { outline-color: transparent; } }
+  .toast .won .i { animation: pop .7s cubic-bezier(.3, 1.6, .5, 1); } @keyframes pop { 0% { scale: .2; rotate: -30deg; } 60% { scale: 1.35; rotate: 8deg; } 100% { scale: 1; rotate: 0deg; } }
+  .toast .won { animation: wonring 1s ease-out; } @keyframes wonring { 0% { box-shadow: 0 0 0 2px var(--ok), 0 0 0 0 color-mix(in oklab, var(--ok) 60%, transparent), 0 8px 28px rgb(25 15 18 / .3); } 100% { box-shadow: 0 0 0 2px var(--ok), 0 0 0 18px transparent, 0 8px 28px rgb(25 15 18 / .3); } }
+}

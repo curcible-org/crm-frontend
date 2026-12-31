@@ -4,7 +4,7 @@ import { ArrowLeft, Ban } from 'lucide-react';
 import { shortDate } from '../core/model.ts';
 import { post as send } from '../app/api.ts';
 import { loadLeads, readLead, type FoundLead } from '../app/found.ts';
-import { Tile } from '../app/parts.tsx';
+import { Tile, Press } from '../app/parts.tsx';
 import { askedIn, eventOf, nameOf, needOf, on, paidBy, pays, postOf, reasonsOf, saidIt, sourceOf, stageOf, town, wantedOn, web } from '../app/reallead.ts';
 import { Contact, Write } from '../app/outreach.tsx';
 import { useStore } from '../app/store.tsx';
@@ -24,7 +24,7 @@ export function FoundRecord({ lead: l }: { lead: FoundLead }) {
         {facts && <section><h2>What {sourceOf(l)} says</h2><p>{facts}</p></section>}
         <section><h2>Why this lead</h2>{reasonsOf(l).length ? <ul className="reasons">{reasonsOf(l).map((r) => <li key={r}>{r}</li>)}</ul> : <p>{l.reason || 'No reason was recorded.'}</p>}</section>{asked && !more && <p className="hint">The full text could not be read just now.</p>}</div>
       <div className="beside"><section className="next"><h2 tabIndex={-1}>{gone ? 'This lead was dismissed' : l.status === 'deferred' ? `Put off until ${l.revisit_on ? shortDate(l.revisit_on) : 'later'}` : 'Is this one for you?'}</h2><p className="why">{gone ? 'You can bring it back.' : `${needOf(l)}.`}</p>
-        {gone ? <p className="acts"><button className="btn main" onClick={() => void run({ type: 'restoreLead', key: newKey(), leadId: l.id })}>Bring back</button></p>
+        {gone ? <p className="acts"><Press className="btn main" go={() => run({ type: 'restoreLead', key: newKey(), leadId: l.id })}>Bring back</Press></p>
           : <p className="acts">{!l.blocked && <button className="btn main" onClick={() => open('take', undefined, l.id)}>Take</button>}<button className="btn" onClick={() => open('deferLead', undefined, l.id)}>Put off</button><button className="btn" onClick={() => open('dismissLead', undefined, l.id)}>Dismiss</button>{!l.blocked && (l.social_url || l.email || l.phone) && <button className="btn quiet" onClick={() => open('restrictLead', undefined, l.id)}><Ban aria-hidden className="i" />Do not contact</button>}</p>}</section>
         {l.blocked ? <section className="blocked"><p><strong><Ban aria-hidden className="i" />Do not contact</strong></p><p>Their profile, number or email is on your do not contact list.</p></section>
           : !gone && asked && <><Contact lead={{ ...l, ...more }} again={again} />{more && <Write lead={{ ...l, ...more }} again={again} />}</>}

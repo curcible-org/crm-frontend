@@ -18,14 +18,16 @@ import { CrossOut, How, Parts, PayForm, PlanForm, typed } from './payments.tsx';
 import { cash, planOf, type TypedPart } from '../core/payments.ts';
 import { customers } from '../core/customers.ts';
 import { useMe } from './session.ts';
+import { wrong } from '../core/typed.ts';
 import { useFound, type FoundLead } from './found.ts';
 import { nameOf as leadName } from './reallead.ts';
 import { CONFLICT, type Same } from './sync.ts';
 import { focusOn, useAnswers, useForm, useKept, useStore, type Errors, type FormId } from './store.tsx';
 
 export function Field({ label, error, hint, children }: { label: string; error?: string; hint?: string; children: (p: { id: string; 'aria-describedby'?: string; 'aria-invalid'?: true }) => ReactNode }) {
-  const id = useId();
-  return <div className="field"><label htmlFor={id}>{label}</label>{children({ id, 'aria-describedby': error || hint ? `${id}n` : undefined, 'aria-invalid': error ? true : undefined })}{(error || hint) && <p id={`${id}n`} className={error ? 'err' : 'hint'}>{error && <TriangleAlert aria-hidden className="i" />}{error || hint}</p>}</div>;
+  // Said when the field is left, and taken back as soon as it is typed in again. What the save says comes first.
+  const id = useId(), [early, setEarly] = useState(''), bad = error || early;
+  return <div className="field" onBlur={(e) => setEarly(wrong(e.target as unknown as HTMLInputElement))} onInput={() => { if (early) setEarly(''); }}><label htmlFor={id}>{label}</label>{children({ id, 'aria-describedby': bad || hint ? `${id}n` : undefined, 'aria-invalid': bad ? true : undefined })}{(bad || hint) && <p id={`${id}n`} className={bad ? 'err' : 'hint'}>{bad && <TriangleAlert aria-hidden className="i" />}{bad || hint}</p>}</div>;
 }
 export function Tick({ label, checked, set, error }: { label: string; checked: boolean; set: (v: boolean) => void; error?: string }) {
   const id = useId();

@@ -12,6 +12,7 @@ import { listOf } from './app/reallead.ts';
 import { PausedNote } from './app/mail.tsx';
 import { Account } from './app/Account.tsx';
 import { mine, quiet } from './app/alerts.tsx';
+import { Keys } from './app/keys.tsx';
 import { beforeLeaving, loadMe, spaceOf, useAgent, useMe, useSession } from './app/session.ts';
 import { StoreProvider, focusOn, useMyName, useStore, type Route } from './app/store.tsx';
 import { inbox } from './core/crm.ts';
@@ -99,7 +100,7 @@ function App({ chat, show }: { chat: boolean; show: (on: boolean) => void }) {
         <nav className="bottombar" aria-label="Main, short">{SHORT.map((x) => link(x, true))}<a href={href('more')} aria-current={['more', ...MORE.map((m) => m[0])].includes(here) ? 'page' : undefined}><MenuIcon aria-hidden className="i" /><span>More</span></a></nav>
       </div>
     </div>
-    <Toast />{finding && <Find shut={() => setFinding(false)} pages={Object.entries(TITLES).filter(([id]) => id in FILES && id !== 'record')} />}
+    <Toast /><Keys find={find} />{finding && <Find shut={() => setFinding(false)} pages={Object.entries(TITLES).filter(([id]) => id in FILES && id !== 'record')} />}
   </div>;
 }
 
@@ -146,7 +147,8 @@ function Root() {
       const paint = () => { set(read()); if (matchMedia(NARROW).matches) setChat(false); /* there it covers the whole page */ };
       // The old page turns into the new one where the browser can do that and the person has not asked for less motion.
       document.documentElement.dataset.turn = turnOf(now, to);
-      if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(() => flushSync(paint)).finished.catch(() => {}); else paint();
+      // A window nobody is looking at has nothing to animate, and the browser may refuse to there: the page is simply painted.
+      if (document.startViewTransition && document.visibilityState === 'visible' && !matchMedia('(prefers-reduced-motion: reduce)').matches) { const t = document.startViewTransition(() => flushSync(paint)); t.finished.catch(() => {}); t.ready.catch(() => {}); } else paint();
       now = to; top = 0; link = '';
       const go = back; setTimeout(() => { const m = main(); if (!go || !m) return; m.scrollTop = go.top; top = go.top; const a = go.link && m.querySelector<HTMLElement>(`a[href="${CSS.escape(go.link).replace(/\\([#/])/g, '$1')}"]`); if (a) a.focus({ preventScroll: true }); }, 70);
     };
