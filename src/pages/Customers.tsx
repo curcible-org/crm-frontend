@@ -8,6 +8,7 @@ import { formatCents } from '../core/money.ts';
 import { digits } from '../core/rules.ts';
 import { STAGE, clock, speaker } from '../core/studio.ts';
 import { Empty, Head, Menu, Pager, Ready, Tile } from '../app/parts.tsx';
+import { looked } from '../app/api.ts';
 import { Perhaps } from '../app/people.tsx';
 import { useMe } from '../app/session.ts';
 import { BY, focusOn, useKept, useStore } from '../app/store.tsx';
@@ -30,6 +31,7 @@ function Person({ id }: { id: string }) {
   const owner = useMe().workspace.role === 'owner', { state, href, open, load, run, newKey, route } = useStore(), c = customers(state).get(id), into = state.merges?.find((m) => m.other_id === id)?.keep_id;
   // Somebody who was joined with another record: an old link still finds them.
   useEffect(() => { if (load === 'ready' && !c && into) location.replace(href('customers', into)); }, [load, !c, into]);
+  useEffect(() => { if (c) looked(id); }, [id, !c]);
   const back = <nav className="queue" aria-label="Back"><a className="link" href={href('customers')}><ArrowLeft aria-hidden className="i" />Customers</a></nav>;
   if (!c) return <div className="page record">{back}<Ready what="this customer"><h1 tabIndex={-1}>{into ? 'Opening' : 'This customer is no longer here'}</h1>{!into && <Empty title="They may have been deleted, joined with another record, or belong to another business." action={<a className="btn" href={href('customers')}>Go to Customers</a>} />}</Ready></div>;
   const money = agreed(state, c), owing = sums(state, c.parts.map((p) => p.event.id)), merges = mergesOf(state, id), talk = talkOf(state, c), live = c.parts.filter((p) => !p.closed), closed = c.parts.filter((p) => p.closed);
