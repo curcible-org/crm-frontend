@@ -189,7 +189,7 @@ test('the password is chosen with the emailed link, and only then somebody is in
   await assert.rejects(get('/me'), (e: ApiError) => e.status === 401); await assert.rejects(post('/auth/sign-in', { email, password }), /not right/);
   assert.deepEqual(await post('/auth/link', { access_token }), { email, first: true, joins: null });
   await assert.rejects(post('/auth/new-password', { access_token, password }), /name of your business/);
-  await post('/auth/new-password', { access_token, password, name: 'June Park', studio: 'June Studio' }); const me = await get<any>('/me'); assert.deepEqual([me.user.name, me.workspace.name], ['June Park', 'June Studio']);
+  await post('/auth/new-password', { access_token, password, name: 'June Park', studio: 'June Studio', timezone: 'America/Chicago' }); const me = await get<any>('/me'); assert.deepEqual([me.user.name, me.workspace.name, me.workspace.timezone], ['June Park', 'June Studio', 'America/Chicago']);
   await assert.rejects(post('/auth/link', { access_token }), /ended/);
 });
 test('24.7: a deleted studio closes for everybody, an owner can keep it, and its only owner can leave', async (t) => {
