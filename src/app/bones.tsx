@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 /** What stands in a page's place while it is on its way: grey shapes inside the page's own containers, so the page keeps its form and nothing jumps when the real parts arrive. */
-export type Shape = 'rows' | 'today' | 'inbox' | 'cards' | 'table' | 'board' | 'week' | 'month' | 'due' | 'reports' | 'settings' | 'record' | 'person' | 'line' | 'few' | 'form' | 'step';
+export type Shape = 'rows' | 'today' | 'inbox' | 'cards' | 'table' | 'board' | 'week' | 'month' | 'due' | 'reports' | 'settings' | 'record' | 'person' | 'line' | 'few' | 'notes' | 'form' | 'step';
 
 const B = ({ w, h, c }: { w?: number | string; h?: number; c?: string }) => <i className={c ? `bone ${c}` : 'bone'} style={{ width: w, height: h }} />;
 const times = (n: number, f: (i: number) => ReactNode) => Array.from({ length: n }, (_, i) => f(i));
@@ -44,6 +44,8 @@ const DRAW: Record<Shape, () => ReactNode> = {
   line: () => <B c="pill" h={40} />,
   // A part of a page that reads by itself: a short list, or a few boxes to fill in with their button
   few: () => <div className="bonecol wide">{times(3, (i) => <span className="bonecol" key={i}><B w={W[i]} h={16} /><B w={W[i + 2]} /></span>)}</div>,
+  // The list under the bell
+  notes: () => <div className="bonerows">{times(5, (i) => <div className="boneitem" key={i}><B c="round" w={36} h={36} />{lines(i)}</div>)}</div>,
   // One step of several: its heading, what it says, its button and a hint
   step: () => <div className="bonecol wide"><B w={160} h={24} /><span className="bonecol"><B /><B w="70%" /></span><B c="pill" w={160} h={40} /><B w="60%" /></div>,
   form: () => <div className="bonecol wide">{times(2, (i) => <span className="bonecol" key={i}><B w={120 + i * 48} /><B h={40} /></span>)}<B c="pill" w={128} h={40} /></div>,

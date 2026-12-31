@@ -22,6 +22,7 @@ import { useSave } from '../app/save.ts';
 import { Files } from '../app/files.tsx';
 import { Website } from '../app/website.tsx';
 import { PhoneAlerts } from '../app/alerts.tsx';
+import { NoticeChoices } from '../app/bell.tsx';
 import { Alone, EmailSettings, Problems } from '../app/mail.tsx';
 import { LeadKey, Setup, SetupLine } from '../app/setup.tsx';
 import { useForm, useKept, useStore } from '../app/store.tsx';
@@ -33,7 +34,7 @@ const GROUPS = [
   ['wayland', 'Wayland', 'What it does alone, limits, activity', ['alone', 'problems', 'activity'], Sparkles],
   ['messages', 'Messages', 'Email, wording, after a job', ['email', 'messages', 'after'], Mail],
   ['customers', 'Getting customers', 'Website form, lead tools, partners', ['website', 'leadkey', 'partners'], Megaphone],
-  ['team', 'You and your team', 'Account, alerts, who can sign in', ['you', 'alerts', 'team'], Users],
+  ['team', 'You and your team', 'Account, notifications, who can sign in', ['you', 'alerts', 'team'], Users],
   ['data', 'Data and privacy', 'Do not contact, import, export, delete', ['blocked', 'files', 'connected', 'delete'], Shield],
 ] as const;
 /** One headed group in a place's card: a name, one line about it, and its own form or list. */
@@ -70,14 +71,14 @@ export function Settings() {
           {owner && <Sect id="leadkey" on={at === 'customers'} title="Lead finder" sub="Wayland searches, and other lead tools can send their leads here"><div className="setrow"><span><strong>Weekly search</strong><small>Set on the Find customers page</small></span><a className="btn small" href={href('finder')}>Open Find customers</a></div><LeadKey /></Sect>}
           <Sect id="partners" on={at === 'customers'} title="Partners" sub="People who send you customers"><Partners /></Sect>
           <Sect id="you" on={at === 'team'} title="Your account"><Account button="btn" /><DeleteAccount /></Sect>
-          <Sect id="alerts" on={at === 'team'} title="Alerts and calendar" sub="For you only"><PhoneAlerts /><div className="setrow"><span><strong>Your calendar</strong><small>Connect your own calendar, or share this one, on the Calendar page</small></span><a className="btn small" href={href('calendar')}>Open Calendar</a></div></Sect>
+          <Sect id="alerts" on={at === 'team'} title="Notifications and calendar" sub="For you only"><NoticeChoices /><h3>On this phone or computer</h3><PhoneAlerts /><div className="setrow"><span><strong>Your calendar</strong><small>Connect your own calendar, or share this one, on the Calendar page</small></span><a className="btn small" href={href('calendar')}>Open Calendar</a></div></Sect>
           <Sect id="team" on={at === 'team'} title="Team" sub="Who can sign in, and what they may do"><Team owner={owner} /></Sect>
           <Sect id="blocked" on={at === 'data'} title="Do not contact" sub="People who asked not to be written to. Wayland never drafts for them"><Blocked owner={owner} /></Sect>
           {owner && <Sect id="files" on={at === 'data'} title="Import and export"><Files /></Sect>}
           <Sect id="connected" on={at === 'data'} title="Connections" sub="The outside services this business uses"><Connections /></Sect>
           {owner && <Sect id="delete" on={at === 'data'} title="Delete the business" sub="Removes everything, the website form and calendar links too"><DeleteStudio also=", the website form and calendar links too" /></Sect>}
         </div>
-        <p className="setfoot">Only an owner can change the business, the team and the prices. Everybody can change their own account and alerts.</p>
+        <p className="setfoot">Only an owner can change the business, the team and the prices. Everybody can change their own account and notifications.</p>
       </div>
     </div></Ready>
   </div>;
@@ -117,7 +118,7 @@ function StudioForm({ owner }: { owner: boolean }) {
 }
 interface Invitation { id: string; email: string; role: Role; expires_at: string }
 function Team({ owner }: { owner: boolean }) {
-  const { state, say, again: refresh } = useStore(), me = useMe(), [data, setData] = useState<{ members: Member[]; invites: Invitation[] } | null>(null), [failed, setFailed] = useState(false), [open, setOpen] = useState(''), [sure, setSure] = useState(''), [busy, setBusy] = useState(false), [link, setLink] = useState<{ email: string; link: string; expires_at: string } | null>(null);
+  const { state, say, again: refresh } = useStore(), me = useMe(), [data, setData] = useState<{ members: Member[]; invites: Invitation[] } | null>(null), [failed, setFailed] = useState(false), [open, setOpen] = useState(''), [sure, setSure] = useState(''), [busy, setBusy] = useState(false), [link, setLink] = useState<{ email: string; link: string; expires_at: string; emailed?: boolean } | null>(null);
   const load = async () => { try { setData(await get('/team')); setFailed(false); } catch { setFailed(true); } };
   useEffect(() => { void load(); }, []);
   const going = useRef(false), act = async (f: () => Promise<string>) => { if (going.current) return; going.current = true; setBusy(true); try { say(await f()); setSure(''); await load(); refresh(); } catch (e) { say(said(e), true); } finally { going.current = false; setBusy(false); } };
@@ -129,7 +130,7 @@ function Team({ owner }: { owner: boolean }) {
       {open === m.id && <Person m={m} last={last} done={() => { setOpen(''); void load(); refresh(); if (m.id === 'you') void loadMe(); }} />}
       {sure === m.id && <div className="note care wide"><div><p><strong>Remove {m.name}?</strong> {m.signs_in && 'They cannot open the business any more. '}Their open enquiries go back to nobody. Jobs they are booked for stay with them until you change each booking.</p><p className="acts"><button className="btn main" disabled={busy} onClick={() => void act(async () => { const r = await del<{ shoots?: { event_id: string; name: string; day: string }[] }>(`/team/${m.id}`); if (m.id === 'you') { void loadMe(); return 'You left the business.'; } return r?.shoots?.length ? `${m.name} cannot sign in any more. Still booked for ${r.shoots.map((s) => `${s.name}, ${shortDate(s.day)}`).join(' and ')}. Choose someone else on each booking.` : `${m.name} was removed.`; })}>Remove {m.name.split(' ')[0]}</button><button className="btn" onClick={() => setSure('')}>Keep them</button></p></div></div>}</li>; })}</ul>
     {data.invites.length > 0 && <><h3>Invited, not joined yet</h3><ul className="people">{data.invites.map((i) => <li key={i.id}><strong>{i.email}</strong><span>{i.role === 'owner' ? 'Owner' : 'Member'}{Date.parse(i.expires_at) <= Date.now() ? '. This invitation has ended' : `, until ${whenAt(i.expires_at)}`}</span>{owner && <button className="btn small" disabled={busy} onClick={() => void act(async () => { await del(`/invites/${i.id}`); if (link?.email === i.email) setLink(null); return 'Invitation cancelled. Its link no longer works.'; })} aria-label={`Cancel the invitation for ${i.email}`}>Cancel</button>}</li>)}</ul></>}
-    {link && <div className="note" role="status"><div><p><strong>Send this link to {link.email} yourself.</strong> It works once, until {whenAt(link.expires_at)}. It is shown only now.</p><p><input readOnly aria-label="Invitation link" value={link.link} onFocus={(e) => e.target.select()} /></p><p className="acts"><button className="btn" onClick={copy}><Copy aria-hidden className="i" />Copy link</button><button className="btn quiet" onClick={() => setLink(null)}><X aria-hidden className="i" />Hide</button></p></div></div>}
+    {link && <div className="note" role="status"><div><p><strong>{link.emailed ? `We are emailing this link to ${link.email}.` : `Send this link to ${link.email} yourself.`}</strong> It works once, until {whenAt(link.expires_at)}. It is shown only now.</p><p><input readOnly aria-label="Invitation link" value={link.link} onFocus={(e) => e.target.select()} /></p><p className="acts"><button className="btn" onClick={copy}><Copy aria-hidden className="i" />Copy link</button><button className="btn quiet" onClick={() => setLink(null)}><X aria-hidden className="i" />Hide</button></p></div></div>}
     {owner ? <Join made={(l) => { setLink(l); void load(); refresh(); }} again={() => void load()} /> : <p className="hint">An owner of {me.workspace.name} can invite people.</p>}</>;
 }
 function Person({ m, last, done }: { m: Member; last: boolean; done: () => void }) {
@@ -140,9 +141,9 @@ function Person({ m, last, done }: { m: Member; last: boolean; done: () => void 
     <Tick label="Takes jobs" checked={shoots} set={setShoots} /><p className="acts"><button className="btn" type="submit" disabled={f.busy}>Save</button></p></form>;
 }
 /** Somebody who signs in gets a link. Somebody who only photographs is just a name to give bookings to. */
-function Join({ made, again }: { again: () => void; made: (l: { email: string; link: string; expires_at: string } | null) => void }) {
+function Join({ made, again }: { again: () => void; made: (l: { email: string; link: string; expires_at: string; emailed?: boolean } | null) => void }) {
   const p = 's:join:', f = useSave(p), x = f.errors, [signs, setSigns] = useKept(`${p}signs`, true), [name, setName] = useKept(`${p}name`, ''), [email, setEmail] = useKept(`${p}email`, ''), [title, setTitle] = useKept(`${p}title`, ''), [role, setRole] = useKept<Role>(`${p}role`, 'member'), [shoots, setShoots] = useKept(`${p}jobs`, true);
-  const send = async () => { let out: { email: string; link: string; expires_at: string } | null = null; if (await f.save({ name: name.trim().length < 2 && 'Enter their name.', email: signs && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim()) && 'Enter their email address.' }, async () => { if (!signs) { await post('/team', { name: name.trim(), role_title: title.trim(), shoots }); return `${name.trim()} was added.`; } out = { email: email.trim(), ...(await post<{ link: string; expires_at: string }>('/invites', { email: email.trim(), role, name: name.trim(), shoots })) }; return 'The invitation is ready. Send the link yourself.'; }, signs ? undefined : `No answer came. Look at the list above first: ${name.trim()} may already be there.`)) made(out); else again(); };
+  const send = async () => { let out: { email: string; link: string; expires_at: string; emailed?: boolean } | null = null; if (await f.save({ name: name.trim().length < 2 && 'Enter their name.', email: signs && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim()) && 'Enter their email address.' }, async () => { if (!signs) { await post('/team', { name: name.trim(), role_title: title.trim(), shoots }); return `${name.trim()} was added.`; } out = { email: email.trim(), ...(await post<{ link: string; expires_at: string; emailed?: boolean }>('/invites', { email: email.trim(), role, name: name.trim(), shoots })) }; return out.emailed ? 'The invitation is on its way by email.' : 'The invitation is ready. Send the link yourself.'; }, signs ? undefined : `No answer came. Look at the list above first: ${name.trim()} may already be there.`)) made(out); else again(); };
   return <form ref={f.ref} data-form="join" noValidate onSubmit={(e) => { e.preventDefault(); void send(); }}><h3>Add somebody</h3><FormError text={x?.form} />
     <fieldset className="opts"><legend>Will they use this app?</legend><label><input type="radio" name="signs" checked={signs} onChange={() => setSigns(true)} /><span>Yes, invite them</span></label><label><input type="radio" name="signs" checked={!signs} onChange={() => setSigns(false)} /><span>No, they only work with us</span></label></fieldset>
     <div className="pair"><Field label="Their name" error={x?.name}>{(a) => <input {...a} value={name} autoComplete="off" onChange={(e) => setName(e.target.value)} />}</Field>{signs ? <Field label="Their email" error={x?.email}>{(a) => <input {...a} type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />}</Field> : <Field label="What they do">{(a) => <input {...a} value={title} onChange={(e) => setTitle(e.target.value)} />}</Field>}</div>

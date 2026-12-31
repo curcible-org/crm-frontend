@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ArrowUp, Check, ChevronDown, CircleAlert, Copy, ExternalLink, Eye, Globe, LoaderCircle, Mail, Maximize2, Minimize2, Minus, PenLine, Phone, Search, SquarePen, Star, User, X, type LucideIcon } from 'lucide-react';
+import { ArrowUp, Check, ChevronDown, CircleAlert, Copy, ExternalLink, Eye, Globe, Mail, Maximize2, Minimize2, PenLine, Phone, Search, SquarePen, Star, User, X, type LucideIcon } from 'lucide-react';
 import { labelOf } from '../core/rules.ts';
 import { contactBasis } from './basis.ts';
 import { Decide } from './Opportunities.tsx';
@@ -8,28 +8,31 @@ import { Opening } from './Opening.tsx';
 import { DidList } from './Did.tsx';
 import { Work, canWork, toWork, type Open } from './Work.tsx';
 import { rowFor } from '../core/studio.ts';
-import { nextSearch } from './found.ts';
+import { nextSearch, type Stage } from './found.ts';
 import { useMe } from './session.ts';
 import { Mark, Seg, Warnings } from './parts.tsx';
 import { freshLeads, loadFound, useFound } from './found.ts';
 import { fillWords, useKept, useStore } from './store.tsx';
-import { sourceName, ask, begin, clients, decline, edit, full, loadChat, openRecord, over, propose, restart, service, useLeadChat, words, type FoundLead, type Item, type Run, type Search as Wanted } from './leadchat.ts';
-import { saidIt, town, web } from './reallead.ts';
+import { ask, begin, clients, decline, edit, full, loadChat, openRecord, over, propose, restart, service, useLeadChat, words, type FoundLead, type Item, type Run, type Search as Wanted } from './leadchat.ts';
+import { postOf, profileOf, saidIt, town, web } from './reallead.ts';
 
 export const TIPS: [string, LucideIcon][] = [['What needs me today?', Star], ['Which leads should I call first?', Phone], ['Draft a message to my top lead', PenLine], ['Find new clients for me', Search]];
-const STEPS: [string, string][] = [['load_profile', 'Read your profile'], ['planner', 'Plan the searches'], ['collect', 'Search each source'], ['enrich', 'Look for email addresses'], ['dedupe', 'Remove repeats'], ['score', 'Score each lead']];
+// Each stage: its name, what it does in words, and the percent where it starts and ends.
+const STAGES: [Stage, string, string, number, number][] = [['planning', 'Plan', 'Planning the search', 0, 15], ['searching', 'Search', 'Searching for leads', 15, 75], ['checking', 'Check', 'Checking the leads', 75, 85], ['scoring', 'Score', 'Picking the best ones', 85, 100]];
+// From here on it looks a second time (the server's number for it).
+const SECOND = 94;
 
 const strength = (n: number) => (n >= 0.7 ? ['strong', 'Strong match'] : n >= 0.5 ? ['fair', 'Possible match'] : ['low', 'Weak match']);
 function LeadCard({ l, busy }: { l: FoundLead; busy: boolean }) {
-  const [more, setMore] = useState(false), o = l.opportunity, score = o?.score ?? l.score, of = o ? 100 : 10, [level, meaning] = strength(score / of), phone = l.phone?.replace(/[^\d+]/g, ''), post = web(l.source_ref);
-  const [name, ...rest] = l.name.split(' | '), links = ([[web(l.website), 'Website', Globe], [web(l.social_url), 'Profile', User], [post === l.social_url ? null : post, 'Original post', ExternalLink]] as const).filter(([u]) => u);
+  const [more, setMore] = useState(false), o = l.opportunity, score = o?.score ?? l.score, of = o ? 100 : 10, [level, meaning] = strength(score / of), phone = l.phone?.replace(/[^\d+]/g, '');
+  const [name, ...rest] = l.name.split(' | '), links = ([[web(l.website), 'Website', Globe], [profileOf(l), 'Profile', User], [postOf(l), 'Original post', ExternalLink]] as const).filter(([u]) => u);
   return <li className={`lead1 ${more ? 'full' : ''}`}>
     <span className={`leadscore ${level}`} title={`${meaning}, ${score} out of ${of}`}><b aria-hidden>{score}</b><span className="sr">Score {score} of {of}</span></span>
     <div className="leadwho"><h3>{name}</h3><small>{[l.matched_service && service(l.matched_service), town(l.location)].filter(Boolean).join(' in ')}</small></div>
     <button className="leadmore" aria-expanded={more} aria-label={`${more ? 'Less' : 'More'} about ${name}`} onClick={() => setMore(!more)}><ChevronDown aria-hidden className="i" /></button>
     <div className={`need ${l.intent ?? 'unknown'}`}><strong>{l.intent === 'asked' ? 'Asked for this' : l.intent === 'likely' ? 'May need this' : l.intent === 'cold' ? 'Hasn’t asked' : 'Not checked'}</strong>{l.proof && saidIt(l) && !l.name.includes(l.proof) && <q>{l.proof}</q>}</div>
     {l.reason && <p>{l.reason}</p>}
-    {more && <dl>{rest.length > 0 && <div><dt>Company</dt><dd>{rest.join(', ')}</dd></div>}{l.location && <div><dt>Address</dt><dd>{l.location}</dd></div>}{l.email && <div><dt>Email</dt><dd>{l.email}</dd></div>}<div><dt>Match</dt><dd>{meaning}, {score} out of {of}</dd></div><div><dt>Found on</dt><dd>{sourceName(l.source)}</dd></div></dl>}
+    {more && <dl>{rest.length > 0 && <div><dt>Company</dt><dd>{rest.join(', ')}</dd></div>}{l.location && <div><dt>Address</dt><dd>{l.location}</dd></div>}{l.email && <div><dt>Email</dt><dd>{l.email}</dd></div>}<div><dt>Match</dt><dd>{meaning}, {score} out of {of}</dd></div></dl>}
     <div className="ways">{!l.blocked && phone && <a href={`tel:${phone}`}><Phone aria-hidden className="i" />{l.phone}</a>}{!l.blocked && l.email && <a href={`mailto:${encodeURIComponent(l.email)}`} title={l.email}><Mail aria-hidden className="i" />Email</a>}{!l.blocked && <button disabled={busy} onClick={() => ask(`Draft a message to ${name}`)}><PenLine aria-hidden className="i" />Draft</button>}<a href={`#/record/${l.event_id ?? l.id}`}><User aria-hidden className="i" />Open</a>{links.map(([u, t, I]) => <a key={t} className="only" href={u!} title={t} aria-label={`${t} of ${name}`} target="_blank" rel="noopener noreferrer"><I aria-hidden className="i" /></a>)}</div>{l.status !== 'taken' && <Decide lead={l} />}</li>;
 }
 export function LeadCards({ leads, busy }: { leads: FoundLead[]; busy: boolean }) {
@@ -96,17 +99,17 @@ function Offer({ id, search, busy }: { id: number; search: Wanted; busy?: boolea
     <small>Takes about 4 minutes and uses some of this month’s search allowance.</small>
     <div className="acts"><button className="btn main" disabled={busy} onClick={() => begin(id, search)}>{busy ? 'Starting…' : 'Start search'}</button><button className="btn" disabled={busy} onClick={() => decline(id)}>Not now</button></div></section>;
 }
-export function Progress({ search, run }: { search: Wanted; run: Run }) {
-  const done = over(run), [, tick] = useState(0);
+/** What a search is doing now, and how many leads it has so far. Where it looks is not said. */
+export function Progress({ search, run, brief }: { search: Wanted; run: Run; /** the page already says what is searched */ brief?: boolean }) {
+  const done = over(run), [, tick] = useState(0), far = useRef(0), n = run.new_leads ?? 0;
   useEffect(() => { if (done) return; const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t); }, [done]);
-  const s = Math.max(0, Math.round(((run.finished_at ? Date.parse(run.finished_at) : Date.now()) - Date.parse(run.created_at)) / 1000));
-  return <section className="chatcard" aria-label="Search progress"><h2>{run.status === 'failed' ? 'Search failed' : done ? 'Search finished' : 'Your agent is searching'}<span>{Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}</span></h2><p>{full(search)}</p>
-    <ul className="chatsteps">{STEPS.map(([node, title]) => {
-      const some = run.steps.filter((x) => x.node === node), going = !done && some.some((x) => x.status === 'running'), good = some.some((x) => x.status === 'done' || x.status === 'skipped');
-      const I = !some.length ? Minus : going ? LoaderCircle : good ? Check : CircleAlert, state = !some.length ? 'not started' : going ? 'running' : good ? 'done' : 'failed';
-      const note = node === 'collect' && some.length ? `${some.filter((x) => x.status !== 'running').length} of ${some.length} sources checked` : some[0]?.summary;
-      return <li key={node} className={state}><I aria-hidden className={`i ${going ? 'spin' : ''}`} /><div>{title}<span className="sr">, {state}</span>{note && <small>{note}</small>}{node === 'collect' && some.some((x) => x.summary) && <ul>{some.filter((x) => x.summary).map((x) => <li key={x.id}><small>{x.source ? `${sourceName(x.source)}: ` : ''}{x.summary}</small></li>)}</ul>}</div></li>;
-    })}</ul>{run.status === 'failed' ? <p className="err">{run.errors[0] ?? 'The search stopped.'}</p> : run.errors.map((x) => <p key={x} className="hint">{x}</p>)}</section>;
+  // It looks a second time when it found little. The bar waits then, and never runs back.
+  far.current = Math.max(far.current, run.progress?.percent ?? (done ? 100 : 2));
+  const s = Math.max(0, Math.round(((run.finished_at ? Date.parse(run.finished_at) : Date.now()) - Date.parse(run.created_at)) / 1000)), at = Math.max(0, STAGES.findIndex(([id]) => id === run.progress?.stage)), failed = run.status === 'failed', second = far.current >= SECOND;
+  const time = <span className="took">{Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}</span>, count = <p className="sofar" role="status"><strong>{n}</strong> {n === 1 ? 'lead' : 'leads'} found</p>;
+  return <section className="chatcard searching" aria-label="Search progress"><header><div><h2>{failed ? 'Search failed' : done ? 'Search finished' : second ? 'Looking for more leads' : STAGES[at][2]}</h2><p>{!brief && <>{full(search)} · </>}{time}</p></div>{!failed && count}</header>
+    {!done && <div className={`stages ${second ? 'more' : ''}`} role="progressbar" aria-label="How far the search is" aria-valuemin={0} aria-valuemax={100} aria-valuenow={far.current} aria-valuetext={second ? 'Looking for more leads' : STAGES[at][2]}>{STAGES.map(([id, title, , from, to], i) => { const past = i < at || second; return <div key={id} className={i === at && !second ? 'now' : past ? 'did' : ''}><b><i style={{ width: `${past ? 100 : Math.max(0, Math.min(100, (far.current - from) / (to - from) * 100))}%` }} /></b><span>{past && <Check aria-hidden className="i" />}{title}</span></div>; })}</div>}
+    {failed && <p className="err">{run.errors[0] ?? 'The search stopped.'}</p>}</section>;
 }
 const Row = ({ x, busy, again, open }: { x: Item; busy: boolean; again?: () => void; open?: Open }) => x.kind === 'me' ? <p className="me">{x.text}</p> : x.kind === 'bot' ? <div className="bot">{x.bad ? <p className="problem"><CircleAlert aria-hidden className="i" />{x.text}</p> : x.text && <p>{x.text}</p>}{again && <p><button className="btn small" disabled={busy} onClick={again}>Try again</button></p>}{x.actions?.map((a) => <Doing key={a.id} a={a} item={x.id} />)}{x.draft && <Draft text={x.draft} to={x.draftFor} at={`said:${x.id}`} open={open} />}{!!x.open?.length && <Opens ids={x.open} at={`said:${x.id}`} open={open} />}<Shown x={x} busy={busy} /></div> : x.kind === 'offer' ? <Offer {...x} /> : x.kind === 'run' ? <Progress {...x} /> : null;
 

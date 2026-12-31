@@ -15,7 +15,7 @@ import { AfterShoot, useDone } from '../app/after.tsx';
 import { isDone } from '../core/after.ts';
 import { CallTime } from '../app/calls.tsx';
 import { Quotes } from '../app/quotes.tsx';
-import { web } from '../app/reallead.ts';
+import { openAt } from '../app/api.ts';
 import { useMe } from '../app/session.ts';
 import { BY, focusOn, useStore } from '../app/store.tsx';
 import { FoundRecord } from './FoundRecord.tsx';
@@ -30,7 +30,7 @@ export function Record() {
   if (i >= 0) kept.set('run', { id: row.id, at: i });
   const run = kept.get('run') as { id: string; at: number } | undefined, finished = i < 0 && run?.id === row.id, next = finished ? startWith(queue, run.at) ?? startWith(queue) : i >= 0 ? startWith(queue, i + 1) : undefined, back = PLACES[from] ? from : i >= 0 ? 'today' : 'leads', top = back === 'today' || back === 'wayland' ? topRow(i, queue.length, finished) : 'back'; // the way back leads to where they came from
   return <div className="page record">
-    {top === 'list' && <nav className="queue" aria-label="Today’s list"><a className="link" href={href(back)}><ArrowLeft aria-hidden className="i" />{PLACES[back]}</a><span>{i + 1} of {queue.length}</span>{i > 0 && <a className="btn quiet" href={href('record', queue[i - 1].id)}><ArrowLeft aria-hidden className="i" /><span>Back to {name(queue[i - 1])}</span></a>}{next && <a className="btn quiet fwd" href={href('record', next.id)}><span>Next, {name(next)}</span><ArrowRight aria-hidden className="i" /></a>}</nav>}
+    {top === 'list' && <nav className="queue" aria-label="Today’s list"><a className="link" href={href(back)}><ArrowLeft aria-hidden className="i" />{PLACES[back]}</a><span>{i + 1} of {queue.length}</span>{next && <a className="btn quiet fwd" href={href('record', next.id)}><span>Next, {name(next)}</span><ArrowRight aria-hidden className="i" /></a>}</nav>}
     {top === 'finished' && <nav className="queue" aria-label="Today’s list"><a className="link" href={href(back)}><ArrowLeft aria-hidden className="i" />{PLACES[back]}</a><span>{queue.length > 0 ? `${queue.length} left` : 'That was the last one for today'}</span>{next && <a className="btn quiet fwd" href={href('record', next.id)}><span>Next, {name(next)}</span><ArrowRight aria-hidden className="i" /></a>}</nav>}
     {top === 'back' && <nav className="queue" aria-label="Back"><a className="link" href={href(back, person?.id)}><ArrowLeft aria-hidden className="i" />{person?.name ?? PLACES[back]}</a></nav>}
     <Person row={row} />
@@ -102,6 +102,6 @@ function Facts({ row }: { row: Row }) {
     {<div><dt>Reply by</dt><dd>{BY[e.channel]}{e.address ? `, ${e.address}` : ''}</dd></div>}
     {!!also?.length && <div><dt>Or by</dt><dd>{also.join(', ')}</dd></div>}
     {e.missing.length > 0 && <div><dt>Missing</dt><dd>{e.missing.map((m) => m.label).join(', ')}</dd></div>}
-    <div><dt>Came from</dt><dd>{e.heard ? `${e.heard}, by ` : ''}{e.heard ? e.origin.toLowerCase() : e.origin}{e.ref ? `, ${e.ref}` : ''}{e.referral ? `. Referred by ${e.referral}` : ''}{web(e.link ?? null) && <>. <a className="link" href={web(e.link!)!} target="_blank" rel="noopener noreferrer">Open the original</a></>}</dd></div>
+    <div><dt>Came from</dt><dd>{e.heard ? `${e.heard}, by ` : ''}{e.heard ? e.origin.toLowerCase() : e.origin}{e.ref ? `, ${e.ref}` : ''}{e.referral ? `. Referred by ${e.referral}` : ''}{e.hasPost && e.leadId && <>. <a className="link" href={openAt(e.leadId, 'post')} target="_blank" rel="noopener noreferrer">Open the original</a></>}</dd></div>
   </dl><p className="acts"><button className="btn small" onClick={() => open('details', row)}>Edit</button></p><details className="plainopen"><summary>History</summary><ol className="hist">{historyFor(state, row).map((h) => <li key={h.id}><time>{stamp(h.at)}</time><span>{h.text}. {h.by}</span></li>)}</ol></details></section>;
 }
