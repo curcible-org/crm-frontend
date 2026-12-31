@@ -235,7 +235,7 @@ export function act(prev: Studio, c: CrmCommand, sent = ''): StudioResult {
 
 /** One number is one person, so a block on it covers calls and texts. An email address is separate. */
 /** What a block on this event stops. */
-export const reachText = (e: EventRec) => [e.address && `${e.channel === 'email' ? 'Emails to' : 'Calls and texts to'} ${e.address}`, e.profile && `${e.address ? 'messages' : 'Messages'} to ${e.profile}`].filter(Boolean).join(' and ');
+export const reachText = (e: EventRec) => [e.address && `${e.channel === 'email' ? 'Emails to' : 'Calls and texts to'} ${e.address}`, e.profile && `${e.address ? 'messages' : 'Messages'} to their profile`].filter(Boolean).join(' and ');
 const block = (channel: Channel | 'profile', address: string, on: string, reason: string) => (channel === 'text' || channel === 'phone' ? (['text', 'phone'] as const) : [channel]).map((c) => ({ channel: c, address, by: 'You', on, reason }));
 
 /** Days holding more bookings than they take. A setting never removes a booking, so a person has to look at these. */

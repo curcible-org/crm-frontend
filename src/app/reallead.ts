@@ -2,18 +2,17 @@
 import { formatCents } from '../core/money.ts';
 import { whenAt } from './session.ts';
 import { STUDIO, TODAY, TRADE, aTrade, longDate, shortDate, trades } from '../core/model.ts';
+import { openAt } from './api.ts';
 import { type FoundLead } from './found.ts';
-import { sourceName, service } from './leadchat.ts';
+import { service } from './leadchat.ts';
 
-const POSTS = ['Reddit', 'Facebook', 'Threads', 'Upwork'], TENDERS = ['SAM.gov', 'CanadaBuys'];
 export const nameOf = (l: FoundLead) => l.name.split(' | ')[0];
 export const eventOf = (l: FoundLead) => (l.matched_service ? service(l.matched_service) : 'Enquiry');
 /** The kind of shoot and the name, without saying the same thing twice. */
 export const titleOf = (l: FoundLead) => { const kind = eventOf(l), name = nameOf(l); return name.toLowerCase().includes(kind.toLowerCase().replace(/s$/, '')) ? name : `${kind}: ${name}`; };
-export const sourceOf = (l: FoundLead) => sourceName(l.source);
-export const isPost = (l: FoundLead) => POSTS.includes(sourceOf(l));
+export const isPost = (l: FoundLead) => l.asked_in === 'post';
 /** What somebody published to ask for work: a post, or the notice of a public tender. Nothing for a business that was only found. */
-export const askedIn = (l: FoundLead) => (isPost(l) ? 'post' : TENDERS.includes(sourceOf(l)) ? 'notice' : null);
+export const askedIn = (l: FoundLead) => l.asked_in ?? null;
 /** They wrote it themselves. A listing or a page about a business is not something it said to anybody. */
 export const saidIt = (l: FoundLead) => isPost(l) || l.intent === 'asked';
 export const stageOf = (l: FoundLead) => (l.outreach_state && l.status !== 'taken' && l.status !== 'dismissed' ? 'Contacted' : ({ new: 'Found', taken: 'Taken', deferred: 'Put off', dismissed: 'Dismissed' })[l.status ?? 'new'] ?? 'Found');
@@ -25,7 +24,7 @@ export const town = (a: string | null) => {
 };
 export const web = (u: string | null) => (u && /^https?:\/\//i.test(u) ? u : null);
 export const needOf = (l: FoundLead) => (l.intent === 'asked' ? `Asked for ${aTrade()}` : l.intent === 'likely' ? `May need ${aTrade()}` : l.intent === 'cold' ? 'Hasn’t asked yet' : 'Not checked yet');
-export const stepOf = (l: FoundLead) => (l.phone ? 'Call' : l.email ? 'Email' : askedIn(l) && postOf(l) ? `Read the ${askedIn(l)}` : web(l.website) ? 'Visit their website' : web(l.social_url) ? 'See their profile' : 'Find a contact');
+export const stepOf = (l: FoundLead) => (l.phone ? 'Call' : l.email ? 'Email' : askedIn(l) && l.has_post ? `Read the ${askedIn(l)}` : web(l.website) ? 'Visit their website' : l.has_profile ? 'See their profile' : 'Find a contact');
 const rank = (l: FoundLead) => (l.intent ? { asked: 3, likely: 2, cold: 1 }[l.intent] ?? 0 : 0);
 /** Best first. The server's order counts. A lead it has not weighed yet comes after, people who asked first. */
 export const first = (a: FoundLead, b: FoundLead) => (b.opportunity?.score ?? -1) - (a.opportunity?.score ?? -1) || rank(b) - rank(a) || b.score - a.score || a.name.localeCompare(b.name);
@@ -76,7 +75,10 @@ const OLD_DAYS = 30, old = (l: FoundLead, now: number) => (l.status ?? 'new') ==
 /** The lists on Find customers. The first that fits is the lead's state, so the order matters. */
 export const LISTS: [string, (l: FoundLead, now?: number) => boolean][] = [['New', (l, now = Date.now()) => toCheck(l) && !l.blocked && !l.outreach_state && !old(l, now)], ['Set aside', (l) => l.status === 'deferred' && !toCheck(l) && !l.blocked], ['Contacted', (l) => !!l.outreach_state && kept(l) && !l.blocked], ['Taken', (l) => l.status === 'taken'], ['Not a fit', (l) => l.status === 'dismissed'], ['Too old', (l, now = Date.now()) => old(l, now) && !l.blocked], ['Do not contact', (l) => !!l.blocked]];
 export const listOf = (l: FoundLead, now = Date.now()) => LISTS.find(([, f]) => f(l, now))?.[0] ?? '';
-export const postOf = (l: FoundLead) => web(l.link ?? null) ?? web(l.source_ref);
+/** Buttons go through the server, which knows the address: the pages never hold it. */
+export const postOf = (l: FoundLead) => (l.has_post ? openAt(l.id, 'post') : null);
+export const profileOf = (l: FoundLead) => (l.has_profile ? openAt(l.id, 'profile') : null);
+export const chatOf = (l: FoundLead) => (l.has_chat ? openAt(l.id, 'chat') : null);
 const kindIn = (l: FoundLead) => (l.matched_service && !/^(photograph\w*|other)$/i.test(l.matched_service) ? eventOf(l).toLowerCase().replace(/(ing|event)s$/, '$1') : '');
 /** The first message to somebody who was found. Only what the lead says, and never that a day is free. */
 export function draftTo(l: FoundLead, studio: string, ending = ''): string {
@@ -87,16 +89,5 @@ export function draftTo(l: FoundLead, studio: string, ending = ''): string {
 export const subjectTo = (l: FoundLead) => (l.intent !== 'asked' ? `An introduction from ${STUDIO}` : kindIn(l) ? `${TRADE[0].toUpperCase()}${TRADE.slice(1)} for your ${kindIn(l)}` : `Your search for ${aTrade()}`);
 /** An email address and a phone number in what somebody wrote. */
 export const foundIn = (text: string) => ({ email: text.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/i)?.[0] ?? '', phone: text.match(/(?<!\d)(?:\+?1[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]?\d{3}[\s.-]?\d{4}(?!\d)/)?.[0].trim() ?? '' });
-/** Facebook or Instagram, where no app may write to somebody first, so a person sends it. With their name there, when the link has it. */
-export const siteOf = (l: FoundLead) => {
-  const [, host = '', first = ''] = (l.social_url ?? '').match(/^https:\/\/(?:[\w-]+\.)?(facebook|instagram)\.com\/([\w.]*)/i) ?? [], by = sourceOf(l);
-  const name = host ? (/^i/i.test(host) ? 'Instagram' : 'Facebook') : by === 'Facebook' || by === 'Instagram' ? by : null;
-  return { name, handle: name === 'Instagram' && first && !/^(p|reels?|explore|stories|tv)$/i.test(first) ? `@${first}` : '' };
-};
-/** The address that opens the chat with them, where their profile gives a name for it. It carries no words: Instagram and Messenger take none. A post, a group or a page made of several parts gives no name. */
-export const chatOf = (l: FoundLead) => {
-  const ig = siteOf(l).handle.slice(1), [, fb = ''] = (l.social_url ?? '').match(/^https:\/\/(?:[\w-]+\.)?facebook\.com\/([\w.]+)\/?(?:\?.*)?$/i) ?? [];
-  return ig ? `https://ig.me/m/${ig}` : fb && !/\.php$|^(groups|pages|people|events|watch|marketplace|share|reel|photo|stories|login|help)$/i.test(fb) ? `https://m.me/${fb}` : null;
-};
 /** A gap the assistant left for the user to fill, such as [your rate]. It must not go out like that. */
 export const gapIn = (text: string) => text.match(/\[[^\]\n]{1,40}\]/)?.[0] ?? '';

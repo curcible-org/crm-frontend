@@ -47,6 +47,8 @@ export async function save(path: string, name: string, method = 'GET') {
   const url = URL.createObjectURL(await (await ask(path, method, method === 'GET' ? undefined : {})).blob()), a = document.createElement('a');
   a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
+/** The address of a button that the server sends on to somebody's post, profile or chat. The pages never get that address. */
+export const openAt = (lead: string, what: 'post' | 'profile' | 'chat') => `${base}/leads/${encodeURIComponent(lead)}/open/${what}`;
 export const get = <T>(path: string) => json<T>(path, 'GET');
 export const post = <T>(path: string, body: unknown = {}) => json<T>(path, 'POST', body);
 export const put = <T>(path: string, body: unknown) => json<T>(path, 'PUT', body);
