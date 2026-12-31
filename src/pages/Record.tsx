@@ -105,6 +105,6 @@ function Facts({ row }: { row: Row }) {
     {<div><dt>Reply by</dt><dd>{BY[e.channel]}{e.address ? `, ${e.address}` : ''}</dd></div>}
     {!!also?.length && <div><dt>Or by</dt><dd>{also.join(', ')}</dd></div>}
     {e.missing.length > 0 && <div><dt>Missing</dt><dd>{e.missing.map((m) => m.label).join(', ')}</dd></div>}
-    <div><dt>Came from</dt><dd>{e.heard ? `${e.heard}, by ` : ''}{e.heard ? e.origin.toLowerCase() : e.origin}{e.ref ? `, ${e.ref}` : ''}{e.referral ? `. Referred by ${e.referral}` : ''}{e.hasPost && e.leadId && <>. <a className="link" href={openAt(e.leadId, 'post')} target="_blank" rel="noopener noreferrer">Open the original</a></>}</dd></div>
+    <div><dt>Came from</dt><dd>{e.heard ? `${e.heard}, by ` : ''}{e.heard ? e.origin.toLowerCase() : e.origin}{e.referral ? `. Referred by ${e.referral}` : ''}{e.hasPost && e.leadId && <>. <a className="link" href={openAt(e.leadId, 'post')} target="_blank" rel="noopener noreferrer">Open their post</a></>}</dd></div>
   </dl><p className="acts"><button className="btn small" onClick={() => open('details', row)}>Edit</button></p><details className="plainopen"><summary>History</summary><ol className="hist">{historyFor(state, row).map((h) => <li key={h.id}><time>{stamp(h.at)}</time><span>{h.text}. {h.by}</span></li>)}</ol></details></section>;
 }

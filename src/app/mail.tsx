@@ -5,7 +5,7 @@ import { ArrowLeft, Check, CirclePause, CirclePlay, Sparkles } from 'lucide-reac
 import { STUDIO, shortDate } from '../core/model.ts';
 import { type Row } from '../core/rules.ts';
 import { ApiError, del, get, patch, post, put, said } from './api.ts';
-import { count, loadSearches, useFound } from './found.ts';
+import { loadSearches, useFound } from './found.ts';
 import { words } from './leadchat.ts';
 import { Field, FormError, Tick } from './forms.tsx';
 import { By, Hold, SavedHere, Seg, useSaved } from './parts.tsx';
@@ -73,7 +73,7 @@ export function Following({ row, mail, again }: { row: Row; mail: MailOf; again:
 }
 
 // ---- settings ----
-interface Box { can_connect: boolean; connected: boolean; address: string | null; postal: string | null; last_read_at: string | null; error: string | null; paused: boolean; paused_by: string | null; paused_at: string | null; follow_on: boolean; steps: { days: number; text: string }[]; fill: string[]; confirm_on: boolean; confirm: string; confirm_fill: string[]; draft_on: boolean }
+interface Box { can_connect: boolean; connected: boolean; address: string | null; postal: string | null; error: string | null; paused: boolean; paused_by: string | null; paused_at: string | null; follow_on: boolean; steps: { days: number; text: string }[]; fill: string[]; confirm_on: boolean; confirm: string; confirm_fill: string[]; draft_on: boolean }
 const CHANGED = 'mailbox-changed';
 function useBox(when?: unknown) {
   const [box, setBox] = useState<Box | null>(null), [failed, setFailed] = useState(false), read = () => { setFailed(false); get<Box>('/mailbox').then(setBox, () => setFailed(true)); };
@@ -91,12 +91,12 @@ export function EmailSettings({ owner }: { owner: boolean }) {
   if (!box) return failed ? <Unread again={read} /> : <Bones shape="form" what="the mailbox" />;
   const act = async (f: () => Promise<Box>, words: string) => { setBusy(true); try { set(await f()); say(words); setSure(false); } catch (e) { say(said(e), true); } finally { setBusy(false); } };
   return <>
-    <p className={box.error || box.paused ? 'note care' : box.connected ? 'note' : undefined} role="status"><span>{!box.connected ? 'No mailbox is connected. You copy each email and send it yourself.' : box.error ? `${box.address} does not work: ${box.error}` : `Emails go out from ${box.address}. ${box.last_read_at ? `Answers were last read ${whenAt(box.last_read_at)}.` : 'Answers are read every two minutes.'}`}</span></p>
+    <p className={box.error || box.paused ? 'note care' : box.connected ? 'note' : undefined} role="status"><span>{!box.connected ? 'No mailbox is connected. You copy each email and send it yourself.' : box.error ? `${box.address} does not work: ${box.error}` : `Emails go out from ${box.address}. Answers arrive here by themselves.`}</span></p>
     <h3>Pause</h3><p>{box.paused ? `${box.paused_by} paused all sending${box.paused_at ? `, ${whenAt(box.paused_at)}` : ''}. Answers still come in.` : 'Stops every email at once, follow-ups too. Answers still come in.'}</p>
     <p className="acts">{!box.paused ? <button className="btn" disabled={busy} onClick={() => void act(() => post<Box>('/mailbox/pause', { on: true }), 'All sending is paused.')}><CirclePause aria-hidden className="i" />Pause all sending</button> : owner ? <button className="btn main" disabled={busy} onClick={() => void act(() => post<Box>('/mailbox/pause', { on: false }), 'Sending is on again.')}><CirclePlay aria-hidden className="i" />Start sending again</button> : 'Only an owner can start it again.'}</p>
     {owner && <><h3>Mailbox</h3>{box.connected && !change ? <><p className="acts"><button className="btn" onClick={() => setChange(true)}>Change the mailbox</button><button className="btn" onClick={() => setSure(true)}>Disconnect</button></p>
       {sure && <div className="note care"><div><p><strong>Disconnect {box.address}?</strong> The app forgets the password, and stops sending and reading. Conversations stay.</p><p className="acts"><Hold to="disconnect" disabled={busy} go={() => act(() => del<Box>('/mailbox'), 'The mailbox is disconnected.')} /><button className="btn" onClick={() => setSure(false)}>Keep it</button></p></div></div>}</>
-      : box.can_connect ? <Connect box={box} done={(b) => { set(b); setChange(false); focusOn('#set-email h2'); }} shut={box.connected ? () => setChange(false) : undefined} /> : <p>Connecting a mailbox is not set up on this server yet.</p>}
+      : box.can_connect ? <Connect box={box} done={(b) => { set(b); setChange(false); focusOn('#set-email h2'); }} shut={box.connected ? () => setChange(false) : undefined} /> : <p>Connecting a mailbox is not available yet.</p>}
     <h3>Confirmation</h3><Confirmation key={`c${box.connected}`} box={box} set={set} />
     <h3>Follow-ups</h3><FollowUps key={String(box.connected)} box={box} set={set} />
     {agent && <><h3>Drafts for new messages</h3><p>{box.draft_on ? 'On. ' : 'Off. '}When a customer’s email comes in, or a website enquiry that asks for an answer by email, Wayland writes a first answer and keeps it with the record. You read it, change it and approve it. Nothing is sent by itself. At most 20 a day.</p>
@@ -164,18 +164,24 @@ function FollowUps({ box, set }: { box: Box; set: (b: Box) => void }) {
 
 interface Problem { what: string; detail?: string; where?: string; at?: string | null; event_id?: string }
 interface Costs { searches_usd: number; assistant_usd: number }
-export interface System { problems: Problem[]; credits: { searches: number; assistant: number }; operator: boolean }
+export interface System { problems: Problem[]; credits: { searches: number; assistant: number } }
 interface Platform { studios: { name: string; problems: string[]; costs: Costs | null }[]; used: Costs; limits: Costs }
 const usd = (x: number) => `US$${x.toFixed(2)}`;
 export function Problems() {
-  const { href } = useStore(), [data, setData] = useState<System | null>(null), [failed, setFailed] = useState(false), [all, setAll] = useState<Platform | null>(null);
-  const load = () => { setFailed(false); get<System>('/system').then((x) => { setData(x); if (x.operator) get<Platform>('/platform').then(setAll, () => undefined); }, () => setFailed(true)); };
+  const { href } = useStore(), [data, setData] = useState<System | null>(null), [failed, setFailed] = useState(false);
+  const load = () => { setFailed(false); get<System>('/system').then(setData, () => setFailed(true)); };
   useEffect(load, []);
   const place = { mailbox: ['settings', 'email'], website: ['settings', 'website'], finder: ['finder', undefined] } as Record<string, [string, string | undefined]>;
   if (!data) return failed ? <Unread again={load} /> : <p role="status">Looking for problems</p>;
   return <>{data.problems.length ? <ul className="people">{data.problems.map((x, i) => { const to = x.event_id ? href('record', x.event_id) : x.where && place[x.where] ? href(...place[x.where]) : undefined; return <li key={i}><strong>{x.what}</strong><span>{[x.detail, x.at && (x.at.length > 16 ? whenAt(x.at) : shortDate(x.at))].filter(Boolean).join('. ')}</span>{to && <a className="btn small" href={to} aria-label={`Open: ${x.what}`}>Open</a>}</li>; })}</ul> : <p className="note" role="status">No problems found.</p>}
     <p className="acts"><button className="btn" onClick={load}>Look again</button></p>
-    <h3>Credits used this month</h3><dl className="plaindl"><div><dt>Searches</dt><dd>{count(data.credits.searches)}</dd></div><div><dt>Assistant and drafts</dt><dd>{count(data.credits.assistant)}</dd></div></dl>
-    {all && <><h3>All businesses</h3><p>Only you see this. Searches: {usd(all.used.searches_usd)} of {usd(all.limits.searches_usd)}. Assistant: {usd(all.used.assistant_usd)} of {usd(all.limits.assistant_usd)}.</p>
-      <ul className="people">{all.studios.map((s, i) => <li key={i}><strong>{s.name}</strong><span>{s.problems.length ? s.problems.join('. ') : 'No problems found'}</span><span>{s.costs ? usd(s.costs.searches_usd + s.costs.assistant_usd) : 'Costs not read'}</span></li>)}</ul></>}</>;
+  </>;
+}
+/** Every business and what it costs. Only for who runs the service. */
+export function Businesses() {
+  const [all, setAll] = useState<Platform | null>(null), [failed, setFailed] = useState(false), load = () => { setFailed(false); get<Platform>('/platform').then(setAll, () => setFailed(true)); };
+  useEffect(load, []);
+  if (!all) return failed ? <Unread again={load} /> : <Bones shape="few" what="the businesses" />;
+  return <><p>Searches: {usd(all.used.searches_usd)} of {usd(all.limits.searches_usd)}. Assistant: {usd(all.used.assistant_usd)} of {usd(all.limits.assistant_usd)}.</p>
+      <ul className="people">{all.studios.map((s, i) => <li key={i}><strong>{s.name}</strong><span>{s.problems.length ? s.problems.join('. ') : 'No problems found'}</span><span>{s.costs ? usd(s.costs.searches_usd + s.costs.assistant_usd) : 'Costs not read'}</span></li>)}</ul></>;
 }

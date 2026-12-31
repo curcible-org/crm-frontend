@@ -331,6 +331,8 @@ button.wsum:hover { background: var(--card-hi); } .wsum > span:nth-child(2) { fl
 /* 10. Small screens: what the pages above still need at phone width */
 @container frame (max-width: 860px) {
   .head { flex-wrap: wrap; } .head > div:first-child { flex: 1 1 100%; }
+  /* The top bar already says this page's name: only a screen reader gets it again, and an empty line does not stay behind */
+  .head.named h1, .head.named > div:first-child:not(:has(.titlerow, p:not(.sr))) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .head.named:not(:has(.titlerow, p:not(.sr), .acts)) { margin: 0; }
   /* The top bar already says Inbox */
   .talks .head > div:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .talks .head { min-height: 0; padding: 0; border: 0; }
   .rec .pvhead { position: relative; } .rec .pvmain, .rec .pvside { padding: 16px; }
@@ -339,10 +341,11 @@ button.wsum:hover { background: var(--card-hi); } .wsum > span:nth-child(2) { fl
 .owner { white-space: nowrap; } .owner select { flex: 0 1 auto; min-width: 0; }
 /* A table on a phone is a list of rows: no cell lines, a hairline between rows, the old cell paddings */
 @container stage (max-width: 720px) {
-  .grid:nth-child(n) { background: none; border-radius: 0; overflow: visible; }
   .grid tbody tr:nth-child(n) > * { border-top: 0; padding: 0; background: none; }
-  .grid tbody tr:nth-child(n) { padding: 16px 0; border-top: 1px solid var(--line); } .grid tbody tr:first-child { border-top: 0; }
-  .allleads .grid tbody tr:nth-child(n), .book tbody tr:nth-child(n) { padding-inline: 16px; }
+  .grid tbody tr:nth-child(n) { padding: 16px; border-top: 1px solid var(--line); } .grid tbody tr:first-child { border-top: 0; }
+  /* The cells do not touch here, so the row takes the colour, not its cells */
+  .grid tbody tr:nth-child(n):not(.still):hover { background: var(--sunken); } .grid tbody tr:nth-child(n):nth-child(n).on { background: var(--sel-soft); }
+  .grid tbody tr:nth-child(n):is(:hover, .on):nth-child(n) > * { background: none !important; }
   .grid.book tbody tr > td.dep { grid-column: 2 / 4; justify-self: start; text-align: left; margin-top: 4px; } .grid.book .dep .link { margin-left: 0; }
 }
 @container stage (max-width: 720px) { .grid tbody tr > :is(td, th):first-child:not(.pickcell):nth-child(n), .grid tbody tr > :is(td, th):last-child:nth-child(n) { padding-inline: 0; } }
@@ -515,6 +518,7 @@ kbd { display: inline-block; min-width: 24px; padding: 0 4px; border-radius: 8px
 
 /* What a person writes stands in the wide column, what they look up beside it */
 .record .qmain > .writeto { background: var(--card); border-radius: var(--rc); box-shadow: var(--lift); padding: 16px 24px 24px; } .record .split .beside { position: static; gap: 16px; }
+@container stage (min-width: 861px) { .record .split > .qmain > .diary, .record .split > .beside > :not(.next, .latest):not(:empty) { background: var(--card); border: 0; border-radius: var(--rc); box-shadow: var(--lift); padding: 16px 24px 24px; } .record .split > .beside > .next { box-shadow: var(--lift); } }
 @container stage (max-width: 860px) { .record .split > .qmain { display: contents; } .record .split .writeto { order: 1; padding-inline: 16px; } .record .split .beside > .facts:last-child { order: 2; } }
 .setin .people > li > .onoff { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; margin: 0; }
 

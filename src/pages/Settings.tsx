@@ -1,7 +1,7 @@
 // Settings: the studio, who works in it, how many shoots a day takes, message wording and who must not be contacted.
 import { Unread } from '../app/trouble.tsx';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeft, ChevronRight, Copy, Mail, Megaphone, Plug, Shield, ShieldCheck, Sparkles, Store, Unplug, Users, X } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Copy, Mail, Megaphone, Plug, Shield, ShieldCheck, Sparkles, Store, Unplug, Users, Wrench, X } from 'lucide-react';
 import { TODAY, shortDate } from '../core/model.ts';
 import { roomOn } from '../core/capacity.ts';
 import { formatCents, readAmount } from '../core/money.ts';
@@ -23,31 +23,32 @@ import { Checklist } from '../app/after.tsx';
 import { Templates } from '../app/templates.tsx';
 import { useSave } from '../app/save.ts';
 import { Files } from '../app/files.tsx';
-import { Website } from '../app/website.tsx';
+import { Alerts, Website } from '../app/website.tsx';
 import { PhoneAlerts } from '../app/alerts.tsx';
 import { NoticeChoices } from '../app/bell.tsx';
-import { Alone, EmailSettings, Problems } from '../app/mail.tsx';
+import { Alone, Businesses, EmailSettings, Problems } from '../app/mail.tsx';
 import { LeadKey, Setup, SetupLine } from '../app/setup.tsx';
 import { useForm, useKept, useStore } from '../app/store.tsx';
 import { Bones } from '../app/bones.tsx';
 import { Plan } from '../app/left.tsx';
 import { Theme } from '../app/theme.tsx';
 
-/** Six places. Each is one page with its sections under one another; a section's own address opens its place with that section in sight. */
+/** Six places, and a seventh for who runs the service. Each is one page with its sections under one another; a section's own address opens its place with that section in sight. */
 const GROUPS = [
   ['business', 'Your business', 'Details, prices, days', ['setup', 'studio', 'prices', 'booking', 'days'], Store],
-  ['wayland', 'Wayland', 'What it knows, credits, activity', ['knows', 'plan', 'alone', 'problems', 'activity'], Sparkles],
+  ['wayland', 'Wayland', 'What it knows, plan, switches', ['knows', 'plan', 'alone', 'problems'], Sparkles],
   ['messages', 'Messages', 'Email, wording, after a job', ['email', 'messages', 'after'], Mail],
-  ['customers', 'Getting customers', 'Website form, lead tools', ['website', 'leadkey', 'partners'], Megaphone],
+  ['customers', 'Getting customers', 'Website form, partners', ['website', 'partners'], Megaphone],
   ['team', 'You and your team', 'Account, look, notifications', ['you', 'look', 'alerts', 'team'], Users],
-  ['data', 'Data and privacy', 'Import, export, delete', ['blocked', 'files', 'connected', 'delete'], Shield],
+  ['data', 'Data and privacy', 'Import, export, delete', ['blocked', 'files', 'delete'], Shield],
+  ['service', 'Behind the scenes', 'Only you see this', ['businesses', 'connected', 'activity', 'staffalerts', 'leadkey'], Wrench],
 ] as const;
 /** One headed group in a place's card: a name, one line about it, and its own form or list. */
 const Sect = ({ id, on, title, sub, children }: { id: string; on: boolean; title: string; sub?: string; children: ReactNode }) => <section id={`set-${id}`} hidden={!on}><div className="sethead"><h2 tabIndex={-1}>{title}</h2>{sub && <small>{sub}</small>}</div><div className="setin">{children}</div></section>;
 /** The place a place's or a section's address opens, if there is one. */
 const placeOf = (id?: string) => GROUPS.find(([place, , , list]) => place === id || (list as readonly string[]).includes(id!))?.[0];
 export function Settings() {
-  const { state, kept, route, href, go } = useStore(), owner = useMe().workspace.role === 'owner', agent = useAgent(), may = (id: string) => owner || !['setup', 'leadkey', 'problems', 'activity', 'website', 'files', 'delete'].includes(id), known = (id?: string) => !!placeOf(id) && may(id!);
+  const { state, kept, route, href, go } = useStore(), me = useMe(), owner = me.workspace.role === 'owner', service = !!me.operator && owner, agent = useAgent(), may = (id: string) => (placeOf(id) === 'service' ? service : owner || !['setup', 'problems', 'website', 'files', 'delete'].includes(id)), known = (id?: string) => !!placeOf(id) && may(id!);
   // One place at a time. On a wide screen the last one is open at first. On a phone the list comes first.
   const at = placeOf(known(route.id) ? route.id : known(kept.get('s:at') as string) ? (kept.get('s:at') as string) : undefined) ?? 'business';
   useEffect(() => { if (!known(route.id)) return; kept.set('s:at', route.id); const t = setTimeout(() => { const h = document.querySelector<HTMLElement>(`#set-${route.id} h2`); (h ?? document.querySelector<HTMLElement>(`#set-${route.id}`) ?? document.querySelector<HTMLElement>('.setcard > section:not([hidden]) h2'))?.focus({ preventScroll: true }); const to = h ?? document.querySelector<HTMLElement>(`#set-${route.id}`); if (to) to.scrollIntoView(); else document.querySelector('main')?.scrollTo(0, 0); }, 60); return () => clearTimeout(t); }, [route.id]);
@@ -56,7 +57,7 @@ export function Settings() {
   return <div className={`page settings ${route.id ? 'one' : ''}`}><Head title="Settings" />
     {route.id !== 'setup' && <SetupLine />}
     <Ready what="settings" shape="settings"><div className="setg">
-      <nav className="card setlist" aria-label="Settings">{GROUPS.map(([id, name, sub, , I]) => <a key={id} className="setnav" href={href('settings', id)} aria-current={id === at ? 'page' : undefined}><span className="prepic"><I aria-hidden className="i" /></span><span><strong>{name}</strong><small>{sub}</small></span><ChevronRight aria-hidden className="i" /></a>)}</nav>
+      <nav className="card setlist" aria-label="Settings">{GROUPS.filter(([id]) => id !== 'service' || service).map(([id, name, sub, , I]) => <a key={id} className="setnav" href={href('settings', id)} aria-current={id === at ? 'page' : undefined}><span className="prepic"><I aria-hidden className="i" /></span><span><strong>{name}</strong><small>{sub}</small></span><ChevronRight aria-hidden className="i" /></a>)}</nav>
       <div className="setbody">
         <a className="btn small quiet backset" href={href('settings')}><ArrowLeft aria-hidden className="i" />Settings</a>
         {at === 'wayland' && <p className="note shield"><ShieldCheck aria-hidden className="i" /><span>Wayland never sends a first answer, a quote or a message to a found lead by itself. You read and approve each one.</span></p>}
@@ -69,13 +70,11 @@ export function Settings() {
           <Sect id="knows" on={at === 'wayland'} title="What Wayland knows" sub="It works from this and your business details when it searches, writes and answers"><Knows owner={owner} agent={agent} /></Sect>
           {agent && <Sect id="plan" on={at === 'wayland'} title="Your plan" sub="Searches and the assistant share the credits">{at === 'wayland' && <Plan />}</Sect>}
           <Sect id="alone" on={at === 'wayland'} title="What Wayland does alone" sub={owner ? 'Every switch can be turned off at any time' : 'Only an owner can change these'}>{at === 'wayland' && <Alone owner={owner} />}</Sect>
-          {owner && <Sect id="problems" on={at === 'wayland'} title="Limits and costs" sub="Wayland stops by itself when a limit is reached">{at === 'wayland' && <Problems />}</Sect>}
-          {owner && <Sect id="activity" on={at === 'wayland'} title="Activity" sub="Who did what, Wayland included"><Activity /></Sect>}
+          {owner && <Sect id="problems" on={at === 'wayland'} title="Needs your attention" sub="Things that stopped working and that you can put right">{at === 'wayland' && <Problems />}</Sect>}
           <Sect id="email" on={at === 'messages'} title="Email" sub="The mailbox Wayland reads and you send from"><EmailSettings owner={owner} /></Sect>
           <Sect id="messages" on={at === 'messages'} title="Wording" sub="The messages you send often, and how you sign them"><Templates /><h3 className="endhead">Sign-off</h3><Ending /></Sect>
           <Sect id="after" on={at === 'messages'} title="After a job" sub="Steps for every finished job, and how many days later"><Checklist owner={owner} /></Sect>
           {owner && <Sect id="website" on={at === 'customers'} title="Website form" sub="Enquiries from your website land in the Inbox"><Website /></Sect>}
-          {owner && <Sect id="leadkey" on={at === 'customers'} title="Lead finder" sub="Wayland searches, and other lead tools can send their leads here"><div className="setrow"><span><strong>Weekly search</strong><small>Set on the Find customers page</small></span><a className="btn small" href={href('finder')}>Open Find customers</a></div><LeadKey /></Sect>}
           <Sect id="partners" on={at === 'customers'} title="Partners" sub="People who send you customers"><Partners /></Sect>
           <Sect id="you" on={at === 'team'} title="Your account"><Account button="btn" look={false} /><DeleteAccount /></Sect>
           <Sect id="look" on={at === 'team'} title="How it looks" sub="Kept on this device. Auto follows the device"><Theme pictures /></Sect>
@@ -83,8 +82,12 @@ export function Settings() {
           <Sect id="team" on={at === 'team'} title="Team" sub="Who can sign in, and what they may do"><Team owner={owner} /></Sect>
           <Sect id="blocked" on={at === 'data'} title="Do not contact" sub="People who asked not to be written to. Wayland never drafts for them"><Blocked owner={owner} /></Sect>
           {owner && <Sect id="files" on={at === 'data'} title="Import and export"><Files /></Sect>}
-          <Sect id="connected" on={at === 'data'} title="Connections" sub="The outside services this business uses"><Connections /></Sect>
           {owner && <Sect id="delete" on={at === 'data'} title="Delete the business" sub="Removes everything, the website form and calendar links too"><DeleteStudio also=", the website form and calendar links too" /></Sect>}
+          {service && at === 'service' && <><Sect id="businesses" on title="All businesses" sub="What each one has a problem with, and what it costs this month"><Businesses /></Sect>
+            <Sect id="connected" on title="Connections" sub="The outside services that searches and the assistant use"><Connections /></Sect>
+            <Sect id="activity" on title="Activity" sub="Who did what in this business, Wayland included"><Activity /></Sect>
+            <Sect id="staffalerts" on title="Staff alerts" sub="Alerts about website enquiries that did not go out"><Alerts /></Sect>
+            <Sect id="leadkey" on title="Lead finder key" sub="Lets another lead tool add leads to this business"><LeadKey /></Sect></>}
         </div>
         <p className="setfoot">Only an owner can change the business, the team and the prices. Everybody can change their own account and notifications.</p>
       </div>
@@ -96,7 +99,7 @@ function Connections() {
   const [list, setList] = useState<Connection[] | null>(null), [failed, setFailed] = useState(false), load = () => { setFailed(false); get<Connection[]>('/connections').then(setList, () => setFailed(true)); };
   useEffect(load, []);
   if (!list) return failed ? <Unread again={load} /> : <Bones shape="few" what="the connections" />;
-  return <ul className="people">{list.map((c) => <li key={c.name}><strong>{c.connected ? <Plug aria-hidden className="i" /> : <Unplug aria-hidden className="i" />}{c.name}</strong><span>{c.paid === undefined ? '' : c.paid ? 'Paid, uses credits' : 'Free'}</span><span>{c.connected ? 'Connected' : 'Not connected'}</span></li>)}</ul>;
+  return <ul className="people">{list.map((c) => <li key={c.name}><strong>{c.connected ? <Plug aria-hidden className="i" /> : <Unplug aria-hidden className="i" />}{c.name}</strong>{c.paid !== undefined && <span>{c.paid ? 'Paid, uses credits' : 'Free'}</span>}<span>{c.connected ? 'Connected' : 'Not connected'}</span></li>)}</ul>;
 }
 interface Area { city: string; far: string; /** the miles it stands for, until another number is typed */ was?: number }
 const PER = { job: 'a job', day: 'a day', hour: 'an hour' } as const;

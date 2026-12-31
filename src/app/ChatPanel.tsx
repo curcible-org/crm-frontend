@@ -10,11 +10,11 @@ import { Work, canWork, toWork, type Open } from './Work.tsx';
 import { rowFor } from '../core/studio.ts';
 import { nextSearch, type Stage } from './found.ts';
 import { useMe } from './session.ts';
-import { By, Mark, Seg, Warnings } from './parts.tsx';
+import { Avatar, By, Mark, Seg, Warnings } from './parts.tsx';
 import { freshLeads, loadFound, useFound } from './found.ts';
 import { fillWords, useKept, useStore } from './store.tsx';
 import { again as askAgain, cancel, ask, begin, clients, decline, edit, full, loadChat, openRecord, over, propose, restart, service, useLeadChat, words, type FoundLead, type Item, type Run, type Search as Wanted } from './leadchat.ts';
-import { postOf, profileOf, saidIt, town, web } from './reallead.ts';
+import { matchOf, postOf, profileOf, saidIt, town, web } from './reallead.ts';
 
 export const TIPS: [string, LucideIcon][] = [['What needs me today?', Star], ['Which leads should I call first?', Phone], ['Draft a message to my top lead', PenLine], ['Find new clients for me', Search]];
 // Each stage: its name, what it does in words, and the percent where it starts and ends.
@@ -22,17 +22,16 @@ const STAGES: [Stage, string, string, number, number][] = [['planning', 'Plan', 
 // From here on it looks a second time (the server's number for it).
 const SECOND = 94;
 
-const strength = (n: number) => (n >= 0.7 ? ['strong', 'Strong match'] : n >= 0.5 ? ['fair', 'Possible match'] : ['low', 'Weak match']);
 function LeadCard({ l, busy }: { l: FoundLead; busy: boolean }) {
-  const [more, setMore] = useState(false), o = l.opportunity, score = o?.score ?? l.score, of = o ? 100 : 10, [level, meaning] = strength(score / of), phone = l.phone?.replace(/[^\d+]/g, '');
-  const [name, ...rest] = l.name.split(' | '), links = ([[web(l.website), 'Website', Globe], [profileOf(l), 'Profile', User], [postOf(l), 'Original post', ExternalLink]] as const).filter(([u]) => u);
+  const [more, setMore] = useState(false), phone = l.phone?.replace(/[^\d+]/g, '');
+  const [name, ...rest] = l.name.split(' | '), links = ([[web(l.website), 'Website', Globe], [profileOf(l), 'Profile', User], [l.asked_in && postOf(l), 'Their post', ExternalLink]] as const).filter(([u]) => u);
   return <li className={`lead1 ${more ? 'full' : ''}`}>
-    <span className={`leadscore ${level}`} title={`${meaning}, ${score} out of ${of}`}><b aria-hidden>{score}</b><span className="sr">Score {score} of {of}</span></span>
+    <Avatar name={name} />
     <div className="leadwho"><h3>{name}</h3><small>{[l.matched_service && service(l.matched_service), town(l.location)].filter(Boolean).join(' in ')}</small></div>
     <button className="leadmore" aria-expanded={more} aria-label={`${more ? 'Less' : 'More'} about ${name}`} onClick={() => setMore(!more)}><ChevronDown aria-hidden className="i" /></button>
-    <div className={`need ${l.intent ?? 'unknown'}`}><strong>{l.intent === 'asked' ? 'Asked for this' : l.intent === 'likely' ? 'May need this' : l.intent === 'cold' ? 'Hasn’t asked' : 'Not checked'}</strong>{l.proof && saidIt(l) && !l.name.includes(l.proof) && <q>{l.proof}</q>}</div>
+    <div className={`need ${l.intent ?? 'unknown'}`}><strong>{l.intent === 'asked' ? 'Asked for this' : l.intent === 'likely' ? 'May need this' : l.intent === 'cold' ? 'Hasn’t asked' : 'Not checked'}, {matchOf(l).toLowerCase()}</strong>{l.proof && saidIt(l) && !l.name.includes(l.proof) && <q>{l.proof}</q>}</div>
     {l.reason && <p>{l.reason}</p>}
-    {more && <dl>{rest.length > 0 && <div><dt>Company</dt><dd>{rest.join(', ')}</dd></div>}{l.location && <div><dt>Address</dt><dd>{l.location}</dd></div>}{l.email && <div><dt>Email</dt><dd>{l.email}</dd></div>}<div><dt>Match</dt><dd>{meaning}, {score} out of {of}</dd></div></dl>}
+    {more && <dl>{rest.length > 0 && <div><dt>Company</dt><dd>{rest.join(', ')}</dd></div>}{l.location && <div><dt>Address</dt><dd>{l.location}</dd></div>}{l.email && <div><dt>Email</dt><dd>{l.email}</dd></div>}</dl>}
     <div className="ways">{!l.blocked && phone && <a href={`tel:${phone}`}><Phone aria-hidden className="i" />{l.phone}</a>}{!l.blocked && l.email && <a href={`mailto:${encodeURIComponent(l.email)}`} title={l.email}><Mail aria-hidden className="i" />Email</a>}{!l.blocked && <button disabled={busy} onClick={() => ask(`Draft a message to ${name}`)}><PenLine aria-hidden className="i" />Draft</button>}<a href={`#/record/${l.event_id ?? l.id}`}><User aria-hidden className="i" />Open</a>{links.map(([u, t, I]) => <a key={t} className="only" href={u!} title={t} aria-label={`${t} of ${name}`} target="_blank" rel="noopener noreferrer"><I aria-hidden className="i" /></a>)}</div>{l.status !== 'taken' && <Decide lead={l} />}</li>;
 }
 export function LeadCards({ leads, busy }: { leads: FoundLead[]; busy: boolean }) {

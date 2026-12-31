@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import type { FoundLead } from '../src/app/found.ts';
 import { chatOf, draftTo, foundIn, gapIn, postOf, profileOf, stageOf, subjectTo } from '../src/app/reallead.ts';
 
-const lead = (x: Partial<FoundLead> = {}) => ({ id: 'l', name: 'Looking for a wedding photographer', asked_in: 'post', has_post: true, matched_service: 'wedding', intent: 'asked', location: null, score: 8, reason: null, phone: null, email: null, website: null, social_url: null, ...x }) as FoundLead;
+const lead = (x: Partial<FoundLead> = {}) => ({ id: 'l', name: 'Looking for a wedding photographer', asked_in: 'post', has_post: true, matched_service: 'wedding', intent: 'asked', location: null, reason: null, phone: null, email: null, website: null, social_url: null, ...x }) as FoundLead;
 
 test('a draft says only what the lead says', () => {
   assert.match(draftTo(lead({ contact: { name: 'Nia Fictional' }, wanted_on: '2027-05-08' }), 'Studio North', 'Asha'), /^Hello Nia, this is Studio North\. I saw your post looking for a photographer for your wedding on .*8\. .*\n\nAsha$/);

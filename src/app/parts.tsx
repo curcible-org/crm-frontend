@@ -32,7 +32,9 @@ export const By = ({ sent, is = 'Draft by Wayland, not sent' }: { sent?: string 
 /** Title, one line that says where things stand, and what can be done here. Every page starts with it. Ask Wayland is in the bar above every page. */
 /** The other pages of the same menu place. The frame makes the links, and the page's heading shows them on its right. */
 export const Sub = createContext<ReactNode>(null);
-export const Head = ({ title, sub, quiet, aside, children }: { title: string; sub?: ReactNode; /** already on the page in another form, so only a screen reader gets it */ quiet?: boolean; /** a short state, beside the title */ aside?: ReactNode; children?: ReactNode }) => { const tabs = useContext(Sub); return <header className="head"><div>{aside ? <div className="titlerow"><h1 tabIndex={-1}>{title}</h1>{aside}</div> : <h1 tabIndex={-1}>{title}</h1>}{sub && <p role="status" className={quiet ? 'sr' : undefined}>{sub}</p>}</div>{(children || tabs) && <div className="acts">{tabs}{children}</div>}</header>; };
+/** The name in the top bar of a narrow window. A page of the same name does not write it a second time there (look.css, section 10). */
+export const Place = createContext('');
+export const Head = ({ title, sub, quiet, aside, children }: { title: string; sub?: ReactNode; /** already on the page in another form, so only a screen reader gets it */ quiet?: boolean; /** a short state, beside the title */ aside?: ReactNode; children?: ReactNode }) => { const tabs = useContext(Sub), named = useContext(Place) === title; return <header className={named ? 'head named' : 'head'}><div>{aside ? <div className="titlerow"><h1 tabIndex={-1}>{title}</h1>{aside}</div> : <h1 tabIndex={-1}>{title}</h1>}{sub && <p role="status" className={quiet ? 'sr' : undefined}>{sub}</p>}</div>{(children || tabs) && <div className="acts">{tabs}{children}</div>}</header>; };
 
 /** The event date as it is written in a paper diary. */
 /** Beyond the next ten months a day and a month could be read as the nearer one, so the year is written out. */

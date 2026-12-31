@@ -51,7 +51,7 @@ export function Reports() {
       <section><h2>What Wayland did</h2>{did === null ? <Bones shape="few" what="what Wayland did" /> : did === false ? <p>This could not be read now.</p> : did.list.length ? <dl className="plaindl">{tally(did.list).map((x) => <div key={x.many}><dt>{cap(x.many)}</dt><dd>{x.n}{did.more ? ' or more' : ''}</dd></div>)}</dl> : <p>Nothing this month yet.</p>}
         {sys && <dl className="plaindl"><div><dt>Credits for searches</dt><dd>{count(sys.credits.searches)}</dd></div><div><dt>Credits for the assistant and drafts</dt><dd>{count(sys.credits.assistant)}</dd></div></dl>}
         <p className="hint">This month, by itself, for the whole business. The choices at the top do not change it.</p>
-        <p className="acts">{agent && <button className="link" onClick={() => { kept.set('chat:tab', 'did'); dispatchEvent(new Event('agent-open')); dispatchEvent(new Event('agent-did')); }}>See each step</button>}{w.role === 'owner' && <a className="link" href={href('settings', 'problems')}>Limits and costs</a>}</p></section>
+        <p className="acts">{agent && <button className="link" onClick={() => { kept.set('chat:tab', 'did'); dispatchEvent(new Event('agent-open')); dispatchEvent(new Event('agent-did')); }}>See each step</button>}{w.role === 'owner' && <a className="link" href={href('settings', 'plan')}>Your plan</a>}</p></section>
     </div></>}</Ready>
   </div>;
 }
