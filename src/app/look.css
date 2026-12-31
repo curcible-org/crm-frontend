@@ -515,6 +515,7 @@ kbd { display: inline-block; min-width: 24px; padding: 0 4px; border-radius: 8px
 
 /* What a person writes stands in the wide column, what they look up beside it */
 .record .qmain > .writeto { background: var(--card); border-radius: var(--rc); box-shadow: var(--lift); padding: 16px 24px 24px; } .record .split .beside { position: static; gap: 16px; }
+@container stage (min-width: 861px) { .record .split > .qmain > .diary, .record .split > .beside > :not(.next, .latest):not(:empty) { background: var(--card); border: 0; border-radius: var(--rc); box-shadow: var(--lift); padding: 16px 24px 24px; } .record .split > .beside > .next { box-shadow: var(--lift); } }
 @container stage (max-width: 860px) { .record .split > .qmain { display: contents; } .record .split .writeto { order: 1; padding-inline: 16px; } .record .split .beside > .facts:last-child { order: 2; } }
 .setin .people > li > .onoff { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; margin: 0; }
 

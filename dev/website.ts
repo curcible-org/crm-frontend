@@ -7,7 +7,7 @@ const PAGES = process.env.PAGES ?? 'http://127.0.0.1:5192', HOUR = 3600_000;
 const refuse = (status: number, x: Any): never => { throw { status, detail: x.detail, more: x }; }, code = () => Math.random().toString(36).slice(2, 8).toUpperCase(), secret = () => crypto.randomUUID().replace(/-/g, '');
 const fresh = (): Any => ({ on: false, id: null, welcome: '', thanks: '', ask: ['day', 'place', 'words', 'heard'], privacy_url: null, elsewhere: '', sites: [], calls: null, last_enquiry_at: null, limited_at: null, seen: {}, sent: [], held: [] });
 export const formOf = (s: Any): Any => (s.form ??= fresh());
-export const shown = (f: Any) => { const { id, seen: _s, sent: _t, held, ...x } = f, link = id && `${PAGES}/f/${id}`; return { ...x, link, frame_code: link && `<iframe src="${link}" title="Enquiry form" width="100%" height="900" style="border:0"></iframe>`, held: held.length }; };
+export const shown = (f: Any) => { const { id, seen: _s, sent: _t, limited_at: _l, held, ...x } = f, link = id && `${PAGES}/f/${id}`; return { ...x, link, frame_code: link && `<iframe src="${link}" title="Enquiry form" width="100%" height="900" style="border:0"></iframe>`, held: held.length }; };
 const kindName = (k: string) => { const t = k.replace(/_/g, ' '); return t[0].toUpperCase() + t.slice(1); };
 
 /** Free times by day. shortcut: closed and full days are left out by the real backend only. */
@@ -45,7 +45,7 @@ export function open(spaces: Any[], method: string, path: string, body: Any, now
 /** Settings, held enquiries and the calendar link, for somebody who is signed in. Undefined: not one of them. */
 export function inside(s: Any, me: Any, method: string, path: string, body: Any, now: string): any {
   const f = formOf(s), owner = () => { if (me.role !== 'owner') refuse(403, { detail: 'Only an owner can do this.' }); };
-  if (path === '/form/held') return f.held.map(({ id, at, why, x }: Any) => ({ id, at, why, name: x.name, words: x.words, kind: x.kind, day: x.day, place: x.place, reply_by: x.reply_by, address: x.address, other: x.other, heard: x.heard }));
+  if (path === '/form/held') return f.held.map(({ id, at, why, x }: Any) => ({ id, at, changed: why.includes('changed'), name: x.name, words: x.words, kind: x.kind, day: x.day, place: x.place, reply_by: x.reply_by, address: x.address, other: x.other, heard: x.heard }));
   if (path.startsWith('/form/held/')) { const h = f.held.find((x: Any) => x.id === path.slice(11)) ?? refuse(404, { detail: 'Somebody already decided about this one.' }); f.held = f.held.filter((x: Any) => x !== h); if (!body.real) return {}; f.last_enquiry_at = now; return { event_id: receive(s, h.x, now) }; }
   if (path === '/form/renew') { owner(); f.id = secret(); return shown(f); }
   if (path === '/form') {

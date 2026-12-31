@@ -332,6 +332,18 @@ The same page in one column, with every control large enough for a thumb.
 - The assistant says what it did in the past tense: "Wrote a draft for Dev", not "AI generated". It never says it is sure.
 - Dates are short and human: "Tue, Dec 29". Money always has its currency.
 
+## What a page shows
+
+The person in front of the screen runs a small business. They did not build this and don't need to know how it works.
+
+- Show what they can act on or decide with: who it is, what they want, how to reach them, what it may pay, why it fits, what is left of the plan.
+- Leave out how we got it: where a lead was found, scores, which check held something, when a machine last read something, what it costs us.
+- How well something fits is a word ("Strong match"), never a number. The order says the rest.
+- A line with nothing in it is left out. No "Not known".
+- A problem is shown only to somebody who can put it right, with the way there.
+- Hiding is not enough: what no page shows, the server doesn't send. Its lists of names are in the back end's `docs/CONTRACT.md`, section 3.
+- What only we need stands in Settings under Behind the scenes, which the server opens for who runs the service (`me.operator`).
+
 ## Accessibility
 
 The target is WCAG 2.2 AA.
@@ -348,6 +360,7 @@ The target is WCAG 2.2 AA.
 2. Decide its material, then its roles. No colour values, no new sizes.
 3. Ask which of the two inks it is: a proposal or a decision? If neither, it is neutral.
 4. Count the filled buttons in the view. One.
+5. Ask of every value: what would a customer do with it? Nothing: leave it out, in the answer of the server too.
 
 It is done when it:
 

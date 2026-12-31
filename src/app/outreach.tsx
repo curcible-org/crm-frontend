@@ -17,28 +17,27 @@ const path = (l: FoundLead, x: string) => `/leads/${encodeURIComponent(l.id)}/${
 const Out = ({ to, children, cls = 'link' }: { to: string; children: ReactNode; cls?: string }) => <a className={cls} href={to} target="_blank" rel="noopener noreferrer">{children}</a>;
 type P = { lead: FoundLead; /** reads the lead again */ again: () => void };
 
-const FROM = { post: 'They wrote it in their post', hand: 'Added by your business' };
-/** How to reach them, and where each detail comes from. */
+/** How to reach them. */
 export function Contact({ lead: l, again }: P) {
-  const [open, setOpen] = useState(false), p = `${l.id}:contact:`, from = (k: 'name' | 'email' | 'phone' | 'profile') => { const x = l.contact?.from?.[k]; return <small>{x ? FROM[x] : 'Found by the search'}</small>; };
+  const [open, setOpen] = useState(false), p = `${l.id}:contact:`;
   const profile = profileOf(l), site = web(l.website), at = postOf(l), none = !l.email && !l.phone;
   // Puts the number on the phone's dial pad; the person presses call themselves. A 10-digit number is in the US or Canada.
   const dial = `tel:${digits(l.phone ?? '').length === 10 ? '+1' : ''}${(l.phone ?? '').replace(/[^\d+]/g, '')}`;
   if (open) return <Edit lead={l} p={p} shut={() => { setOpen(false); focusOn('.reach h2'); }} again={again} />;
   return <section className="facts reach"><h2 tabIndex={-1}>How to reach them</h2>
-    <dl>{l.contact?.name && <div><dt>Name</dt><dd>{l.contact.name}{from('name')}</dd></div>}
-      {l.phone && <div><dt>Phone</dt><dd><a className="link" href={dial}>{l.phone}</a>{from('phone')}</dd></div>}
-      {l.email && <div><dt>Email</dt><dd>{l.email}{from('email')}</dd></div>}
-      {profile && <div><dt>Profile</dt><dd><Out to={profile}>Open their profile</Out>{from('profile')}</dd></div>}</dl>
+    <dl>{l.contact?.name && <div><dt>Name</dt><dd>{l.contact.name}</dd></div>}
+      {l.phone && <div><dt>Phone</dt><dd><a className="link" href={dial}>{l.phone}</a></dd></div>}
+      {l.email && <div><dt>Email</dt><dd>{l.email}</dd></div>}
+      {profile && <div><dt>Profile</dt><dd><Out to={profile}>Open their profile</Out></dd></div>}</dl>
     {none && <p className="hint">No email or phone number is known.{askedIn(l) && at && ` Open the ${askedIn(l)}, and add what they wrote about themselves.`}</p>}
-    <p className="acts">{l.phone && <a className="btn" href={dial}><Phone aria-hidden className="i" />Call {l.phone}</a>}{askedIn(l) && at ? <Out to={at} cls="btn">Open the {askedIn(l)}</Out> : site && <Out to={site} cls="btn">Open their website</Out>}<button className="btn" onClick={() => setOpen(true)}>{none ? 'Add contact details' : 'Change'}</button></p></section>;
+    <p className="acts">{l.phone && <a className="btn" href={dial}><Phone aria-hidden className="i" />Call</a>}{askedIn(l) && at ? <Out to={at} cls="btn">Open the {askedIn(l)}</Out> : site && <Out to={site} cls="btn">Open their website</Out>}<button className="btn" onClick={() => setOpen(true)}>{none ? 'Add contact details' : 'Change'}</button></p></section>;
 }
 function Edit({ lead: l, p, shut, again }: P & { p: string; shut: () => void }) {
   const f = useSave(p), x = f.errors, [words, setWords] = useKept(`${p}words`, ''), [name, setName] = useKept(`${p}name`, l.contact?.name ?? ''), [email, setEmail] = useKept(`${p}email`, l.email ?? ''), [phone, setPhone] = useKept(`${p}phone`, l.phone ?? ''), [profile, setProfile] = useKept(`${p}profile`, l.social_url ?? '');
   const read = (text: string) => { const got = foundIn(text); setWords(text); if (got.email && !email) setEmail(got.email); if (got.phone && !phone) setPhone(got.phone); };
   const save = async () => { if (await f.save({ phone: !!phone.trim() && digits(phone).length !== 10 && 'Enter a 10-digit number.' }, async () => { await post(path(l, 'contact'), { name, email, phone, profile: profile.trim() || !l.has_profile || l.social_url ? profile : null, words }); return 'Contact details saved. Nothing was sent.'; })) { again(); void loadLeads(); shut(); } };
   return <section className="facts reach"><h2 tabIndex={-1}>How to reach them</h2><form ref={f.ref} noValidate onSubmit={(e) => { e.preventDefault(); void save(); }}><FormError text={x?.form} />
-    {askedIn(l) && <Field label={`Text of their ${askedIn(l)}`} error={x?.words} hint={`Copy it from the ${askedIn(l)}. An email or phone number in it is filled in below. It replaces what the search found.`}>{(a) => <textarea {...a} rows={4} maxLength={5000} value={words} onChange={(e) => read(e.target.value)} />}</Field>}
+    {askedIn(l) && <Field label={`Text of their ${askedIn(l)}`} error={x?.words} hint={`Copy it from the ${askedIn(l)}. An email or phone number in it is filled in below.`}>{(a) => <textarea {...a} rows={4} maxLength={5000} value={words} onChange={(e) => read(e.target.value)} />}</Field>}
     <Field label="Name" error={x?.name}>{(a) => <input {...a} type="text" autoComplete="off" maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
     <Field label="Email address" error={x?.email}>{(a) => <input {...a} type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />}</Field>
     <Field label="Phone number" error={x?.phone}>{(a) => <input {...a} type="tel" autoComplete="off" value={phone} onChange={(e) => setPhone(e.target.value)} />}</Field>

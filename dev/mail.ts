@@ -6,7 +6,7 @@ const refuse = (status: number, detail: string, more: Any = {}): never => { thro
 const STEPS = [{ days: 3, text: 'Hello {first name},\n\nDo you have any questions about your {event}?\n\n{my name}, {studio}' }, { days: 7, text: 'Hello {first name},\n\nThis is my last email about your {event}.\n\n{my name}, {studio}' }];
 const FILL = ['first name', 'event', 'studio', 'my name'];
 const FILL_CONFIRM = ['first name', 'studio', 'reference'], CONFIRM = 'Hello {first name},\n\nThank you for writing to {studio}. Your message has arrived, and we will answer you ourselves soon. Your reference is {reference}.\n\nIf you did not write to us, you can ignore this email.\n\n{studio}';
-const boxOf = (s: Any): Any => (s.box ??= { connected: false, address: null, postal: null, last_read_at: null, error: null, paused: false, paused_by: null, paused_at: null, follow_on: false, steps: STEPS, confirm_on: false, confirm: CONFIRM, confirm_fill: FILL_CONFIRM, draft_on: false });
+const boxOf = (s: Any): Any => (s.box ??= { connected: false, address: null, postal: null, error: null, paused: false, paused_by: null, paused_at: null, follow_on: false, steps: STEPS, confirm_on: false, confirm: CONFIRM, confirm_fill: FILL_CONFIRM, draft_on: false });
 const shown = (b: Any) => ({ can_connect: true, fill: FILL, ...b });
 
 /** Undefined: not one of these. */
@@ -32,7 +32,7 @@ export function mail(s: Any, me: Any, method: string, path: string, body: Any, n
   if (path === '/setup') { owner(); const f = s.form, step = (id: string, where: string, done: any, needed = true) => ({ id, where, done: !!done, needed }); return [step('details', 'studio', s.w.services?.length && s.w.service_areas?.length), step('mailbox', 'email', b.connected), step('form', 'website', f?.on), step('confirm', 'email', b.confirm_on, false), step('alerts', 'alerts', false, false), step('test', 'website', f?.last_enquiry_at)]; }
   if (path === '/lead-key') { owner(); const at = new Date().toISOString(), k = (s.key ??= { made_at: null, last_at: null }); if (method !== 'GET') k.made_at = method === 'POST' ? at : null; return { ...k, address: 'https://crm.example/api/leads/in', ...(method === 'POST' && { key: `practice-${Math.random().toString(36).slice(2)}` }) }; }
   if (path === '/push' || path === '/push/off') return { key: null, devices: 0 };
-  if (path === '/system') { owner(); return { problems: b.paused ? [{ what: 'Sending is paused', detail: `By ${b.paused_by}. Nothing goes out`, where: 'mailbox', at: b.paused_at }] : [], credits: { searches: s.spent, assistant: 80 }, operator: false }; }
+  if (path === '/system') { owner(); return { problems: b.paused ? [{ what: 'Sending is paused', detail: `By ${b.paused_by}. Nothing goes out`, where: 'mailbox', at: b.paused_at }] : [], credits: { searches: s.spent, assistant: 80 } }; }
   const m = /^\/records\/([^/]+)\/(email|draft|follow-ups\/stop)(?:\/([^/]+)\/settle)?$/.exec(path); if (!m) return undefined;
   const st = s.state, id = decodeURIComponent(m[1]), e = st.events.find((x: Any) => x.id === id) ?? refuse(404, 'This record is no longer here.'), all: Any[] = ((st.mails ??= {})[id] ??= []), talk = (st.threads[id] ??= []);
   const end = talk.some((x: Any) => x.from === 'customer' && x.channel !== 'public') ? '' : `\n\n--\n${s.w.name}\n${b.postal}\nReply “stop” and we will not write to you again.`;

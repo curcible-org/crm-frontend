@@ -14,7 +14,7 @@ export function DidList() {
     {problem && <Unread text={problem} again={again} />}
     {!list ? !problem && <Bones shape="few" what="what Wayland did" /> : !list.length ? <p role="status">Nothing yet. When Wayland writes a draft, reads an email or runs a saved search, it shows here.</p>
       : <ul className="log">{list.map((x) => <li key={x.id}><time>{when(x.at)}</time><p>Wayland {x.what}{x.subject && <>. {to(x.subject.id) ? <a className="link" href={to(x.subject.id)}>{x.subject.name}</a> : x.subject.name}</>}</p></li>)}</ul>}
-    {more && <p className="hint">These are the 50 newest. An owner sees everything in Settings, under Activity.</p>}
+    {more && <p className="hint">These are the 50 newest.</p>}
     <p className="hint">Wayland sends a message by itself only where an owner switched that on in Settings.</p>
   </div>;
 }

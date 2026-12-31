@@ -1,5 +1,5 @@
 // What Wayland did by itself, as the server's log tells it: never a name, a number or anybody's words.
-export interface Did { id: string; at: string; kind: string; what: string; subject: { id: string; name: string } | null }
+export interface Did { id: string; at: string; what: string; subject: { id: string; name: string } | null }
 
 /** What came after the entry somebody saw last. The list has the newest first; a last one that is no longer in it means that all of it is new. */
 export const newSince = (list: Did[], last: string) => { const i = list.findIndex((x) => x.id === last); return i < 0 ? list : list.slice(0, i); };

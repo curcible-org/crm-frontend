@@ -38,7 +38,7 @@ test('every request of the pages is understood by the real backend', only, async
     await patch(`/team/${m.id}`, { name: 'Nico Vale', role_title: 'Second photographer', shoots: true });
     await patch('/team/you', { name: 'Rae Lin', role_title: '', shoots: true });
     await get('/team'); await del(`/team/${m.id}`);
-    assert.ok((await get<unknown[]>('/connections')).length);
+    await assert.rejects(get('/connections'), (e: ApiError) => e.status === 404); // only for who runs the service
     await run({ type: 'capacity', usual: 1, most: 2 });
     await run({ type: 'day', day: addDays(TODAY, 90), limit: 0, why: 'Family holiday' }); await run({ type: 'day', day: addDays(TODAY, 90), limit: null, why: '' });
     await run({ type: 'signOff', text: 'Warmly, Rae' });
@@ -90,7 +90,7 @@ test('every request of the pages is understood by the real backend', only, async
     await run({ type: 'dismissLead', leadId: l.id, reason: '' }); await run({ type: 'restoreLead', leadId: l.id });
     await run({ type: 'takeLead', leadId: l.id }); await run({ type: 'untakeLead', leadId: l.id });
     // Somebody known only by a post: its title stands where the name would be, and stays after the name is known.
-    const post1 = leads.find((x) => x.source.startsWith('reddit') && x.status !== 'taken'); assert.ok(post1, 'no post was found');
+    const post1 = leads.find((x) => x.asked_in === 'post' && x.status !== 'taken'); assert.ok(post1, 'no post was found');
     const id = (await run({ type: 'takeLead', leadId: post1.id })).subjectId!, taken = () => sync.state!.events.find((e) => e.id === id)!; assert.equal(taken().contactId, null); assert.ok(taken().headline);
     const title = taken().headline; await run({ type: 'contact', eventId: id, name: 'Grace Moon', channel: 'email', address: 'grace.moon@example.com' }); assert.ok(taken().contactId); assert.equal(taken().headline, title);
     const saved = await post<{ id: string }>('/saved-searches', { search: s.runs[0].search, every: 'off' });
@@ -113,7 +113,7 @@ test('every request of the pages is understood by the real backend', only, async
     type Closed = Me & { workspace: { deleted_on?: string | null } };
     await assert.rejects(post('/workspace/delete', { name: me.workspace.name, password: 'wrong-password' }), (e: ApiError) => e.status !== 401 && /password/i.test(e.message));
     await assert.rejects(post('/workspace/delete', { name: 'Another', password }), (e: ApiError) => e.status === 422 && /name/.test(e.message));
-    await assert.rejects(post('/me/delete', { password }), (e: ApiError) => /studio/.test(e.message));
+    await assert.rejects(post('/me/delete', { password }), (e: ApiError) => /business/.test(e.message));
     await post('/workspace/delete', { name: me.workspace.name, password });
     await assert.rejects(get('/state'), (e: ApiError) => e.status === 403 && e.code === 'closing');
     const at = await get<Closed>('/me'); assert.equal(at.workspace.id, me.workspace.id); const left = (Date.parse(at.workspace.deleted_on!) - Date.now()) / 864e5; assert.ok(left > 6.9 && left < 7.1);

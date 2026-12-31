@@ -34,7 +34,8 @@ export class Sync {
     this.clock = { now: a.now, at: Date.now() }; this.shown = a.now; setNow(a.now);
     if (a.team) this.team = a.team.map((m) => (m.id === 'you' ? { ...m, name: 'You', full: m.name } : m));
     setTeam(this.team);
-    this.state = { ...a.state, receipts: {}, failNextSave: false }; this.version = a.version; this.load = 'ready'; this.offline = false;
+    // The server keeps `sources`, `jobs` and `seq` for itself; the shared rules here still name them.
+    this.state = { sources: [], jobs: [], seq: 0, ...(a.state as Partial<Studio>), receipts: {}, failNextSave: false } as unknown as Studio; this.version = a.version; this.load = 'ready'; this.offline = false;
   }
   /** `on` is the day that these records were read, not the day on this page's clock, which can pass midnight first. */
   /** True when the server answered and the records here are as it has them. */

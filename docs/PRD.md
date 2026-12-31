@@ -23,7 +23,8 @@ save every change there. The server decides every rule; the copy of the rules in
 | Pipeline, Inbox, Follow-ups | Work through open enquiries by stage, conversation or date | Built |
 | Calendar, Bookings | See shoots, close days, see what is owed | Built |
 | Reports | See counts and amounts, each linked to its records | Built |
-| Price list, Import, Activity, Settings | Set up and look after the studio | Built |
+| Price list, Import, Settings | Set up and look after the studio | Built |
+| Behind the scenes (in Settings) | All businesses and costs, connections, activity log, staff alerts, lead finder key. Only for who runs the service | Built |
 | Sign-in, sign-up, reset, invitation | Get in | Built |
 | Assistant | Ask, and get a draft or a proposed search | Built. Hidden live while the server has it off |
 
