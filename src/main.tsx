@@ -13,7 +13,7 @@ import { PausedNote } from './app/mail.tsx';
 import { Account } from './app/Account.tsx';
 import { mine, quiet } from './app/alerts.tsx';
 import { beforeLeaving, loadMe, spaceOf, useAgent, useMe, useSession } from './app/session.ts';
-import { StoreProvider, focusOn, useStore, type Route } from './app/store.tsx';
+import { StoreProvider, focusOn, useMyName, useStore, type Route } from './app/store.tsx';
 import { inbox } from './core/crm.ts';
 import { turnOf } from './core/motion.ts';
 import { Closing, GATES, Gate, Invite } from './pages/Gate.tsx';
@@ -60,7 +60,7 @@ function More({ find }: { find: () => void }) {
 }
 
 function App({ chat, show }: { chat: boolean; show: (on: boolean) => void }) {
-  const { route, href, state, open, load, kept } = useStore(), [finding, setFinding] = useState(false), Page = PAGES[route.page], me = useMe(), agent = useAgent(), home = route.page === WAYLAND, beside = agent && !home && chat, { leads, searches } = useFound(), busy = !!searches?.runs.some((r) => !over(r));
+  const { route, href, state, open, load, kept } = useStore(), [finding, setFinding] = useState(false), myName = useMyName(), Page = PAGES[route.page], me = useMe(), agent = useAgent(), home = route.page === WAYLAND, beside = agent && !home && chat, { leads, searches } = useFound(), busy = !!searches?.runs.some((r) => !over(r));
   // A record belongs to the page it was opened from, in the menu and in its way back.
   if (route.page !== 'record') { kept.set('from', ['settings', 'import', 'more'].includes(route.page) ? START : route.page); kept.set('fromId', route.page === 'customers' ? route.id : undefined); }
   if (!home) kept.set(LAST, location.hash);
@@ -74,7 +74,7 @@ function App({ chat, show }: { chat: boolean; show: (on: boolean) => void }) {
   const link = ([id, label, I]: [string, string, LucideIcon], brief = false) => <a key={id} href={href(id)} aria-current={here === id ? 'page' : undefined} onClick={() => { if (route.page === id && !route.id) focusOn('h1'); }}><I aria-hidden className="i" /><span>{(brief && BRIEF[id]) || label}</span>{counts[id] > 0 && <b key={counts[id]} aria-label={`${counts[id]} waiting`}>{counts[id]}</b>}</a>;
   const place = NAV.flat().find(([id]) => id === here)?.[1] ?? TITLES[here] ?? TITLES[route.page] ?? '';
   const places = tabs && <nav className="places" aria-label={`In ${NAV.flat().find((x) => x[0] === here)![1]}`}>{tabs.map(([id, label]) => <a key={id} href={href(id)} aria-current={route.page === id ? 'page' : undefined}>{label}</a>)}</nav>;
-  const page = <main key={`${route.page}/${['inbox', 'settings'].includes(route.page) ? '' : route.id ?? ''}`}><PausedNote page={route.page} /><Sub.Provider value={places}>{route.page === 'more' ? <More find={find} /> : Page ? <Suspense fallback={<PageBones page={route.page} title={TITLES[route.page]} head={<Head title={TITLES[route.page]} />} tabs={places} month={kept.get('c:as') === 'month'} />}><Page /></Suspense> : <div className="page"><h1 tabIndex={-1}>There is no page here</h1><a className="btn" href={href(START)}>Go to {TITLES[START]}</a></div>}</Sub.Provider></main>;
+  const page = <main key={`${route.page}/${['inbox', 'settings'].includes(route.page) ? '' : route.id ?? ''}`}><PausedNote page={route.page} /><Sub.Provider value={places}>{route.page === 'more' ? <More find={find} /> : Page ? <Suspense fallback={<PageBones page={route.page} title={TITLES[route.page]} head={<Head title={TITLES[route.page]} />} tabs={places} month={kept.get('c:as') === 'month'} />}><Page /></Suspense> : <div className="page lost"><Lost /><h1 tabIndex={-1}>Page not found</h1><a className="btn" href={href(START)}>Go to {TITLES[START]}</a></div>}</Sub.Provider></main>;
   // What Wayland did by itself opens in its panel, beside whatever page is open.
   const did = () => { kept.set('chat:tab', 'did'); dispatchEvent(new Event('agent-open')); dispatchEvent(new Event('agent-did')); };
   return <div className="stage">
@@ -83,7 +83,7 @@ function App({ chat, show }: { chat: boolean; show: (on: boolean) => void }) {
       <aside className="rail" aria-label="Main menu">
         <button className="add" onClick={() => open('add')}><Plus aria-hidden className="i" /><span>New enquiry</span></button>
         <nav aria-label="Main">{NAV.flat().map((x) => link(x))}</nav>
-        <Menu className="acct" label={<><Avatar name={me.user.name} /><span className="sr">{me.user.name}, {me.workspace.name}: account</span></>}><p className="acctname"><strong>{me.workspace.name}</strong></p><Account /></Menu>
+        <Menu className="acct" label={<><Avatar name={myName} /><span className="sr">{myName}, {me.workspace.name}: account</span></>}><p className="acctname"><strong>{me.workspace.name}</strong></p><Account /></Menu>
       </aside>
       <div className="mainw">
         <header className="topbar">
@@ -103,9 +103,17 @@ function App({ chat, show }: { chat: boolean; show: (on: boolean) => void }) {
   </div>;
 }
 
+/** A page that is not there: an empty sheet, and a glass that looks for it. */
+const Lost = () => <svg className="lostart" viewBox="0 0 260 210" aria-hidden="true">
+  <ellipse className="ground" cx="130" cy="196" rx="92" ry="8" />
+  <g transform="rotate(-7 104 100)"><path className="sheet" d="M58 26h66l32 32v104a10 10 0 0 1-10 10H58a10 10 0 0 1-10-10V36a10 10 0 0 1 10-10Z" /><path className="fold" d="M124 26v22a10 10 0 0 0 10 10h22Z" /><path className="lines" d="M66 56h36M66 78h28M66 144h40" /></g>
+  <path className="grip" d="m187 151 27 29" /><circle className="glass" cx="156" cy="117" r="45" />
+  <g className="eyes"><circle cx="142" cy="111" r="5" /><circle cx="170" cy="111" r="5" /></g><path className="mouth" d="M146 135q10-8 20 0" />
+  <path className="spark" d="M214 52v14M207 59h14M30 106v10M25 111h10M232 104v8M228 108h8" />
+</svg>;
 // A link from an email or an invitation has a secret in the address. It is read once and taken out at once,
 // so it is not kept in the history, in a bookmark or on a shared screen.
-const letter = { token: '', invite: '', note: '' };
+const letter = { token: '', invite: '', note: '', good: '' };
 const take = () => {
   const p = new URLSearchParams(location.hash.replace(/^#\/?/, '')), [, page, secret] = /^#\/(new-password|invite)\/(.+)$/.exec(location.hash) ?? [];
   const out = (hash: string) => history.replaceState(null, '', `${location.pathname}${hash}`);
@@ -114,7 +122,7 @@ const take = () => {
   else if (p.has('error') || p.has('error_code')) { letter.note = 'This link does not work any more. Ask for a new one.'; out('#/sign-in'); }
   else if (p.has('access_token')) {
     if (p.get('type') === 'recovery') { letter.token = p.get('access_token')!; out('#/new-password'); }
-    else { letter.note = 'Your email is confirmed. Sign in to begin.'; out('#/sign-in'); }
+    else { letter.good = 'Your email is confirmed. Sign in to begin.'; out('#/sign-in'); }
   }
 };
 const plain = (x: string) => { try { return decodeURIComponent(x); } catch { return x; } };
@@ -146,7 +154,7 @@ function Root() {
     return () => { removeEventListener('hashchange', f); document.removeEventListener('scroll', scrolled, true); document.removeEventListener('click', clicked, true); };
   }, []);
   // A new page puts the cursor on its heading, except while someone is typing in a search box.
-  useEffect(() => { if (!me || me.workspace.deleted_on || me.workspace.onboarded === false || route.page === 'invite' || route.page === 'new-password') return; document.title = `${TITLES[route.page || START] ?? 'Not found'}${me ? `, ${me.workspace.name}` : ''}`; if (first.current) first.current = false; else if ((document.activeElement as HTMLInputElement)?.type !== 'search') focusOn(route.page === 'inbox' && route.id ? '.inbox > :not(.talks) h2' : 'h1'); }, [route.page, route.id, me?.workspace.name, me?.workspace.deleted_on]);
+  useEffect(() => { if (!me || me.workspace.deleted_on || me.workspace.onboarded === false || route.page === 'invite' || route.page === 'new-password') return; document.title = `${TITLES[!route.page || GATES.includes(route.page) ? START : route.page] ?? 'Not found'}${me ? `, ${me.workspace.name}` : ''}`; if (first.current) first.current = false; else if ((document.activeElement as HTMLInputElement)?.type !== 'search') focusOn(route.page === 'inbox' && route.id ? '.inbox > :not(.talks) h2' : 'h1'); }, [route.page, route.id, me?.workspace.name, me?.workspace.deleted_on]);
   // A window that is made narrow must not end up with the chat covering the page.
   useEffect(() => { const m = matchMedia(NARROW), f = () => setChat(wants()); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []);
   useEffect(() => { const f = () => { if (!document.querySelector('.chat')) show(true); }; addEventListener('agent-open', f); return () => removeEventListener('agent-open', f); }, []);

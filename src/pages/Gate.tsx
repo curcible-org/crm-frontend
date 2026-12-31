@@ -1,9 +1,10 @@
 // Before the app: sign in, sign up, a forgotten password, a new password, and an invitation to a studio.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Check, X } from 'lucide-react';
 import { ApiError, get, post, said } from '../app/api.ts';
 import { Field, FormError, useErrorFocus } from '../app/forms.tsx';
 import { Mark } from '../app/parts.tsx';
-import { ZONES, accountGone, enter, hereZone, loadMe, signOut, signedIn, studioChanged, switchTo, useSession, whenAt, type Me } from '../app/session.ts';
+import { ZONES, accountGone, enter, hereZone, loadMe, sawLeft, signOut, signedIn, studioChanged, switchTo, useSession, whenAt, type Me } from '../app/session.ts';
 
 export const GATES = ['sign-in', 'sign-up', 'reset', 'new-password', 'invite'];
 function Card({ title, children }: { title: string; children: ReactNode }) {
@@ -16,7 +17,7 @@ const mail = (x: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(x.trim());
 const LEAST = 10, LONG = `Use at least ${LEAST} characters.`;
 
 /** One form: checks the fields, sends once, and shows what went wrong next to the field. */
-function Form({ button, check, send, children, done }: { button: string; check: () => Record<string, string | false>; send: () => Promise<unknown>; children: (e: E) => ReactNode; done?: string }) {
+function Form({ button, check, send, children }: { button: string; check: () => Record<string, string | false>; send: () => Promise<unknown>; children: (e: E) => ReactNode }) {
   const [errors, setErrors] = useState<E>(), [busy, setBusy] = useState(false), going = useRef(false), ref = useErrorFocus(errors);
   const go = async () => {
     if (going.current) return;
@@ -25,12 +26,12 @@ function Form({ button, check, send, children, done }: { button: string; check: 
     going.current = true; setBusy(true); setErrors(undefined);
     try { await send(); } catch (e) { setErrors({ form: said(e) }); } finally { going.current = false; setBusy(false); }
   };
-  return <form ref={ref} noValidate onSubmit={(e) => { e.preventDefault(); if (!busy) void go(); }}><FormError text={errors?.form} />{children(errors)}{done && <p className="note" role="status">{done}</p>}<p className="acts"><button className="btn main" type="submit" disabled={busy}>{busy ? 'One moment' : button}</button></p></form>;
+  return <form ref={ref} noValidate onSubmit={(e) => { e.preventDefault(); if (!busy) void go(); }}><FormError text={errors?.form} />{children(errors)}<p className="acts"><button className="btn main" type="submit" disabled={busy}>{busy ? 'One moment' : button}</button></p></form>;
 }
 const Text = ({ label, error, hint, value, set, type = 'text', auto }: { label: string; error?: string; hint?: string; value: string; set: (v: string) => void; type?: string; auto: string }) => <Field label={label} error={error} hint={hint}>{(a) => <input {...a} type={type} autoComplete={auto} value={value} onChange={(e) => set(e.target.value)} />}</Field>;
 
 /** Only the part of the app a signed-out person may see. A pasted link opens its page after signing in. */
-export function Gate({ page, letter }: { page: string; letter: { token: string; invite: string; note: string } }) {
+export function Gate({ page, letter }: { page: string; letter: { token: string; invite: string; note: string; good: string } }) {
   const { status, ended, left } = useSession();
   if (status === 'loading') return <main className="boot" role="status" aria-label="Opening Wayland"><Mark size={44} /><span className="boot-dots"><i /><i /><i /></span></main>;
   if (status === 'offline') return <Card title="The server is not answering"><p>Check your connection, then try again. Nothing was changed.</p><p className="acts"><button className="btn main" onClick={() => void loadMe()}>Try again</button></p></Card>;
@@ -39,7 +40,13 @@ export function Gate({ page, letter }: { page: string; letter: { token: string; 
   if (page === 'reset') return <Reset />;
   if (page === 'new-password') return <NewPassword token={letter.token} done={() => { letter.token = ''; }} />;
   if (page === 'invite') return letter.invite ? <Invite key={letter.invite} token={letter.invite} done={() => { letter.invite = ''; }} /> : <Card title="Open your invitation link again"><p>For safety the link is not kept in the address. Use the one the business sent you.</p><p className="other"><a className="link" href="#/sign-in">Go to sign in</a></p></Card>;
-  return <SignIn note={letter.note || (ended ? 'You were signed out. Sign in to carry on. What you typed is still here.' : left)} />;
+  return <><SignIn note={letter.note || (ended ? 'You were signed out. Sign in to carry on. What you typed is still here.' : '')} />{letter.good ? <Done key={letter.good} text={letter.good} hush={() => { letter.good = ''; }} /> : left && !ended && <Done key={left} text={left} hush={sawLeft} />}</>;
+}
+/** Something that went well, said at the bottom like in the app. */
+function Done({ text, hush }: { text: string; hush: () => void }) {
+  const [on, setOn] = useState(true), off = () => { setOn(false); hush(); };
+  useEffect(() => { const t = setTimeout(off, 8000); return () => clearTimeout(t); }, []);
+  return on && <div className="toast out" role="status"><div><Check aria-hidden className="i" /><p>{text}</p><button className="btn icon" aria-label="Dismiss message" onClick={off}><X aria-hidden className="i" /></button></div></div>;
 }
 /** Signed in, but no studio has this person any more. */
 function NoStudio() {
@@ -108,8 +115,8 @@ function SignUp({ invite }: { invite?: { token: string; studio: string; email: s
 function Reset() {
   const [email, setEmail] = useState(''), [done, setDone] = useState('');
   return <Card title="Forgot your password?"><p>We send a link to choose a new one.</p>
-    <Form button="Send the link" done={done} check={() => ({ email: !mail(email) && 'Enter your email address.' })} send={async () => { setDone(''); await post('/auth/reset', { email: email.trim() }); setDone(`If ${email.trim()} has an account, a link is on its way.`); }}>{(e) => <Text label="Email" type="email" auto="username" value={email} set={setEmail} error={e?.email} />}</Form>
-    <p className="other"><a className="link" href="#/sign-in">Back to sign in</a></p></Card>;
+    <Form button="Send the link" check={() => ({ email: !mail(email) && 'Enter your email address.' })} send={async () => { setDone(''); await post('/auth/reset', { email: email.trim() }); setDone(`If ${email.trim()} has an account, a link is on its way.`); }}>{(e) => <Text label="Email" type="email" auto="username" value={email} set={setEmail} error={e?.email} />}</Form>
+    <p className="other"><a className="link" href="#/sign-in">Back to sign in</a></p>{done && <Done text={done} hush={() => setDone('')} />}</Card>;
 }
 function NewPassword({ token, done }: { token: string; done: () => void }) {
   const [password, setPassword] = useState(''), [again, setAgain] = useState('');
