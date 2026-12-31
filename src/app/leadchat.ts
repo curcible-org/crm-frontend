@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react';
 import type { Action } from '../core/doing.ts';
 import { aTrade } from '../core/model.ts';
 import { ApiError, del, get, post, said } from './api.ts';
-import { distance } from './distance.ts';
+import { reach } from './distance.ts';
 import { over, loadLeads, readSearch, recentRuns, startSearch, type FoundLead, type Run, type Search } from './found.ts';
 
 export { over } from './found.ts';
@@ -27,7 +27,7 @@ const CLIENTS: Record<Search['type'], Record<string, string>> = {
 export const service = (x: string) => SERVICES[x] ?? (x.charAt(0).toUpperCase() + x.slice(1)).replace(/_/g, ' ');
 /** The other way round, so what a person types is stored under its usual name. */
 export const serviceCode = (x: string) => Object.entries(SERVICES).find(([k, v]) => [k, v.toLowerCase()].includes(x.trim().toLowerCase()))?.[0] ?? x.trim().toLowerCase().replace(/\s+/g, '_');
-export const words = (s: Search) => `${s.services.map(service).join(' and ')} in ${s.city}, within ${distance(s.radius_miles)}`;
+export const words = (s: Search) => `${s.services.map(service).join(' and ')} in ${reach(s.places)}`;
 /** Who the search is for, and the user's level in a service. What the user said wins over the usual. */
 export const clients = (s: Search) => (s.target_clients?.length ? s.target_clients : s.services.map((x) => CLIENTS[s.type][x]).filter(Boolean));
 export const full = (s: Search) => words(s) + (s.details ? `. ${s.details}` : '');
@@ -183,7 +183,7 @@ async function follow(id: number) {
       if (over(run)) {
         const n = leads.length; void loadLeads();
         notes.push(`The search "${full(x.search)}" ${run.status}. New leads: ${n}. ${leads.slice(0, 8).map((l) => l.name).join('; ')}`);
-        if (run.status === 'completed' || n) add({ kind: 'bot', text: n ? found(leads) : `I finished, but found nothing you don’t already have. Try another service, a wider radius or a different city.`, leads });
+        if (run.status === 'completed' || n) add({ kind: 'bot', text: n ? found(leads) : `I finished, but found nothing you don’t already have. Try another service, a wider radius or a different place.`, leads });
         return;
       }
     } catch (e) {

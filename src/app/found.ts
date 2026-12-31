@@ -1,6 +1,7 @@
 // Leads the searches found, and the searches themselves, for the studio that is open.
 import { useSyncExternalStore } from 'react';
 import { get, post, said } from './api.ts';
+import { MOST, type Place } from '../core/places.ts';
 
 /** What a lead may pay, and why it fits this business. The server works it out. */
 export interface Opportunity { value_low: number | null; value_high: number | null; per?: 'job' | 'hour' | 'day'; currency: string | null; /* whole cents */ basis: 'stated' | 'studio' | 'unknown'; reasons: string[] }
@@ -15,7 +16,7 @@ export interface FoundLead {
 }
 /** The message to them, as it was approved. */
 export interface Outreach { channel: 'email' | 'by_hand'; to: string | null; from: string | null; subject: string | null; text: string; by: string; at: string; test: boolean }
-export interface Search { type: 'individual' | 'business'; city: string; radius_miles: number; services: string[]; details?: string; target_clients?: string[]; experience_level?: string | null; portfolio_url?: string | null }
+export interface Search { type: 'individual' | 'business'; places: Place[]; services: string[]; details?: string; target_clients?: string[]; experience_level?: string | null; portfolio_url?: string | null }
 export type Stage = 'planning' | 'searching' | 'checking' | 'scoring' | 'done';
 export interface Run { run_id: string; status: string; errors: string[]; /** how far it is, from 0 to 100 */ progress?: { stage: Stage; percent: number; /** it waits for its turn, and is ready in about so long */ minutes?: number }; /** some of it did not work, so leads can be missing */ partial?: boolean; created_at: string; finished_at: string | null; search?: Search | null; /** what it took. Nothing while that is not known */ credits?: number | null; new_leads?: number; leads?: FoundLead[] }
 export interface Searches { runs: Run[]; credits: { left: number; most: number; /** set aside for the search that runs now */ held?: number }; /** new ones that searches brought */ leads: { week: number; week_most: number; month: number; month_most: number }; saved?: Saved[]; /** the server's sentence, while no search can start */ paused?: string | null }
@@ -91,12 +92,12 @@ async function begin(s: Search): Promise<{ id: string } | { problem: string }> {
   try { const { run_id } = await still(post<{ run_id: string }>('/searches', { details: '', target_clients: [], experience_level: null, portfolio_url: null, ...s })); await loadSearches(); return { id: run_id }; }
   catch (e) { if (here === where) void loadSearches(); return { problem: said(e) }; }
 }
-/** What a new search starts from: the last one, with the place and work from Settings when those changed after it. */
-export function nextSearch(w: { services?: string[]; service_areas?: { city: string; radius_miles: number }[]; portfolio_url?: string | null; search_changed_at?: string | null; target_clients?: string[] }, runs: Run[]): Search | null {
-  const run = runs.find((r) => r.search), last = run?.search ?? null, area = w.service_areas?.[0];
+/** What a new search starts from: the last one, with the places and work from Settings when those changed after it. */
+export function nextSearch(w: { services?: string[]; service_areas?: Place[]; portfolio_url?: string | null; search_changed_at?: string | null; target_clients?: string[] }, runs: Run[]): Search | null {
+  const run = runs.find((r) => r.search), last = run?.search ?? null, areas = w.service_areas ?? [];
   if (last && !(w.search_changed_at && Date.parse(w.search_changed_at) > Date.parse(run!.created_at))) return last;
-  if (!w.services?.length && !area) return last;
-  return { ...(last ?? { type: 'individual' }), city: area?.city ?? last?.city ?? '', radius_miles: area?.radius_miles ?? last?.radius_miles ?? 25, services: w.services?.length ? w.services : last?.services ?? [], portfolio_url: w.portfolio_url ?? null, ...(w.target_clients?.length && { target_clients: w.target_clients }) };
+  if (!w.services?.length && !areas.length) return last;
+  return { ...(last ?? { type: 'individual' }), places: areas.length ? areas.slice(0, MOST) : last?.places ?? [], services: w.services?.length ? w.services : last?.services ?? [], portfolio_url: w.portfolio_url ?? null, ...(w.target_clients?.length && { target_clients: w.target_clients }) };
 }
 /** Puts newer suggestions into a form that stays open. What somebody typed stays: it differs from the suggestion before. */
 export function suggest(kept: Map<string, unknown>, values: Record<string, unknown>) {

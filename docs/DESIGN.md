@@ -202,6 +202,10 @@ Use these before making a new one.
 - Keep what was typed, whatever goes wrong.
 - A list to choose from is a `<select>`, never one drawn by hand: it looks and moves like the app, and keeps the keyboard, the screen reader and the phone's own picker. Dates use the system's picker.
 
+### Places
+
+`WhereFields` in `src/app/where.tsx`: where to look, in Find customers, Settings and the setup form. One box holds the chosen places and takes the next one. While somebody types, what they may mean stands under it, each with what it is: a city, a whole state, a whole country. A town that is not in the list can be picked as it was typed. Only a city has a distance. When one place lies inside another, both and a `note care` have the waiting colour, and the note asks which one to keep.
+
 ### Track, tabs and filters
 
 - **How should this look?** A track: `Seg`, two to four parts, one chosen, shown by `surface-raised`.

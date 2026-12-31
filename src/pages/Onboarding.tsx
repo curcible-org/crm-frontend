@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, Check, CircleAlert, Globe } from 'lucide-react';
 import { ApiError, get, post, said } from '../app/api.ts';
 import { Bones } from '../app/bones.tsx';
-import { distance, fits, milesFrom, mostOf, shown, unitOf } from '../app/distance.ts';
+import { reach } from '../app/distance.ts';
+import { WhereFields, moved, placesOf, settle, whereOf } from '../app/where.tsx';
 import { Field, FormError, Tick, useErrorFocus } from '../app/forms.tsx';
 import { nextSearch } from '../app/found.ts';
 import { KnowsFields, Rows, knownRows } from '../app/knows.tsx';
@@ -51,7 +52,7 @@ export function Onboarding({ again }: { /** the business was set up before */ ag
     if (weekly && search) await post('/saved-searches', { search, every: 'week' }).catch(() => undefined);
     leave('#/finder', ready!);
   };
-  const next = ready && nextSearch(ready, []), search = next?.city && next.services.length ? next : null;
+  const next = ready && nextSearch(ready, []), search = next?.places.length && next.services.length ? next : null;
 
   const lines = talk ? [...talk.lines, ...(asked ? [{ role: 'user' as const, text: asked }] : [])] : [], last = ready || typing ? -1 : lines.map((l) => l.role).lastIndexOf('assistant');
   const reading = asked && !lines.some((l) => l.pages) ? siteIn(asked) : '', start = !!talk && lines.length === 1 && !byHand && !ready;
@@ -86,29 +87,30 @@ export function Onboarding({ again }: { /** the business was set up before */ ag
 function Understood({ setup: s, country, approved, busy, approve, change }: { setup: Setup; country: Workspace['country']; approved: boolean; busy: boolean; approve: () => Promise<void>; change: () => void }) {
   const [bad, setBad] = useState('');
   return <section className={approved ? 'draft settled' : 'draft'} aria-label="What Wayland understood"><By sent={approved && 'Approved by you'} is="Draft by Wayland, not saved yet" />
-    <Rows rows={[['You', s.person], ['Business', s.business], ['Works as', s.trade, true], ['Offers', s.services, true], ['Works in', s.city && `${s.city}, ${distance(s.radius_miles, s.country ?? country)} around`, true], ['Website', s.website], ...knownRows(s, 'target_clients')]} />
+    <Rows rows={[['You', s.person], ['Business', s.business], ['Works as', s.trade, true], ['Offers', s.services, true], ['Works in', reach(s.places, s.country ?? country), true], ['Website', s.website], ...knownRows(s, 'target_clients')]} />
     <FormError text={bad} />
     {!approved && <p className="acts"><Press className="btn main" disabled={busy} go={() => approve().catch((e) => setBad(said(e)))}><Check aria-hidden className="i" />That’s right</Press><button type="button" className="btn" disabled={busy} onClick={change}>Change something</button></p>}</section>;
 }
 
 /** The same, typed. It works without the assistant, so nobody is stuck. */
 function ByHand({ setup: s, country, approve, back }: { setup: Setup; country: Workspace['country']; approve: (s: Setup) => Promise<void>; back?: () => void }) {
-  const [c, setC] = useState(s.country ?? country), [plain, setPlain] = useState({ person: s.person, business: s.business, trade: s.trade, city: s.city, website: s.website ?? '' }), [services, setServices] = useState(s.services.join('\n')), [far, setFar] = useState(shown(s.radius_miles, c)), [knows, setKnows] = useState(typedOf(s));
+  const [c, setC] = useState(s.country ?? country), [plain, setPlain] = useState({ person: s.person, business: s.business, trade: s.trade, website: s.website ?? '' }), [services, setServices] = useState(s.services.join('\n')), [spots, setSpots] = useState(whereOf(s.places, c)), [knows, setKnows] = useState(typedOf(s));
   const [errors, setErrors] = useState<Errors>(), [busy, setBusy] = useState(false), ref = useErrorFocus(errors);
   const one = (key: keyof typeof plain, label: string, most: number, hint?: string) => <Field label={label} hint={hint} error={errors?.[key]}>{(a) => <input {...a} type="text" maxLength={most} value={plain[key]} onChange={(e) => setPlain({ ...plain, [key]: e.target.value })} />}</Field>;
   const save = async () => {
+    const { w: chosen, problem } = settle(spots, { country: c, need: false }); setSpots(chosen);
     const trade = plain.trade.trim(), kinds = linesOf(services);
-    const wrong = Object.entries({ trade: !/^\p{L}[\p{L} &'’/-]{1,39}$/u.test(trade) && 'Enter a few words, such as event planner.', services: (kinds.length > 12 && 'Keep the 12 that matter most.') || (kinds.some((x) => x.length > 40) && 'Keep each line under 40 letters.'), far: !fits(far, c) && `Enter a distance from 1 to ${mostOf(c)} ${unitOf(c)}.`, ...tooMuch(knows) }).filter(([, v]) => v);
+    const wrong = Object.entries({ trade: !/^\p{L}[\p{L} &'’/-]{1,39}$/u.test(trade) && 'Enter a few words, such as event planner.', services: (kinds.length > 12 && 'Keep the 12 that matter most.') || (kinds.some((x) => x.length > 40) && 'Keep each line under 40 letters.'), where: problem, ...tooMuch(knows) }).filter(([, v]) => v);
     if (wrong.length) return setErrors(Object.fromEntries(wrong) as Record<string, string>);
     setBusy(true); setErrors(undefined);
-    try { await approve({ ...plain, trade, country: c, website: plain.website.trim() || null, services: kinds, radius_miles: milesFrom(far, s.radius_miles, c), ...knownOf(knows) }); } catch (e) { setErrors({ form: said(e) }); setBusy(false); }
+    try { await approve({ ...plain, trade, country: c, website: plain.website.trim() || null, services: kinds, places: placesOf(chosen, c), ...knownOf(knows) }); } catch (e) { setErrors({ form: said(e) }); setBusy(false); }
   };
   return <form ref={ref} className="card meetform now" noValidate onSubmit={(e) => { e.preventDefault(); if (!busy) void save(); }}><h2>Your business</h2><FormError text={errors?.form} />
     <div className="pair">{one('person', 'Your name', 80)}{one('business', 'Business name', 120)}</div>
     <div className="pair">{one('trade', 'Works as', 40, 'Such as photographer or plumber')}{one('website', 'Website', 500, 'Optional')}</div>
     <Field label="Offers" hint="One kind of work per line" error={errors?.services}>{(a) => <textarea {...a} rows={3} value={services} onChange={(e) => setServices(e.target.value)} />}</Field>
-    <div className="pair">{one('city', 'Town', 80)}<Field label={`How far, in ${unitOf(c)}`} error={errors?.far}>{(a) => <input {...a} type="text" inputMode="decimal" value={far} onChange={(e) => setFar(e.target.value)} />}</Field>
-      <Field label="Country">{(a) => <select {...a} value={c} onChange={(e) => { const to = e.target.value as typeof c; if (Number(far)) setFar(shown(milesFrom(far, s.radius_miles, c), to)); setC(to); }}><option value="US">United States</option><option value="CA">Canada</option></select>}</Field></div>
+    <WhereFields legend="Works in" value={spots} set={setSpots} country={c} error={errors?.where} />
+    <div className="pair"><Field label="Country">{(a) => <select {...a} value={c} onChange={(e) => { const to = e.target.value as typeof c; setSpots(moved(spots, c, to)); setC(to); }}><option value="US">United States</option><option value="CA">Canada</option></select>}</Field></div>
     <KnowsFields value={knows} put={setKnows} errors={errors} />
     <p className="acts"><button type="submit" className="btn main" disabled={busy} aria-busy={busy || undefined}>That’s right</button>{back && <button type="button" className="btn quiet" onClick={back}>Back to the talk</button>}</p></form>;
 }

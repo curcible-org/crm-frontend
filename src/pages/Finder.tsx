@@ -1,10 +1,12 @@
 // Lead Finder: look for people who may want what the business sells, then decide about each one by hand.
 import { Trouble } from '../app/trouble.tsx';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronLeft, ChevronRight, LoaderCircle, Repeat, Search as Glass, TriangleAlert } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, LoaderCircle, Plus, Repeat, Search as Glass, TriangleAlert } from 'lucide-react';
 import { del, patch, post, said } from '../app/api.ts';
 import { loadFound, changed, count, emptyText, loadSearches, missing, nextSearch, over, startSearch, suggest, usualTime, useFound, type Run, type Saved, type Search } from '../app/found.ts';
-import { distance, fits, milesFrom, mostOf, shown, unitOf } from '../app/distance.ts';
+import { distance, reach } from '../app/distance.ts';
+import { listed, where } from '../core/places.ts';
+import { WhereFields, placesOf, settle, whereOf, type Where } from '../app/where.tsx';
 import { service, words, serviceCode, SERVICES } from '../app/leadchat.ts';
 import { Progress } from '../app/ChatPanel.tsx';
 import { Brief, Decide, Opportunities, Order, useOrder } from '../app/Opportunities.tsx';
@@ -36,7 +38,7 @@ export function Finder() {
   const groups = ['', ...LISTS.map(([x]) => x).filter((x) => x === show || n(x) > 0)], came = useNew(all.map((l) => l.id), !!leads), usual = running ? usualTime(runs) : '';
   return <div className="page finder">
     {/* How the last search went, in a few words beside the title. The whole of it is one press away, under Searches. */}
-    <Head title="Find customers" sub={leads ? `${left} ${left === 1 ? 'lead' : 'leads'} to check` : ' '} quiet aside={runs[0] && <span role="status"><button type="button" className={`badge runstate ${running ? 'accent' : runs[0].status === 'failed' ? 'warn' : ''}`} title="See the searches" onClick={() => { setTab('runs'); setTimeout(() => document.querySelector('.allleads')?.scrollIntoView({ block: 'start' }), 60); }}>{running ? <><LoaderCircle aria-hidden className="i spin" />{running.progress?.minutes ? 'Search waits for its turn' : <>Searching{running.search && ` ${running.search.city}`}</>}{usual && !running.progress?.minutes && <small>usually {usual}</small>}</> : <>{runs[0].status === 'failed' && <TriangleAlert aria-hidden className="i" />}Last search: {short(runs[0])}</>}</button></span>} />
+    <Head title="Find customers" sub={leads ? `${left} ${left === 1 ? 'lead' : 'leads'} to check` : ' '} quiet aside={runs[0] && <span role="status"><button type="button" className={`badge runstate ${running ? 'accent' : runs[0].status === 'failed' ? 'warn' : ''}`} title="See the searches" onClick={() => { setTab('runs'); setTimeout(() => document.querySelector('.allleads')?.scrollIntoView({ block: 'start' }), 60); }}>{running ? <><LoaderCircle aria-hidden className="i spin" />{running.progress?.minutes ? 'Search waits for its turn' : <>Searching{running.search && ` ${where(running.search.places)}`}</>}{usual && !running.progress?.minutes && <small>usually {usual}</small>}</> : <>{runs[0].status === 'failed' && <TriangleAlert aria-hidden className="i" />}Last search: {short(runs[0])}</>}</button></span>} />
     {agent && searches?.paused && <p className="note care" role="status">{searches.paused}{searches.saved?.some((s) => s.every !== 'off') && ' Saved searches wait until then too.'}</p>}
     {!agent ? null : searches ? <Ask last={nextSearch(w, runs)} busy={!!running} paused={!!searches.paused} weekly={w.role === 'owner' && <Weekly saved={searches.saved ?? []} search={nextSearch(w, runs)} />} /> : !offline && <Bones shape="line" what="your searches" />}
     {running?.search && <Progress key={running.run_id} search={running.search} run={running} brief />}
@@ -50,7 +52,7 @@ export function Finder() {
       {!list.length ? <Empty title={!all.length ? emptyText(runs)[0] : show === 'New' ? 'Every lead has been checked' : 'No leads here'} action={all.length && show ? <button className="btn" onClick={() => { setShow(''); }}>Show every lead</button> : undefined}>{!all.length ? emptyText(runs)[1] : show === 'New' ? agent ? 'New ones appear here after a search.' : 'New ones appear here by themselves.' : ''}</Empty>
         : <Opportunities key={show} order={order[0]} leads={list} kept="d:opps" label="leads" />}
     </> : <>{searches?.saved && <SavedSearches saved={searches.saved} owner={me.workspace.role === 'owner'} last={runs.find((r) => r.search)?.search ?? null} />}{!running && runs[0]?.search && again(runs[0]) && <p className="acts runagain"><Again search={runs[0].search} /></p>}{!runs.length ? <Empty title="No searches yet">Each search is listed here with what it found and the credits it took.</Empty> : <table className="grid runs"><caption className="sr">Searches, newest first</caption><thead><tr><th scope="col">Where</th><th scope="col">Looking for</th><th scope="col">Started</th><th scope="col">Result</th><th scope="col" className="num">Credits</th></tr></thead>
-      <tbody>{runs.map((r) => <tr key={r.run_id} className="still"><th scope="row">{r.search?.city ?? 'Not recorded'}{r.search && <small>within {distance(r.search.radius_miles)}</small>}</th><td className="ev">{r.search ? r.search.services.map(service).join(', ') : 'Not recorded'}</td><td className="dt">{whenAt(r.created_at)}</td><td className={`nx ${r.status}`}>{r.status === 'failed' && <TriangleAlert aria-hidden className="i" />}{result(r)}{missing(r).map((x) => <small key={x}>{x}</small>)}</td><td className="num">{r.credits == null ? (over(r) ? 'Not known' : '') : count(r.credits)}</td></tr>)}</tbody></table>}</>}
+      <tbody>{runs.map((r) => <tr key={r.run_id} className="still"><th scope="row">{r.search ? listed(r.search.places.map((p) => p.name)) : 'Not recorded'}{r.search?.places.length === 1 && r.search.places[0].radius_miles && <small>within {distance(r.search.places[0].radius_miles)}</small>}</th><td className="ev">{r.search ? r.search.services.map(service).join(', ') : 'Not recorded'}</td><td className="dt">{whenAt(r.created_at)}</td><td className={`nx ${r.status}`}>{r.status === 'failed' && <TriangleAlert aria-hidden className="i" />}{result(r)}{missing(r).map((x) => <small key={x}>{x}</small>)}</td><td className="num">{r.credits == null ? (over(r) ? 'Not known' : '') : count(r.credits)}</td></tr>)}</tbody></table>}</>}
     </Ready></section>
   </div>;
 }
@@ -71,7 +73,7 @@ function Sideways({ title, children }: { title: ReactNode; children: ReactNode }
 function Weekly({ saved, search }: { saved: Saved[]; search: Search | null }) {
   const { say, href } = useStore(), [busy, setBusy] = useState(false), on = saved.filter((s) => s.every !== 'off');
   if (on.length) return <a className="btn quiet" href={href('settings', 'alone')} title={on.map((s) => `${words(s.search)}, every ${s.every}${s.next_at ? `, next ${whenAt(s.next_at)}` : ''}`).join('. ')}><Repeat aria-hidden className="i" />{on.length > 1 ? `${on.length} searches repeat` : `Repeats every ${on[0].every}`}</a>;
-  if (!search?.city || !search.services.length) return null;
+  if (!search?.places.length || !search.services.length) return null;
   const same = saved.find((s) => words(s.search) === words(search));
   const start = async () => { setBusy(true); try { await (same ? patch(`/saved-searches/${encodeURIComponent(same.id)}`, { every: 'week' }) : post('/saved-searches', { search, every: 'week' })); await loadSearches(); say('Wayland now looks for this every week.'); } catch (e) { say(said(e), true); } finally { setBusy(false); } };
   return <button type="button" className="btn" title="Wayland looks for this by itself, once a week" disabled={busy} onClick={() => void start()}><Repeat aria-hidden className="i" />Look every week</button>;
@@ -91,13 +93,13 @@ function SavedSearches({ saved, owner, last }: { saved: Saved[]; owner: boolean;
 }
 /** What to look for. It starts from the last search of this studio, or from what Settings says it does. */
 function Ask({ last: newest, busy, paused, weekly }: { last: Search | null; busy: boolean; paused: boolean; weekly: ReactNode }) {
-  const { kept } = useStore(), unit = unitOf(), far = `find:${unit}`, from = useRef(newest);
+  const { kept } = useStore(), from = useRef(newest);
   // A colleague's search can arrive while somebody fills this in. Then every field stays, so nobody pays for a mix of two searches.
-  if (!changed(kept, ['find:city', far, 'find:kinds', 'find:type', 'find:who', 'find:level', 'find:site', 'find:details']) && !kept.get('find:other')) from.current = newest;
-  const last = from.current, first = { 'find:city': last?.city ?? '', [far]: shown(last?.radius_miles ?? 25), 'find:kinds': last?.services ?? [], 'find:type': last?.type ?? 'individual', 'find:who': last?.target_clients?.join(', ') ?? '', 'find:level': last?.experience_level ?? '', 'find:site': last?.portfolio_url ?? '', 'find:details': last?.details ?? '' };
+  if (!changed(kept, ['find:where', 'find:kinds', 'find:type', 'find:who', 'find:level', 'find:site', 'find:details']) && !kept.get('find:other')) from.current = newest;
+  const last = from.current, first = { 'find:where': whereOf(last?.places ?? []), 'find:kinds': last?.services ?? [], 'find:type': last?.type ?? 'individual', 'find:who': last?.target_clients?.join(', ') ?? '', 'find:level': last?.experience_level ?? '', 'find:site': last?.portfolio_url ?? '', 'find:details': last?.details ?? '' };
   suggest(kept, first);
   const [errors, setErrors] = useKept<Record<string, string> | undefined>('find:errors', undefined), [sending, setSending] = useKept('find:sending', false), ref = useErrorFocus(errors);
-  const [city, setCity] = useKept('find:city', ''), [miles, setMiles] = useKept(far, shown(25)), [kinds, setKinds] = useKept<string[]>('find:kinds', []), [other, setOther] = useKept('find:other', '');
+  const [place, setPlace] = useKept<Where>('find:where', whereOf([])), [kinds, setKinds] = useKept<string[]>('find:kinds', []), [other, setOther] = useKept('find:other', '');
   const [type, setType] = useKept<Search['type']>('find:type', 'individual'), [who, setWho] = useKept('find:who', ''), [level, setLevel] = useKept('find:level', ''), [site, setSite] = useKept('find:site', ''), [details, setDetails] = useKept('find:details', '');
   const list = (x: string) => x.split(',').map((y) => y.trim()).filter(Boolean), services = [...new Set([...kinds, ...list(other).map(serviceCode)])], shop = useMe().workspace;
   // The kinds of work the business itself sells. A photographer who named none gets the usual four.
@@ -106,24 +108,22 @@ function Ask({ last: newest, busy, paused, weekly }: { last: Search | null; busy
   // As it was: after a search has started, or when somebody changes their mind.
   const back = () => { for (const k of [...Object.keys(first), 'find:other']) kept.delete(k); setErrors(undefined); setWide(false); };
   const send = async () => {
-    const e: Record<string, string> = {}, r = milesFrom(miles, last?.radius_miles ?? 25);
-    if (city.trim().length < 2) e.city = 'Enter one city.';
+    const e: Record<string, string> = {}, { w: chosen, problem } = settle(place); setPlace(chosen);
+    if (problem) e.where = problem;
     if (!services.length) e.services = 'Choose at least one.';
-    if (!fits(miles)) e.miles = `Enter a distance from 1 to ${mostOf()}.`;
     if (site.trim() && !/^https?:\/\/\S+\.\S+/i.test(site.trim())) e.site = 'Start with https://';
     if (Object.keys(e).length) return setErrors(e);
     setSending(true);
-    const s: Search = { type, city: city.trim(), radius_miles: r, services, details: details.trim(), target_clients: list(who), experience_level: level || null, portfolio_url: site.trim() || null }, a = await startSearch(s);
+    const s: Search = { type, places: placesOf(chosen), services, details: details.trim(), target_clients: list(who), experience_level: level || null, portfolio_url: site.trim() || null }, a = await startSearch(s);
     setSending(false);
     if ('problem' in a) setErrors({ form: a.problem }); else back(); // the next one starts from this one. The line below the form says that it looks
   };
-  const [wide, setWide] = useKept('find:wide', !last?.city || !last.services.length), plain = !wide && !errors;
+  const [wide, setWide] = useKept('find:wide', !last?.places.length || !last.services.length), plain = !wide && !errors;
   return <form ref={ref} className={plain ? 'ask plain' : 'ask'} data-form="search" noValidate onSubmit={(e) => { e.preventDefault(); if (!busy && !sending && !paused) void send(); }}>
     <FormError text={errors?.form} />
-    {plain && <p className="brief"><strong>{services.map(service).join(' and ')} in {city}</strong>, within {miles} {unit === 'miles' && Number(miles) === 1 ? 'mile' : unit}. <button type="button" className="link" onClick={() => setWide(true)}>Change</button></p>}
-    {!plain && <><Field label="City" error={errors?.city}>{(a) => <input {...a} value={city} placeholder="One city at a time" autoComplete="off" onChange={(e) => setCity(e.target.value)} />}</Field>
-    <Field label={`Within, ${unit}`} error={errors?.miles}>{(a) => <input {...a} type="number" min={1} max={mostOf()} step="any" inputMode="decimal" value={miles} onChange={(e) => setMiles(e.target.value)} />}</Field>
-    <fieldset className="opts kinds"><legend>Looking for</legend>{choices.map((k) => <label key={k}><input type="checkbox" checked={kinds.includes(k)} aria-invalid={errors?.services ? true : undefined} onChange={(e) => setKinds(e.target.checked ? [...kinds, k] : kinds.filter((x) => x !== k))} /><span>{service(k)}</span></label>)}{errors?.services && <p className="err"><TriangleAlert aria-hidden className="i" />{errors.services}</p>}</fieldset>
+    {plain && <p className="brief"><strong>{services.map(service).join(' and ')} in {reach(placesOf(place))}</strong>. <button type="button" className="link" onClick={() => setWide(true)}>Change</button></p>}
+    {!plain && <><WhereFields value={place} set={setPlace} error={errors?.where} />
+    <fieldset className="opts kinds"><legend>Looking for</legend>{choices.map((k) => <label key={k}><input type="checkbox" checked={kinds.includes(k)} aria-invalid={errors?.services ? true : undefined} onChange={(e) => setKinds(e.target.checked ? [...kinds, k] : kinds.filter((x) => x !== k))} />{kinds.includes(k) ? <Check aria-hidden className="i" /> : <Plus aria-hidden className="i" />}<span>{service(k)}</span></label>)}{errors?.services && <p className="err"><TriangleAlert aria-hidden className="i" />{errors.services}</p>}</fieldset>
     <details className="plainopen" open={!!errors?.site || undefined}><summary>Say more about it</summary><div className="pair">
       <Field label="Something else you do" hint="Separate with commas">{(a) => <input {...a} value={other} onChange={(e) => setOther(e.target.value)} />}</Field>
       <Field label="Who you want as clients" hint="Separate with commas. Empty means the usual ones">{(a) => <input {...a} value={who} onChange={(e) => setWho(e.target.value)} />}</Field>
@@ -132,7 +132,7 @@ function Ask({ last: newest, busy, paused, weekly }: { last: Search | null; busy
       <Field label="Details to look for" hint="For example a date, a style, or the least this one should pay">{(a) => <textarea {...a} rows={2} maxLength={500} value={details} onChange={(e) => setDetails(e.target.value)} />}</Field>
       <div className="workas"><span>You work as</span><Seg label="You work as" value={type} set={setType} options={[['individual', 'Individual'], ['business', 'Company']]} /></div></details></>}
     {plain && weekly}
-    <button className="btn main" type="submit" disabled={paused} aria-disabled={busy || sending || undefined} aria-busy={sending}><Glass aria-hidden className="i" />{busy ? 'Looking…' : sending ? 'Starting…' : 'Find leads'}</button>
-    {!plain && last?.city && <button type="button" className="btn quiet" onClick={back}>Cancel</button>}
+    <p className="acts askgo"><button className="btn main" type="submit" disabled={paused} aria-disabled={busy || sending || undefined} aria-busy={sending}><Glass aria-hidden className="i" />{busy ? 'Looking…' : sending ? 'Starting…' : 'Find leads'}</button>
+    {!plain && !!last?.places.length && <button type="button" className="btn quiet" onClick={back}>Cancel</button>}</p>
   </form>;
 }
