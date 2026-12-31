@@ -34,7 +34,7 @@ export interface EventRec {
   referral?: string; waitingOn?: string;
   call?: { at: string; minutes: number };           // a call at an agreed time, in the studio's own time
   profile?: string;                                 // as the server writes it, such as facebook.com/nia
-  leadId?: string; link?: string | null;            // when it came from a search: the lead, and the post or listing
+  leadId?: string; hasPost?: boolean;               // when it came from a search: the lead, and whether its post can be opened
 }
 export interface Task { id: string; eventId: string; purpose: Purpose; state: 'open' | 'done' | 'cancelled'; due: string; timed: boolean; why: string }
 export interface Source {

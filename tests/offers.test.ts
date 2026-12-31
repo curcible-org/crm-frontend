@@ -4,11 +4,11 @@ import assert from 'node:assert/strict';
 import './sample.ts';
 import type { FoundLead, Opportunity } from '../src/app/found.ts';
 import { emptyText, leftOut, missing, type Run } from '../src/app/found.ts';
-import { savedAnswer, sourceName, type Said } from '../src/app/leadchat.ts';
+import { savedAnswer, type Said } from '../src/app/leadchat.ts';
 import { age, askedIn, first, goodNew, listOf, paidBy, pays, seen, settle, stepOf, titleOf, town, whyOf } from '../src/app/reallead.ts';
 
 const worth = (x: Partial<Opportunity>): Opportunity => ({ score: 50, value_low: null, value_high: null, currency: null, basis: 'unknown', reasons: [], ...x });
-const lead = (id: string, x: Partial<FoundLead> = {}): FoundLead => ({ id, name: id, score: 5, reason: null, matched_service: null, source: 'x', source_ref: '', location: null, phone: null, email: null, website: null, social_url: null, created_at: '2026-12-14T10:00:00Z', ...x });
+const lead = (id: string, x: Partial<FoundLead> = {}): FoundLead => ({ id, name: id, score: 5, reason: null, matched_service: null, location: null, phone: null, email: null, website: null, social_url: null, created_at: '2026-12-14T10:00:00Z', ...x });
 const ids = (l: FoundLead[]) => l.map((x) => x.id).join('');
 
 test('every found lead is in exactly one list on Find customers', () => {
@@ -57,18 +57,15 @@ test('age, place and reason read plainly', () => {
   assert.equal(why('Fits your wedding work', 'They pay 150 CAD, less than your lowest price of 900 CAD'), 'They pay 150 CAD, less than your lowest price of 900 CAD');
   assert.equal(why('Fits your wedding work, in Toronto, ON', 'You can reach them by email'), 'Fits your wedding work, in Toronto, ON');
 });
-test('a finished search says which source is missing', () => {
-  const run = (errors: string[], steps: [string, string][] = [], status = 'completed') => missing({ run_id: 'r', status, errors, steps: steps.map(([source, s], i) => ({ id: String(i), node: 'collect', source, status: s, summary: '' })), created_at: '', finished_at: '' }, (x) => ({ u: 'Upwork', r: 'Reddit' })[x] ?? x);
-  assert.deepEqual(run([], [['u', 'done']]), []);
-  assert.deepEqual(run(["The Upwork search for “photographer” didn't work"], [['u', 'failed'], ['r', 'done']]), ['Upwork didn’t answer, so leads from there are missing.']);
-  assert.deepEqual(run(['Part of the Reddit search was left out'], [['u', 'failed'], ['r', 'done']]), ['Upwork didn’t answer, so leads from there are missing.', 'Part of the Reddit search was left out.']);
-  assert.deepEqual(run([], [['u', 'failed'], ['r', 'failed']]), ['Upwork and Reddit didn’t answer, so leads from there are missing.']);
-  assert.deepEqual(run(['All failed'], [['u', 'failed']], 'failed'), []);
+test('a finished search says that leads may be missing, and never from where', () => {
+  const run = (x: Partial<Run>) => missing({ run_id: 'r', status: 'completed', errors: [], created_at: '', finished_at: '', ...x });
+  assert.deepEqual(run({}), []); assert.deepEqual(run({ partial: true, errors: ['Too far.'] }), ['Some leads may be missing.', 'Too far.']);
+  assert.deepEqual(run({ status: 'failed', errors: ['All failed'] }), []);
 });
 test('without leads the page says what to do next, after every kind of search', () => {
-  const after = (status: string, step = 'done') => emptyText([{ run_id: 'r', status, errors: [], steps: [{ id: '1', node: 'collect', source: 'u', status: step, summary: '' }], created_at: '', finished_at: '' }]).join('. ');
+  const after = (status: string, partial = false) => emptyText([{ run_id: 'r', status, errors: [], partial, created_at: '', finished_at: '' }]).join('. ');
   assert.match(emptyText([]).join('. '), /press Find leads/); assert.match(after('running'), /Looking for leads\. They appear here/); assert.match(after('failed'), /did not work\. Wait a few minutes, then search again/);
-  assert.match(after('completed'), /Nothing found this time\. Try a longer distance/); assert.match(after('completed', 'failed'), /A source did not answer\. Search again later, or try a longer/);
+  assert.match(after('completed'), /Nothing found this time\. Try a longer distance/); assert.match(after('completed', true), /Part of the search did not work\. Search again later, or try a longer/);
   for (const x of [after('running'), after('failed'), after('completed')]) assert.doesNotMatch(x, /Say what you photograph/);
 });
 test('a thousand leads are put in order quickly', () => { const many = Array.from({ length: 1000 }, (_, i) => lead(String(i), { opportunity: worth({ score: (i * 37) % 100 }) })), t = (settle(many, [], 'best'), performance.now()); settle(many, [], 'best'); assert.ok(performance.now() - t < 100); });
@@ -81,23 +78,16 @@ test('a title says the kind of shoot once, and a business is found, not fresh', 
   assert.equal(titleOf(lead('a', { name: 'Maple Hall', matched_service: 'wedding' })), 'Weddings: Maple Hall');
   const now = Date.parse('2026-12-14T12:00:00Z'); assert.equal(seen(lead('a', { intent: 'cold' }), now), 'Found today'); assert.equal(seen(lead('a', { intent: 'asked' }), now), 'Found today'); assert.equal(seen(lead('a', { intent: 'asked', posted_at: '2026-12-14T10:00:00Z' }), now), '2 hours ago');
 });
-test('why finds were left out is added up, and said when nothing was found', () => {
-  const run = (...summaries: string[]): Run => ({ run_id: 'r', status: 'completed', errors: [], steps: summaries.map((summary, i) => ({ id: String(i), node: 'collect', source: 'u', status: 'done', summary })), created_at: '', finished_at: '' });
-  const r = run('Found 0 leads. Left out 4: 3 from another country, 1 asking for other work', 'Found 0 leads, with 1 problem. Left out 5: 4 asking for other work, 1 too old', 'Found 0 leads');
-  assert.equal(leftOut(r), 'Left out 9: 5 asking for other work, 3 from another country, 1 too old.'); assert.equal(leftOut(run('Found 2 leads', '')), '');
-  assert.match(emptyText([r])[1], /^Left out 9: .*1 too old\. Try a longer distance/); assert.match(emptyText([run('Found 0 leads')])[1], /^Try a longer/);
-});
-test('every source has the name people know, and a new one shows no code', () => {
-  const said = { upwork: 'Upwork', upwork_jobs: 'Upwork', instagram: 'Instagram', apify_instagram: 'Instagram', apify_maps: 'Google Maps', apify_google_maps: 'Google Maps', google_places: 'Google Maps', sam_gov: 'SAM.gov', canada_buys: 'CanadaBuys', reddit: 'Reddit', reddit_requests: 'Reddit' };
-  for (const [id, name] of Object.entries(said)) assert.equal(sourceName(id), name);
-  assert.equal(sourceName('some_new_site'), 'Some new site');
+test('why finds were left out is said when nothing was found, the most first', () => {
+  const run = (left_out: Record<string, number>): Run => ({ run_id: 'r', status: 'completed', errors: [], left_out, created_at: '', finished_at: '' }), r = run({ 'too old': 1, 'asking for other work': 5, 'from another country': 3 });
+  assert.equal(leftOut(r), 'Left out 9: 5 asking for other work, 3 from another country, 1 too old.'); assert.equal(leftOut(run({})), '');
+  assert.match(emptyText([r])[1], /^Left out 9: .*1 too old\. Try a longer distance/); assert.match(emptyText([run({})])[1], /^Try a longer/);
 });
 test('a public tender leads to its notice, a post to the post, and a business to its own page', () => {
-  const at = (source: string, x: Partial<FoundLead> = {}) => lead('a', { source, link: 'https://example.com/1', ...x });
-  for (const s of ['sam_gov', 'canada_buys']) { assert.equal(stepOf(at(s)), 'Read the notice'); assert.equal(askedIn(at(s)), 'notice'); }
-  for (const s of ['reddit', 'facebook', 'threads', 'upwork']) { assert.equal(stepOf(at(s)), 'Read the post'); assert.equal(askedIn(at(s)), 'post'); }
-  assert.equal(askedIn(at('apify_maps')), null); assert.equal(stepOf(at('apify_maps', { website: 'https://example.com' })), 'Visit their website');
-  assert.equal(stepOf(at('sam_gov', { email: 'a@example.com' })), 'Email'); assert.equal(stepOf(at('sam_gov', { link: null })), 'Find a contact');
+  const at = (asked_in: 'post' | 'notice' | null, x: Partial<FoundLead> = {}) => lead('a', { asked_in, has_post: true, ...x });
+  assert.equal(stepOf(at('notice')), 'Read the notice'); assert.equal(stepOf(at('post')), 'Read the post'); assert.equal(askedIn(at('post')), 'post');
+  assert.equal(askedIn(at(null)), null); assert.equal(stepOf(at(null, { website: 'https://example.com' })), 'Visit their website');
+  assert.equal(stepOf(at('notice', { email: 'a@example.com' })), 'Email'); assert.equal(stepOf(at('notice', { has_post: false })), 'Find a contact');
 });
 test('an answer that came late is found, and an older one to the same question is not', () => {
   const say = (id: string, role: Said['role'], text: string): Said => ({ id, role, text, at: '' }), old = [say('1', 'user', 'Who first?'), say('2', 'assistant', 'Ana')], before = new Set(['1', '2']);

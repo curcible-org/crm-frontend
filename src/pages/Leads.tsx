@@ -8,7 +8,7 @@ import { Avatar, Empty, Flag, Frame, Head, Pager, Ready, Seg, Stage } from '../a
 import { emptyText, loadFound, useFound, type FoundLead } from '../app/found.ts';
 import { said, save } from '../app/api.ts';
 import { Opportunities, Order, useOrder } from '../app/Opportunities.tsx';
-import { eventOf, first, kept, nameOf, sourceOf, stageOf, stepOf, toCheck, town } from '../app/reallead.ts';
+import { eventOf, first, kept, nameOf, stageOf, stepOf, toCheck, town } from '../app/reallead.ts';
 import { useAgent, useMe } from '../app/session.ts';
 import { useKept, useStore } from '../app/store.tsx';
 
@@ -20,7 +20,7 @@ const LOOK = 'people.look', LOOKS = [['cards', 'Cards'], ['list', 'List']] as co
 const SORTS: [Sort, string][] = [['next', 'What needs doing first'], ['day', 'Event date'], ['due', 'Reminder date'], ['received', 'Oldest enquiry'], ['name', 'Name']];
 
 /** A found lead as a row in the same table. */
-const asRow = (l: FoundLead): Lead => ({ id: l.id, open: l.id, name: nameOf(l), title: eventOf(l), place: town(l.location), date: '', day: null, days: [], stage: stageOf(l), owner: '', next: l.blocked ? 'Do not contact' : kept(l) ? stepOf(l) : 'Dismissed', due: l.revisit_on?.slice(0, 10) ?? '', when: l.revisit_on && toCheck(l) ? 'now' : l.revisit_on ? 'later' : 'none', turn: 'none', value: '', received: l.created_at ?? '', contact: '', views: !kept(l) ? ['archived'] : toCheck(l) && !l.blocked ? ['all', 'found'] : ['all'], origin: sourceOf(l), words: [l.name, l.email, l.phone].filter(Boolean).join(' ') });
+const asRow = (l: FoundLead): Lead => ({ id: l.id, open: l.id, name: nameOf(l), title: eventOf(l), place: town(l.location), date: '', day: null, days: [], stage: stageOf(l), owner: '', next: l.blocked ? 'Do not contact' : kept(l) ? stepOf(l) : 'Dismissed', due: l.revisit_on?.slice(0, 10) ?? '', when: l.revisit_on && toCheck(l) ? 'now' : l.revisit_on ? 'later' : 'none', turn: 'none', value: '', received: l.created_at ?? '', contact: '', views: !kept(l) ? ['archived'] : toCheck(l) && !l.blocked ? ['all', 'found'] : ['all'], origin: 'Lead search', words: [l.name, l.email, l.phone].filter(Boolean).join(' ') });
 export function Leads() {
   const { state, href, go, load, open, run, newKey, say } = useStore(), me = useMe(), agent = useAgent(), { leads, searches, offline } = useFound(), mine = leadsFor(state), found = (leads ?? []).filter((l) => l.status !== 'taken').sort(first), all = [...mine.filter((l) => l.turn === 'you'), ...found.map(asRow), ...mine.filter((l) => l.turn !== 'you')], top = useRef<HTMLDivElement>(null), order = useOrder('l:opps');
   const [chosenView, setView] = useKept<View | ''>('l:view', ''), view: View = chosenView || (!leads || leads.some((l) => toCheck(l) && !l.blocked) || !mine.length ? 'found' : 'enquiries'), [q, setQ] = useKept('l:q', ''), [f, setF] = useKept('l:f', { owner: '', origin: '', stage: '' }), [s, setS] = useKept<{ sort: Sort; desc: boolean }>('l:sort', { sort: 'next', desc: false }), [page, setPage] = useKept('l:page', 0), [chosen, setChosen] = useKept<string[]>('l:chosen', []), [to, setTo] = useKept('l:to', ''), [look, setLook] = useState<'cards' | 'list'>(() => (localStorage.getItem(LOOK) === 'list' ? 'list' : 'cards'));
@@ -44,7 +44,7 @@ export function Leads() {
     <nav className="tabs" aria-label="Lists">{VIEWS.map(([id, label]) => <button key={id} aria-pressed={view === id} onClick={() => { setView(id); setPage(0); setChosen([]); setF({ owner: '', origin: '', stage: '' }); }}>{label}{load === 'ready' && <span className="n">{all.filter((l) => l.views.includes(id)).length}</span>}</button>)}</nav>
     <div className="tools">
       <div className="find"><Search aria-hidden className="i" /><input type="search" aria-label="Find a person, place or phone number" placeholder="Name, place or phone" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} /></div>
-      {view !== 'found' && select('Stage', f.stage, (stage) => change({ stage }), options((l) => l.stage), 'Any stage')}{view !== 'found' && select('Assigned to', f.owner, (owner) => change({ owner }), options((l) => l.owner), 'Assigned to anyone')}{select('Where it came from', f.origin, (origin) => change({ origin }), options(originOf), 'Any source')}
+      {view !== 'found' && select('Stage', f.stage, (stage) => change({ stage }), options((l) => l.stage), 'Any stage')}{view !== 'found' && select('Assigned to', f.owner, (owner) => change({ owner }), options((l) => l.owner), 'Assigned to anyone')}{view !== 'found' && select('Where it came from', f.origin, (origin) => change({ origin }), options(originOf), 'Any source')}
       {view === 'found' ? <Order of={order} /> : <label className="sorter">Sort by<select value={s.sort} onChange={(e) => { setS({ sort: e.target.value as Sort, desc: false }); setPage(0); }}>{SORTS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>}
       {view !== 'found' && <Seg label="Show as" value={look} set={(x) => { setLook(x); localStorage.setItem(LOOK, x); }} options={LOOKS} />}
       {filtered && <button className="btn quiet" onClick={reset}><X aria-hidden className="i" />Clear</button>}

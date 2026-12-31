@@ -17,9 +17,6 @@ interface State { items: Item[]; thinking: boolean; offline: boolean }
 
 let where = '';
 export const SERVICES: Record<string, string> = { wedding: 'Weddings', real_estate: 'Real estate', product: 'Products', events: 'Events' };
-const SOURCES: Record<string, string> = { apify_maps: 'Google Maps', google_places: 'Google Maps', instagram: 'Instagram', reddit: 'Reddit', upwork: 'Upwork', sam_gov: 'SAM.gov', canada_buys: 'CanadaBuys', apify_google_maps: 'Google Maps', apify_instagram: 'Instagram', reddit_requests: 'Reddit', upwork_jobs: 'Upwork' };
-/** The name people know a source by. One that has no name here yet is written as plain words: "some_site" is "Some site". */
-export const sourceName = (id: string) => { if (Object.hasOwn(SOURCES, id)) return SOURCES[id]; const x = id.replace(/_+/g, ' ').trim(); return x && x[0].toUpperCase() + x.slice(1); };
 const CLIENTS: Record<Search['type'], Record<string, string>> = {
   individual: { wedding: 'engaged couples', real_estate: 'individual real estate agents', product: 'makers selling their own goods', events: 'people planning a party' },
   business: { wedding: 'wedding venues and planners', real_estate: 'real estate agencies', product: 'product brands', events: 'companies that hold events' },
@@ -137,7 +134,7 @@ export async function begin(id: number, s: Search) {
   if (here !== where) return;
   if ('problem' in r) { change(id, { busy: false }); add({ kind: 'bot', text: r.problem, bad: true }); return; }
   drop(id);
-  add({ kind: 'run', search: s, run: { run_id: r.id, status: 'pending', errors: [], steps: [], created_at: new Date().toISOString(), finished_at: null } });
+  add({ kind: 'run', search: s, run: { run_id: r.id, status: 'pending', errors: [], created_at: new Date().toISOString(), finished_at: null } });
   void follow(state.items.at(-1)!.id);
 }
 async function follow(id: number) {
