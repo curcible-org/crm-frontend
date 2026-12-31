@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ArrowUp, Check, ChevronDown, CircleAlert, Copy, ExternalLink, Eye, Globe, Mail, Maximize2, Minimize2, PenLine, Phone, Search, SquarePen, Star, User, X, type LucideIcon } from 'lucide-react';
+import { ArrowUp, Check, ChevronDown, CircleAlert, Clock, Copy, ExternalLink, Eye, Globe, Mail, Maximize2, Minimize2, PenLine, Phone, Search, SquarePen, Star, User, X, type LucideIcon } from 'lucide-react';
 import { labelOf } from '../core/rules.ts';
 import { contactBasis } from './basis.ts';
 import { Decide } from './Opportunities.tsx';
@@ -13,7 +13,7 @@ import { useMe } from './session.ts';
 import { By, Mark, Seg, Warnings } from './parts.tsx';
 import { freshLeads, loadFound, useFound } from './found.ts';
 import { fillWords, useKept, useStore } from './store.tsx';
-import { ask, begin, clients, decline, edit, full, loadChat, openRecord, over, propose, restart, service, useLeadChat, words, type FoundLead, type Item, type Run, type Search as Wanted } from './leadchat.ts';
+import { again as askAgain, cancel, ask, begin, clients, decline, edit, full, loadChat, openRecord, over, propose, restart, service, useLeadChat, words, type FoundLead, type Item, type Run, type Search as Wanted } from './leadchat.ts';
 import { postOf, profileOf, saidIt, town, web } from './reallead.ts';
 
 export const TIPS: [string, LucideIcon][] = [['What needs me today?', Star], ['Which leads should I call first?', Phone], ['Draft a message to my top lead', PenLine], ['Find new clients for me', Search]];
@@ -96,19 +96,19 @@ function Offer({ id, search, busy }: { id: number; search: Wanted; busy?: boolea
     {clients(search).length > 0 && <p>Looking for {clients(search).join(', ')}</p>}
     <label className="also"><span>Details to look for</span><textarea rows={2} maxLength={500} disabled={busy} placeholder="Style, season, who to avoid…" value={search.details ?? ''} onChange={(e) => edit(id, { ...search, details: e.target.value })} /></label>
     <div className="workas"><span>You work as</span><Seg label="You work as" value={search.type} set={(t) => { if (!busy) edit(id, { ...search, type: t }); }} options={[['individual', 'Individual'], ['business', 'Company']]} /><small>{search.type === 'individual' ? 'Looks for people first' : 'Looks for businesses first'}</small></div>
-    <small>Takes about 4 minutes and uses some of this month’s search allowance.</small>
+    <small>Takes about 4 minutes and uses credits.</small>
     <div className="acts"><button className="btn main" disabled={busy} onClick={() => begin(id, search)}>{busy ? 'Starting…' : 'Start search'}</button><button className="btn" disabled={busy} onClick={() => decline(id)}>Not now</button></div></section>;
 }
-/** What a search is doing now, and how many leads it has so far. Where it looks is not said. */
+/** What a search is doing now, and how many leads it brought. Where it looks is not said. */
 export function Progress({ search, run, brief }: { search: Wanted; run: Run; /** the page already says what is searched */ brief?: boolean }) {
   const done = over(run), [, tick] = useState(0), far = useRef(0), n = run.new_leads ?? 0;
   useEffect(() => { if (done) return; const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t); }, [done]);
   // It looks a second time when it found little. The bar waits then, and never runs back.
   far.current = Math.max(far.current, run.progress?.percent ?? (done ? 100 : 2));
-  const s = Math.max(0, Math.round(((run.finished_at ? Date.parse(run.finished_at) : Date.now()) - Date.parse(run.created_at)) / 1000)), at = Math.max(0, STAGES.findIndex(([id]) => id === run.progress?.stage)), failed = run.status === 'failed', second = far.current >= SECOND;
+  const s = Math.max(0, Math.round(((run.finished_at ? Date.parse(run.finished_at) : Date.now()) - Date.parse(run.created_at)) / 1000)), at = Math.max(0, STAGES.findIndex(([id]) => id === run.progress?.stage)), failed = run.status === 'failed', second = far.current >= SECOND, wait = done ? 0 : run.progress?.minutes ?? 0, doing = second ? 'Looking for more leads' : wait ? 'Waiting for its turn' : STAGES[at][2];
   const time = <span className="took">{Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}</span>, count = <p className="sofar" role="status"><strong>{n}</strong> {n === 1 ? 'lead' : 'leads'} found</p>;
-  return <section className="chatcard searching" aria-label="Search progress"><header><div><h2>{failed ? 'Search failed' : done ? 'Search finished' : second ? 'Looking for more leads' : STAGES[at][2]}</h2><p>{!brief && <>{full(search)} · </>}{time}</p></div>{!failed && count}</header>
-    {!done && <div className={`stages ${second ? 'more' : ''}`} role="progressbar" aria-label="How far the search is" aria-valuemin={0} aria-valuemax={100} aria-valuenow={far.current} aria-valuetext={second ? 'Looking for more leads' : STAGES[at][2]}>{STAGES.map(([id, title, , from, to], i) => { const past = i < at || second; return <div key={id} className={i === at && !second ? 'now' : past ? 'did' : ''}><b><i style={{ width: `${past ? 100 : Math.max(0, Math.min(100, (far.current - from) / (to - from) * 100))}%` }} /></b><span>{past && <Check aria-hidden className="i" />}{title}</span></div>; })}</div>}
+  return <section className="chatcard searching" aria-label="Search progress"><header><div><h2>{failed ? 'Search failed' : done ? 'Search finished' : doing}</h2><p>{!brief && <>{full(search)} · </>}{wait ? `Ready in about ${wait} ${wait === 1 ? 'minute' : 'minutes'}` : time}</p></div>{done && !failed && count}</header>
+    {!done && <div className={`stages ${second ? 'more' : ''}`} role="progressbar" aria-label="How far the search is" aria-valuemin={0} aria-valuemax={100} aria-valuenow={far.current} aria-valuetext={doing}>{STAGES.map(([id, title, , from, to], i) => { const past = i < at || second; return <div key={id} className={i === at && !second ? 'now' : past ? 'did' : ''}><b><i style={{ width: `${past ? 100 : Math.max(0, Math.min(100, (far.current - from) / (to - from) * 100))}%` }} /></b><span>{past && <Check aria-hidden className="i" />}{title}</span></div>; })}</div>}
     {failed && <p className="err">{run.errors[0] ?? 'The search stopped.'}</p>}</section>;
 }
 const Row = ({ x, busy, again, open }: { x: Item; busy: boolean; again?: () => void; open?: Open }) => x.kind === 'me' ? <p className="me">{x.text}</p> : x.kind === 'bot' ? <div className="bot">{x.bad ? <p className="problem"><CircleAlert aria-hidden className="i" />{x.text}</p> : x.text && <p>{x.text}</p>}{again && <p><button className="btn small" disabled={busy} onClick={again}>Try again</button></p>}{x.actions?.map((a) => <Doing key={a.id} a={a} item={x.id} />)}{x.draft && <Draft text={x.draft} to={x.draftFor} at={`said:${x.id}`} open={open} />}{!!x.open?.length && <Opens ids={x.open} at={`said:${x.id}`} open={open} />}<Shown x={x} busy={busy} /></div> : x.kind === 'offer' ? <Offer {...x} /> : x.kind === 'run' ? <Progress {...x} /> : null;
@@ -128,10 +128,10 @@ function Edge({ width, set }: { width: number | null; set: (w: number | null) =>
 
 /** The assistant. It sits to the right of the open page, and can be opened as a whole page of its own. */
 export function ChatPanel({ home, shut, page = '' }: { home: boolean; shut: () => void; /** the name of the page beside it */ page?: string }) {
-  const { items, thinking, offline: cut } = useLeadChat(), { leads, offline: unread } = useFound(), saved = leads?.length ?? null, offline = cut || unread, [text, type] = useKept('chat:draft', ''), log = useRef<HTMLDivElement>(null), last = items.at(-1), before = items.at(-2), asked = before?.kind === 'me' ? before.text : '';
+  const { items, waiting, thinking, offline: cut } = useLeadChat(), { leads, offline: unread } = useFound(), saved = leads?.length ?? null, offline = cut || unread, [text, type] = useKept('chat:draft', ''), log = useRef<HTMLDivElement>(null), last = items.at(-1), before = items.at(-2), asked = before?.kind === 'me' ? before.text : '';
   const [width, setWidth] = useState<number | null>(() => Number(localStorage.getItem(WIDTH)) || null);
   useEffect(() => { if (width) localStorage.setItem(WIDTH, String(width)); else localStorage.removeItem(WIDTH); }, [width]);
-  const send = (t: string) => { if (thinking || !t.trim()) return; type(''); void ask(t, rec, home ? '' : page); };
+  const send = (t: string) => { if (!t.trim()) return; type(''); void ask(t, rec, home ? '' : page); };
   // A question, from here or from a page, brings the conversation back into view.
   const [tab, setTab] = useKept<'ask' | 'did'>('chat:tab', 'ask');
   useEffect(() => { const f = () => setTab('did'); addEventListener('agent-did', f); return () => removeEventListener('agent-did', f); }, []);
@@ -146,7 +146,7 @@ export function ChatPanel({ home, shut, page = '' }: { home: boolean; shut: () =
   // The last search once more. Nothing is asked of the assistant, and it starts only after a yes.
   const { searches } = useFound(), w = useMe().workspace, usual = searches && !searches.paused && searches.runs.every(over) ? nextSearch(w, searches.runs) : null, again = usual?.city && usual.services.length && !items.some((x) => x.kind === 'offer') ? usual : null, repeat = again && <button onClick={() => { kept.set('chat:began', true); propose(again); }}><Search aria-hidden className="i" />Search {again.city} for new leads</button>;
   if (thinking) kept.set('chat:began', true); if (!items.length) kept.delete('chat:began');
-  useEffect(() => { const el = log.current!; if (!kept.has('chat:began')) return; const b = last?.kind === 'bot' && !thinking ? [...el.querySelectorAll<HTMLElement>('.bot')].at(-1) : null; el.scrollTop = b ? Math.max(0, b.offsetTop - 60) : el.scrollHeight; }, [items.length, thinking]);
+  useEffect(() => { const el = log.current!; if (!kept.has('chat:began')) return; const b = last?.kind === 'bot' && !thinking ? [...el.querySelectorAll<HTMLElement>('.bot')].at(-1) : null; el.scrollTop = b ? Math.max(0, b.offsetTop - 60) : el.scrollHeight; }, [items.length, waiting.length, thinking]);
   return <section className={`chat ${home ? 'whole' : ''}`} role={home ? 'main' : 'complementary'} aria-label="Wayland, your assistant" style={width ? { '--chat': `${width}px` } as CSSProperties : undefined} onKeyDown={(e) => { if (e.key === 'Escape' && !home) shut(); }}>
     {!home && <Edge width={width} set={setWidth} />}
     <header><span className="face"><Mark /></span><div><Name className="name" tabIndex={-1}>Wayland</Name><p role="status" className={offline ? 'cut' : 'ctx'}>{offline ? 'Not connected' : saved === null ? 'Connecting…' : !home && page ? <><Eye aria-hidden className="i" /><span>Looking at: {[page, who].filter(Boolean).join(', ')}</span></> : `${saved} ${saved === 1 ? 'lead' : 'leads'} saved`}</p></div>{offline && <button className="btn small" onClick={() => { loadFound(); void loadChat(); }}>Try again</button>}{items.length > 0 && <button className="btn icon" aria-label="New conversation" title="New conversation" disabled={thinking} onClick={() => void restart()}><SquarePen aria-hidden className="i" /></button>}{home ? <a className="btn icon grow" href={(kept.get('wayland:last') as string) || href('today')} aria-label="Put Wayland beside the page" title="Put Wayland beside the page"><Minimize2 aria-hidden className="i" /></a> : <a className="btn icon grow" href={href('wayland')} aria-label="Open Wayland as a whole page" title="Open Wayland as a whole page"><Maximize2 aria-hidden className="i" /></a>}{!home && <button className="btn icon" aria-label="Close Wayland" title="Close Wayland" onClick={shut}><X aria-hidden className="i" /></button>}</header>
@@ -158,14 +158,15 @@ export function ChatPanel({ home, shut, page = '' }: { home: boolean; shut: () =
       {home ? <Opening home open={open} /> : !items.length && <p className="hint">{who ? 'I can see what you have open. Ask about it, or tell me what to change on it.' : 'Ask anything about your business, or say what you did.'}</p>}
       <div className="talked" role="log" aria-label="Conversation">
       {!items.length && !thinking && <div className="nexts first"><small>{who ? 'For what is open' : 'Try asking'}</small>{who ? forThem.map((t) => <button key={t} onClick={() => send(t)}>{t}</button>) : <>{TIPS.slice(1).filter(([t]) => !repeat || !t.startsWith('Find')).map(([t, I]) => <button key={t} onClick={() => send(t)}><I aria-hidden className="i" />{t}</button>)}{repeat}</>}</div>}
-      {items.map((x) => <Row key={x.id} x={x} busy={thinking} open={open} again={x === last && x.kind === 'bot' && x.bad && !x.paused && asked ? () => void ask(asked) : undefined} />)}
+      {items.map((x) => <Row key={x.id} x={x} busy={thinking} open={open} again={x === last && x.kind === 'bot' && x.bad && !x.paused && asked ? () => void askAgain(asked) : undefined} />)}
       {thinking && <p className="dots" role="status"><i /><i /><i /><span className="sr">Wayland is thinking</span></p>}
+      {waiting.map((q) => <div key={q.id} className="me waits" title="It goes after this answer"><Clock role="img" aria-label="Waiting" className="i" /><span>{q.text}</span><button type="button" aria-label={`Cancel: ${q.text}`} onClick={() => { const t = cancel(q.id); if (!text.trim()) type(t); }}>Cancel</button></div>)}
       {!thinking && last?.kind === 'bot' && <div className="nexts">{TIPS.filter(([t]) => !items.some((x) => x.kind === 'me' && x.text === t)).slice(0, 2).map(([t]) => <button key={t} onClick={() => send(t)}>{t}</button>)}{repeat}</div>}
       </div>
     </div>
     <form className="chatbox" hidden={tab === 'did'} onSubmit={(e) => { e.preventDefault(); send(text); }}>
       <textarea autoFocus={matchMedia('(min-width: 961px)').matches} aria-label="Message" rows={1} maxLength={4000} placeholder="Ask, or say what you did" value={text} onChange={(e) => type(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(text); } }} />
-      <button aria-label="Send" title="Send" disabled={thinking || !text.trim()}><ArrowUp aria-hidden className="i" /></button>
+      <button aria-label="Send" title="Send" disabled={!text.trim()}><ArrowUp aria-hidden className="i" /></button>
     </form>
   </section>;
 }

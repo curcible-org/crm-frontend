@@ -8,7 +8,8 @@ import { leadsFor, ownerOf } from '../core/studio.ts';
 import { cash, fromDeleted, received, unsure, withDeleted, type Period } from '../core/payments.ts';
 import { stepsIn, tally, type Did } from '../core/did.ts';
 import { get } from '../app/api.ts';
-import { usd, type System } from '../app/mail.tsx';
+import { count } from '../app/found.ts';
+import { type System } from '../app/mail.tsx';
 import { studioTime, useAgent, useMe } from '../app/session.ts';
 import { Empty, Head, Ready, Seg } from '../app/parts.tsx';
 import { useKept, useStore } from '../app/store.tsx';
@@ -48,7 +49,7 @@ export function Reports() {
       {state.money && <section><h2>Payments</h2><Seg label="Received in" value={period} set={setPeriod} options={[['month', 'This month'], ['year', 'This year'], ['all', 'All time']]} />{came.length ? <table className="plain paytable"><thead><tr><th scope="col">Currency</th><th scope="col" className="num">Received</th><th scope="col" className="num">Owed</th><th scope="col" className="num">Late</th></tr></thead><tbody>{came.map((m) => <tr key={m.currency}><th scope="row">{m.currency}</th><td className="num">{m.received < 0 ? '-' : ''}{formatCents(Math.abs(m.received))}</td><td className="num">{formatCents(m.owed)}</td><td className="num">{formatCents(m.late)}</td></tr>)}</tbody></table> : <p>No bookings or payments are recorded.</p>}{came.length > 0 && ids.some((id) => state.money?.[id]?.agreed != null && unsure(state, id)) && <p className="hint">Some deposits were received without an amount, so less may be owed.</p>}{gone.length > 0 && <p className="hint">From deleted customers: {gone.map((g) => `${g.cents < 0 ? '-' : ''}${cash(Math.abs(g.cents), g.currency)}`).join(', ')}, included in Received.</p>}</section>}
       <section><h2>Why enquiries closed</h2>{lost ? <ul className="steps5 why">{r.why.map(([w, n]) => <li key={w}><span>{w}</span><span className="bar1"><i style={{ width: pct(n, Math.max(...r.why.map(([, x]) => x))) }} /><b>{n}</b></span></li>)}</ul> : <p>None yet.</p>}{lost > 0 && <p><button className="link" onClick={() => { kept.set('l:f', { owner: '', origin: '', stage: '' }); show({ owner: '', origin: '' }, 'archived'); }}>Open Archived</button></p>}{lost > 0 && lost < 10 && <p className="hint">Based on only {lost}</p>}</section>
       <section><h2>What Wayland did</h2>{did === null ? <Bones shape="few" what="what Wayland did" /> : did === false ? <p>This could not be read now.</p> : did.list.length ? <dl className="plaindl">{tally(did.list).map((x) => <div key={x.many}><dt>{cap(x.many)}</dt><dd>{x.n}{did.more ? ' or more' : ''}</dd></div>)}</dl> : <p>Nothing this month yet.</p>}
-        {sys && <dl className="plaindl"><div><dt>Searches cost</dt><dd>{usd(sys.costs.searches_usd)} of {usd(sys.allowance_usd)}</dd></div><div><dt>Assistant and drafts cost</dt><dd>{usd(sys.costs.assistant_usd)}</dd></div></dl>}
+        {sys && <dl className="plaindl"><div><dt>Credits for searches</dt><dd>{count(sys.credits.searches)}</dd></div><div><dt>Credits for the assistant and drafts</dt><dd>{count(sys.credits.assistant)}</dd></div></dl>}
         <p className="hint">This month, by itself, for the whole business. The choices at the top do not change it.</p>
         <p className="acts">{agent && <button className="link" onClick={() => { kept.set('chat:tab', 'did'); dispatchEvent(new Event('agent-open')); dispatchEvent(new Event('agent-did')); }}>See each step</button>}{w.role === 'owner' && <a className="link" href={href('settings', 'problems')}>Limits and costs</a>}</p></section>
     </div></>}</Ready>

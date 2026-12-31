@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 // One customer’s event: its dates and messages in one column, the next step beside it. The Inbox shows the same screen for the conversation that is open.
 import { ArrowLeft, ArrowRight, Ban, Bell, CalendarCheck2, CalendarCog, CalendarX2, ChevronDown, Contact, MessageSquarePlus, MessageSquareReply, NotebookPen, PencilLine, ReceiptText, Trash2, Undo2, XCircle } from 'lucide-react';
 import { TODAY, dayNum, longDate, month, shortDate } from '../core/model.ts';
@@ -15,7 +15,7 @@ import { AfterShoot, useDone } from '../app/after.tsx';
 import { isDone } from '../core/after.ts';
 import { CallTime } from '../app/calls.tsx';
 import { Quotes } from '../app/quotes.tsx';
-import { openAt } from '../app/api.ts';
+import { looked, openAt } from '../app/api.ts';
 import { useMe } from '../app/session.ts';
 import { BY, focusOn, useStore } from '../app/store.tsx';
 import { FoundRecord } from './FoundRecord.tsx';
@@ -39,9 +39,11 @@ export function Record() {
 
 /** One person on one screen: who they are, what was said and when, the next step, money and details. The record page and the Inbox both show this, so there is one place to learn. */
 export function Person({ row, Name = 'h1' }: { row: Row; /** the Inbox has its own first heading */ Name?: 'h1' | 'h2' }) {
-  const owner = useMe().workspace.role === 'owner', { state, href, open, kept } = useStore(), mark = useDone(), e = row.event!, lead = e.stage !== 'booked', quoted = e.stage === 'quoted', unanswered = owesAnswer(row.task), mine = lead && e.owner, days = daysOf(state, e);
+  const owner = useMe().workspace.role === 'owner', { state, href, open, kept, route } = useStore(), top = useRef<HTMLElement>(null), mark = useDone(), e = row.event!, lead = e.stage !== 'booked', quoted = e.stage === 'quoted', unanswered = owesAnswer(row.task), mine = lead && e.owner, days = daysOf(state, e);
+  // On a small screen the Inbox has the first person ready behind the list, where nobody sees them yet.
+  useEffect(() => { if (e.contactId && top.current?.getClientRects().length) looked(e.contactId); }, [e.contactId, route.id]);
   return <>
-    <header className="pvhead">
+    <header className="pvhead" ref={top}>
       <Avatar name={row.who} />
       <div><Name tabIndex={-1}>{e.contactId ? <a href={href('customers', e.contactId)}>{row.who}</a> : row.who}</Name><p>{placed(row.title, row.place, ' in ')}. {row.day ? `${longDate(row.day)}, ${daysLeft(row.day)}` : row.date || 'No date yet'}</p>{e.headline && <p className="headline">{e.contactId ? `Their post: ${e.headline}` : 'Name not known yet'}</p>}{days.length > 1 && <p>{days.length} days: {days.map(shortDate).join(' and ')}</p>}<Flag row={row} /></div>
       <span className="stagep"><i className={`dot ${e.stage}`} aria-hidden />{STAGES[e.stage]}</span>
