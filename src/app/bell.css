@@ -7,6 +7,10 @@
 .belllist { flex: 1 1 auto; overflow: auto; overscroll-behavior: contain; padding: 0 8px 8px; } .belllist h3 { padding: 10px 12px 4px; font-size: var(--f1); font-weight: 600; color: var(--ink-3); } .belllist ul { list-style: none; margin: 0; padding: 0; }
 .bellnone { padding: 32px 12px; text-align: center; color: var(--ink-3); }
 .noterow { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 56px; padding: 10px 12px; border-radius: 12px; color: var(--ink); text-decoration: none; } .noterow:hover { background: var(--page); }
+/* While the list is read: empty rows in the shape of the real ones */
+.noteload { gap: 0; padding-top: 4px; } .noteload > div { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 12px; align-items: center; min-height: 56px; padding: 10px 12px; } .noteload span:not(.sr) { display: grid; gap: 8px; }
+.noteload i { background: var(--sunken); } .noteload > div > i { height: 36px; border-radius: 50%; } .noteload span > i { height: 12px; width: 70%; border-radius: 6px; } .noteload span > i + i { height: 10px; width: 42%; }
+@media (prefers-reduced-motion: no-preference) { .noteload i { animation-name: notepulse; animation-duration: .8s; } @keyframes notepulse { to { opacity: .4; } } }
 .notepic { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--sunken); color: var(--ink-2); } .notepic .i { width: 18px; height: 18px; }
 .noterow.new .notepic { background: var(--sel-bg); color: var(--brand-ink); } .noterow.late .notepic { background: var(--bad-soft); color: var(--bad-ink); } .noterow.care .notepic { background: var(--warn-bg); color: var(--warn-ink); }
 .notetxt { min-width: 0; overflow-wrap: anywhere; } .notetxt b { display: block; font-weight: 500; line-height: 1.35; } .noterow.new .notetxt b { font-weight: 700; } .notetxt small { display: block; font-size: var(--f1); color: var(--ink-3); }
