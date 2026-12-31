@@ -174,5 +174,5 @@ test('2.8: no address and no part of a name gets into a public reply', () => {
   const s = makeStudio(), has = (x: string) => publicTextProblems(s, x), name = s.contacts[0].name.split(' ');
   for (const x of ['Meet us at 12 Maple Street', 'We are at 240 Queen St W', 'M5V 2T6', 'Dallas, TX 75201']) assert.ok(has(x).includes('an address'), x);
   for (const x of ['We have 2 photographers on the way to you', 'A garden in Toronto, ON', '3 hours on the road', 'We can be there in 20 minutes']) assert.ok(!has(x).includes('an address'), x);
-  for (const x of name) assert.ok(has(`Hello ${x}, thank you`).includes('a customer’s name'), x); assert.deepEqual(has('Hello, we would love to help in May.'), []);
+  for (const x of name) assert.ok(has(`Hello ${x}, thank you`).some((y) => y.startsWith('a customer’s name')), x); assert.deepEqual(has('Hello, we would love to help in May.'), []);
 });

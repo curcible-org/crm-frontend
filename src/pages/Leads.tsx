@@ -1,4 +1,5 @@
 // Leads: enquiries and found leads in one place, as cards or as a table. Find, narrow, sort, and give work to someone, at 20 or at 500.
+import { cell } from '../app/cell.ts';
 import { Unread } from '../app/trouble.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Bell, Copy, Download, Phone, Plus, Reply, Search, Telescope, X } from 'lucide-react';
@@ -44,8 +45,7 @@ export function Leads() {
   const reset = () => { setQ(''); setF({ owner: '', origin: '', stage: '' }); setPage(0); }, change = (x: Partial<typeof f>) => { setF({ ...f, ...x }); setPage(0); };
   const options = (get: (l: Lead) => string) => [...new Set(inView.map(get))].filter(Boolean).sort(), turn = (n: number) => { setPage(n); top.current?.scrollIntoView(); };
   const copy = async () => {
-    // A cell that starts like a formula must stay text when it is pasted into a spreadsheet.
-    const cell = (v: string | null) => { const x = (v ?? '').replace(/[\t\r\n]+/g, ' '); return /^[=@]|^[+-](?![\d ().-]+$)/.test(x) ? `'${x}` : x; }, chosenOnes = found.filter((l) => !l.blocked && copies.some((c) => c.id === l.id));
+    const chosenOnes = found.filter((l) => !l.blocked && copies.some((c) => c.id === l.id));
     try { await navigator.clipboard.writeText([['Name', 'Phone', 'Email', 'Website', 'Address'], ...chosenOnes.map((l) => [nameOf(l), l.phone, l.email, l.website, l.location])].map((r) => r.map(cell).join('\t')).join('\n')); say(`Copied ${chosenOnes.length} ${chosenOnes.length === 1 ? 'contact' : 'contacts'}. Paste them into a spreadsheet.`); } catch { say('Copying is blocked here.', true); }
   };
   const assign = async () => { if ((await run({ type: 'assign', key: newKey(), eventIds: give.map((l) => l.id), to })).ok) { setChosen([]); setTo(''); } };
