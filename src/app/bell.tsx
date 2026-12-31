@@ -32,7 +32,7 @@ export function Bell() {
     <button className="btn icon bellbtn" aria-expanded={open} aria-label={`Notifications${unread ? `, ${unread} new` : ''}`} onClick={() => setOpen(!open)}><BellIcon aria-hidden className="i" />{unread > 0 && <span className="belln" aria-hidden>{unread > 99 ? '99+' : unread}</span>}</button>
     {open && <section className="bellbox" aria-label="Notifications">
       <header><h2>Notifications</h2>{unread > 0 && <button className="btn small quiet" onClick={() => read()}>Mark all read</button>}<button className="btn icon small bellshut" aria-label="Close notifications" onClick={shut}><X aria-hidden className="i" /></button></header>
-      <div className="belllist">{items ? items.length ? split(items).map(([name, list]) => <div key={name}><h3>{name}</h3><ul>{list.map(row)}</ul></div>) : <p className="bellnone">Nothing yet</p> : failed ? <p className="bellnone">Could not read this. <button className="link" onClick={load}>Try again</button></p> : <Bones shape="notes" what="your notifications" />}</div>
+      <div className="belllist">{items ? items.length ? split(items).map(([name, list]) => <div key={name}><h3>{name}</h3><ul>{list.map(row)}</ul></div>) : <p className="bellnone">Nothing yet. New enquiries, answers and late payments show up here.</p> : failed ? <p className="bellnone">Could not read this. <button className="link" onClick={load}>Try again</button></p> : <Bones shape="notes" what="your notifications" />}</div>
       <footer><a className="btn quiet" href={href('settings', 'alerts')} onClick={() => setOpen(false)}><SlidersHorizontal aria-hidden className="i" />Choose what you get</a></footer>
     </section>}
   </div>;

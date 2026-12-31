@@ -36,11 +36,11 @@ export function OwnCalendar() {
   return <section className="owncal" aria-label="Your own calendar">
     <p><strong>See when you are busy.</strong> Connect your own calendar, and each day shows the times you are not free.</p>
     <button type="button" className="btn small" onClick={() => setOpen(true)}>Connect my calendar</button>
-    <dialog ref={box} className="form" aria-labelledby="owncaltitle" onClose={shut} onClick={(e) => { if (e.target === box.current) shut(); }}>{open && <div className="inner"><header><h2 id="owncaltitle">Connect my calendar</h2><button type="button" className="btn icon" aria-label="Close this form" onClick={shut}><X aria-hidden className="i" /></button></header>
-    <form onSubmit={(e) => { e.preventDefault(); void act(() => put<Own>('/own-calendar', { link }), 'Your own calendar is connected.'); }}>
+    <dialog ref={box} className="form" aria-labelledby="owncaltitle" onClose={shut} onClick={(e) => { if (e.target === box.current) shut(); }}><div className="inner"><header><h2 id="owncaltitle">Connect my calendar</h2><button type="button" className="btn icon" aria-label="Close this form" onClick={shut}><X aria-hidden className="i" /></button></header>
+    <form onSubmit={(e) => { e.preventDefault(); void act(() => put<Own>('/own-calendar', { link }), 'Your own calendar is connected.'); }}><div className="mid">
       <Field label="Private link to your calendar" error={error} hint="In Google Calendar: Settings, your calendar, “Secret address in iCal format”. In Outlook: Settings, Calendar, Shared calendars, Publish a calendar, the ICS link.">{(a) => <input {...a} type="url" inputMode="url" autoComplete="off" spellCheck={false} required minLength={8} maxLength={2000} placeholder="https://" value={link} onChange={(e) => setLink(e.target.value)} />}</Field>
       <p className="hint">Only the start and the end of each entry are read. Never what it is called, where it is or who is in it. Only you see your busy times, and you can disconnect at any time.</p>
-      <p className="acts"><button className="btn main" disabled={busy || !link.trim()}>{busy ? 'Reading it' : 'Connect'}</button><button type="button" className="btn quiet" onClick={shut}>Cancel</button></p>
-    </form></div>}</dialog>
+      </div><p className="acts"><button className="btn main" disabled={busy || !link.trim()}>{busy ? 'Reading it' : 'Connect'}</button><button type="button" className="btn quiet" onClick={shut}>Cancel</button></p>
+    </form></div></dialog>
   </section>;
 }

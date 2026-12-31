@@ -21,8 +21,6 @@ import { turnOf } from './core/motion.ts';
 import { Closing, GATES, Gate, Invite } from './pages/Gate.tsx';
 import { Onboarding } from './pages/Onboarding.tsx';
 import './app/app.css';
-// The look somebody chose on this device, set before anything is drawn. The public form does not load this file and stays light.
-document.documentElement.dataset.theme = localStorage.getItem('theme') === 'dark' ? 'dark' : 'light';
 import './app/stage2.css';
 import './app/work.css';
 import './app/look.css';
@@ -77,7 +75,7 @@ function App({ chat, show }: { chat: boolean; show: (on: boolean) => void }) {
   const link = ([id, label, I]: [string, string, LucideIcon], brief = false) => <a key={id} href={href(id)} aria-current={here === id ? 'page' : undefined} onClick={() => { if (route.page === id && !route.id) focusOn('h1'); }}><I aria-hidden className="i" /><span>{(brief && BRIEF[id]) || label}</span>{counts[id] > 0 && <b key={counts[id]} aria-label={`${counts[id]} waiting`}>{counts[id]}</b>}</a>;
   const place = NAV.flat().find(([id]) => id === here)?.[1] ?? TITLES[here] ?? TITLES[route.page] ?? '';
   const places = tabs && <nav className="places" aria-label={`In ${NAV.flat().find((x) => x[0] === here)![1]}`}>{tabs.map(([id, label]) => <a key={id} href={href(id)} aria-current={route.page === id ? 'page' : undefined}>{label}</a>)}</nav>;
-  const page = <main key={`${route.page}/${['inbox', 'settings'].includes(route.page) ? '' : route.id ?? ''}`}><PausedNote page={route.page} /><Sub.Provider value={places}>{route.page === 'more' ? <More find={find} /> : Page ? <Suspense fallback={<PageBones page={route.page} title={TITLES[route.page]} head={<Head title={TITLES[route.page]} />} tabs={places} month={kept.get('c:as') === 'month'} />}><Page /></Suspense> : <div className="page lost"><Lost /><h1 tabIndex={-1}>Page not found</h1><a className="btn" href={href(START)}>Go to {TITLES[START]}</a></div>}</Sub.Provider></main>;
+  const page = <main key={`${route.page}/${['inbox', 'settings'].includes(route.page) ? '' : route.id ?? ''}`}><PausedNote page={route.page} /><Sub.Provider value={places}>{route.page === 'more' ? <More find={find} /> : Page ? <Suspense fallback={<PageBones page={route.page} title={TITLES[route.page]} head={<Head title={route.page === 'leads' ? 'People' : TITLES[route.page]} sub=" " />} tabs={places} month={kept.get('c:as') === 'month'} />}><Page /></Suspense> : <div className="page lost"><Lost /><h1 tabIndex={-1}>Page not found</h1><a className="btn" href={href(START)}>Go to {TITLES[START]}</a></div>}</Sub.Provider></main>;
   // What Wayland did by itself opens in its panel, beside whatever page is open.
   const did = () => { kept.set('chat:tab', 'did'); dispatchEvent(new Event('agent-open')); dispatchEvent(new Event('agent-did')); };
   return <div className="stage">

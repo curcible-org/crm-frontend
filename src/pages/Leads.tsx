@@ -29,7 +29,7 @@ function Quick({ l }: { l: Lead }) {
   const { state, open, go } = useStore(), row = l.row, e = row?.event, id = l.open;
   if (!row || !e || !id) return null;
   const phone = phoneToCall(state, row);
-  return <span className="quick" onClick={(x) => x.stopPropagation()}>
+  return <span className="rowdo" onClick={(x) => x.stopPropagation()}>
     {!row.blocked && e.stage !== 'booked' && <button type="button" tabIndex={-1} title="Answer" aria-label={`Answer ${l.name}`} onClick={() => { go('record', id); focusOn('.next h2'); }}><Reply aria-hidden className="i" /></button>}
     <button type="button" tabIndex={-1} title="Remind me" aria-label={`Set a reminder about ${l.name}`} onClick={() => open('remind', row)}><Bell aria-hidden className="i" /></button>
     {digits(phone).length === 10 && <a tabIndex={-1} title={`Call ${phone}`} aria-label={`Call ${l.name}`} href={`tel:+1${digits(phone)}`}><Phone aria-hidden className="i" /></a>}

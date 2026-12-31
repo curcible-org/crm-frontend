@@ -5,6 +5,7 @@ import { get, post, said } from './api.ts';
 import { useStore } from './store.tsx';
 import { Bones } from './bones.tsx';
 import { askAgain } from './notices.ts';
+import { LEAVES } from './forms.tsx';
 
 const able = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const device = async () => (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
@@ -29,9 +30,9 @@ export function OfferAlerts({ page }: { page: string }) {
   }, [page === 'settings']);
   useEffect(() => { const d = box.current; if (key && d && !d.open) d.showModal(); }, [key]);
   if (!key) return null;
-  const no = () => { later(); setKey(''); };
-  const on = async () => { setBusy(true); try { say(await turnOn(key)); setKey(''); } catch (e) { setBlocked(e instanceof Error && e.message ? e.message : said(e)); } finally { setBusy(false); } };
-  return <dialog ref={box} className="form offer" aria-labelledby="offer-t" onClose={no} onClick={(e) => { if (e.target === box.current) no(); }}><div className="inner">
+  const no = () => box.current?.close();
+  const on = async () => { setBusy(true); try { say(await turnOn(key)); no(); } catch (e) { setBlocked(e instanceof Error && e.message ? e.message : said(e)); } finally { setBusy(false); } };
+  return <dialog ref={box} className="form offer" aria-labelledby="offer-t" onClose={() => { later(); setTimeout(() => setKey(''), LEAVES); }} onClick={(e) => { if (e.target === box.current) no(); }}><div className="inner">
     <span className="offerpic"><BellRing aria-hidden className="i" /></span><h2 id="offer-t">Never miss an enquiry</h2><p role="status">{blocked || 'Get an alert on this device when somebody writes.'}</p>
     <button className="btn main" disabled={busy} onClick={() => void on()}>{blocked ? 'Try again' : 'Turn on alerts'}</button><button className="btn quiet" onClick={no}>Not now</button></div></dialog>;
 }

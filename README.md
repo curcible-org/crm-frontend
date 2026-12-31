@@ -1,7 +1,7 @@
 # CRM frontend
 
 The pages of the studio CRM. What they must do and what is left is in [docs/PRD.md](docs/PRD.md). Everything about a studio comes from the backend, and changes are saved there.
-The look is the one from `CRM/crm-design-v3`.
+The look and how to add to it is in [docs/DESIGN.md](docs/DESIGN.md). Read it before drawing or building a screen.
 
 ```bash
 npm install

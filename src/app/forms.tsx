@@ -1,5 +1,5 @@
 // Every form that changes a record, in one dialog. The daily work (write, send, remind) has its own place: NextStep.tsx.
-import { cloneElement, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { cloneElement, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Ban, Copy, Eye, Plus, TriangleAlert, X } from 'lucide-react';
 import { HEARD, NOW, aTrade, TODAY, addDays, longDate, shortDate, type Channel, type Task } from '../core/model.ts';
 import { TOMORROW, askOf, consequences, digits, labelOf, openTasks, owesAnswer, ownOf, type Command, type Row } from '../core/rules.ts';
@@ -46,8 +46,8 @@ export function Shell({ name, errors, command, submit, onSubmit, after, onCancel
   const { state, shut } = useStore(), ref = useErrorFocus(errors), will = after ?? (!isRemote(command) && RULES.has(command.type) ? willSay(consequences(state, command as Command)) : '');
   return (
     <form ref={ref} data-form={name} noValidate onSubmit={(e: FormEvent) => { e.preventDefault(); if (submit) onSubmit(); }}>
-      <FormError text={errors?.form} />{errors?.form === CONFLICT && row && <Changed id={row.id} />}{children}
-      {will && <p className="will"><strong>When you save:</strong> {will}</p>}
+      <div className="mid"><FormError text={errors?.form} />{errors?.form === CONFLICT && row && <Changed id={row.id} />}{children}
+      {will && <p className="will"><strong>When you save:</strong> {will}</p>}</div>
       <p className="acts">{submit && <button className="btn main" type="submit" disabled={busy}>{busy ? 'Saving' : submit}</button>}<button className="btn" type="button" onClick={() => { onCancel?.(); shut(); }}>{submit ? back : 'Close'}</button></p>
     </form>
   );
@@ -305,7 +305,23 @@ const TITLE: Record<FormId, string> = { eraseRecord: 'Delete this record', reply
 export const firstField = (d: HTMLElement) => { const all = [...d.querySelectorAll<HTMLInputElement>(':is(form, .pickone) :is(input, select, textarea)')].filter((x) => !x.disabled && !x.readOnly && x.offsetParent); return all.find((x) => x.type !== 'checkbox' && x.type !== 'radio' && !x.value) ?? all[0]; };
 /** A form always opens at its top. When its first empty field is further down, typing starts at the first field instead.
  *  A customer that is changed starts there too: an empty note is not what they came for. */
-const start = (d: HTMLDialogElement, change = false) => { const box = d.getBoundingClientRect(), first = firstField(d), seen = !change && (!first || first.getBoundingClientRect().bottom <= box.bottom); (seen ? first : d.querySelector<HTMLElement>(':is(form, .pickone) :is(input, select, textarea):not(:disabled)'))?.focus({ preventScroll: true }); d.scrollTop = 0; };
+const start = (d: HTMLDialogElement, change = false) => { const mid = d.querySelector('.mid') ?? d, box = mid.getBoundingClientRect(), first = firstField(d), seen = !change && (!first || first.getBoundingClientRect().bottom <= box.bottom); (seen ? first : d.querySelector<HTMLElement>(':is(form, .pickone) :is(input, select, textarea):not(:disabled)'))?.focus({ preventScroll: true }); mid.scrollTop = 0; };
+/** How long a dialog takes to leave, as in look.css. */
+export const LEAVES = 200;
+/** What a form showed stays in sight while its dialog leaves, as a still copy. The form itself is gone at once, with everything it kept. */
+function Stays({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current!, d = el.parentElement!, typed = (x: HTMLElement) => x.querySelectorAll<HTMLInputElement>('input:not([type=file]), select, textarea');
+    d.querySelectorAll(':scope > [inert]').forEach((x) => x.remove());
+    return () => {
+      const still = el.cloneNode(true) as HTMLElement, was = typed(el), top = el.querySelector('.mid')?.scrollTop ?? 0; still.inert = true;
+      typed(still).forEach((x, i) => { x.value = was[i].value; x.checked = was[i].checked; });
+      d.append(still); still.querySelector('.mid')?.scrollTo(0, top); setTimeout(() => still.remove(), LEAVES);
+    };
+  }, []);
+  return <div className="inner" ref={ref}>{children}</div>;
+}
 export function Forms() {
   const { form, shut, go, href, state } = useStore(), { leads } = useFound(), ref = useRef<HTMLDialogElement>(null), lead = leads?.find((l) => l.id === form?.leadId);
   // The record as it is now, not as it was when the form was opened.
@@ -314,9 +330,9 @@ export function Forms() {
   const done = (id?: string) => { const was = form!.id; shut(); if ((was === 'add' || was === 'take') && id) go('record', id); else if (was === 'customer' || was === 'merge') { const to = id ?? form!.contactId; if (to) go('customers', to); focusOn('h1'); } else if (was === 'message' && location.hash.startsWith('#/inbox')) go('inbox', id); else if (was === 'dismissLead' || was === 'deferLead') go('leads'); else if ((was === 'lose' || (was === 'cancel' && !id)) && location.hash.startsWith('#/record')) go('leads'); else focusOn(form!.row && location.hash.startsWith('#/pipeline') ? `.lanes a[href="${href('record', form!.row.id)}"]` : 'h1'); };
   return (
     <dialog ref={ref} className="form" aria-labelledby="formtitle" onClose={() => { if (!ref.current?.open) shut(); }} onClick={(e) => { if (e.target === ref.current) shut(); }}>
-      {form && <div className="inner"><header><h2 id="formtitle">{TITLE[form.id]}</h2><button className="btn icon" aria-label="Close this form" onClick={shut}><X aria-hidden className="i" /></button></header>
+      {form && <Stays><header><h2 id="formtitle">{TITLE[form.id]}</h2><button className="btn icon" aria-label="Close this form" onClick={shut}><X aria-hidden className="i" /></button></header>
         {row && <p className="about">{row.who}, {row.title.toLowerCase()}</p>}{lead && <p className="about">{leadName(lead)}</p>}{form.contactId && <p className="about">{customers(state).get(form.contactId)?.name}</p>}
-        {about && <p className="about">{about}</p>}{form.about ? form.id === 'eraseRecord' ? <EraseForm key={form.about.id} id={form.about.id} /> : form.id === 'steps' ? <StepsForm id={form.about.id} done={done} /> : form.id === 'plan' ? <PlanForm id={form.about.id} done={done} /> : form.id === 'crossOut' ? <CrossOut id={form.about.id} paymentId={form.about.paymentId!} done={done} /> : <PayForm key={form.id} id={form.about.id} kind={form.id === 'refund' ? 'refund' : 'payment'} done={done} /> : form.id === 'add' ? <Add key={form.contactId ?? ''} done={done} contactId={form.contactId} /> : form.id === 'customer' ? <CustomerForm id={form.contactId} done={done} /> : form.id === 'erase' ? <EraseForm key={form.contactId} id={form.contactId!} /> : form.id === 'merge' ? <MergeForm id={form.contactId!} done={done} /> : form.id === 'reply' ? <Reply row={row!} done={done} /> : form.id === 'message' ? <Message row={row} done={done} /> : form.leadId ? lead && (form.id === 'take' ? <Take lead={lead} done={done} /> : form.id === 'restrictLead' ? <RestrictLead lead={lead} done={done} /> : <LeadReason key={form.id} lead={lead} done={done} later={form.id === 'deferLead'} />) : form.id === 'note' ? <Note row={row!} done={done} /> : form.id === 'contact' ? <ContactForm row={row!} done={done} /> : form.id === 'book' || form.id === 'change' ? <Book key={form.id} row={row!} done={done} change={form.id === 'change'} /> : form.id === 'cancel' ? <Cancel row={row!} done={done} /> : form.id === 'details' ? <Details row={row!} done={done} /> : form.id === 'quote' ? <Quote row={row!} done={done} /> : form.id === 'remind' ? <Remind row={row!} done={done} /> : form.id === 'lose' ? <Lose row={row!} done={done} /> : form.id === 'restrict' ? <Restrict row={row!} done={done} />  : <Close row={row!} done={done} />}</div>}
+        {about && <p className="about">{about}</p>}{form.about ? form.id === 'eraseRecord' ? <EraseForm key={form.about.id} id={form.about.id} /> : form.id === 'steps' ? <StepsForm id={form.about.id} done={done} /> : form.id === 'plan' ? <PlanForm id={form.about.id} done={done} /> : form.id === 'crossOut' ? <CrossOut id={form.about.id} paymentId={form.about.paymentId!} done={done} /> : <PayForm key={form.id} id={form.about.id} kind={form.id === 'refund' ? 'refund' : 'payment'} done={done} /> : form.id === 'add' ? <Add key={form.contactId ?? ''} done={done} contactId={form.contactId} /> : form.id === 'customer' ? <CustomerForm id={form.contactId} done={done} /> : form.id === 'erase' ? <EraseForm key={form.contactId} id={form.contactId!} /> : form.id === 'merge' ? <MergeForm id={form.contactId!} done={done} /> : form.id === 'reply' ? <Reply row={row!} done={done} /> : form.id === 'message' ? <Message row={row} done={done} /> : form.leadId ? lead && (form.id === 'take' ? <Take lead={lead} done={done} /> : form.id === 'restrictLead' ? <RestrictLead lead={lead} done={done} /> : <LeadReason key={form.id} lead={lead} done={done} later={form.id === 'deferLead'} />) : form.id === 'note' ? <Note row={row!} done={done} /> : form.id === 'contact' ? <ContactForm row={row!} done={done} /> : form.id === 'book' || form.id === 'change' ? <Book key={form.id} row={row!} done={done} change={form.id === 'change'} /> : form.id === 'cancel' ? <Cancel row={row!} done={done} /> : form.id === 'details' ? <Details row={row!} done={done} /> : form.id === 'quote' ? <Quote row={row!} done={done} /> : form.id === 'remind' ? <Remind row={row!} done={done} /> : form.id === 'lose' ? <Lose row={row!} done={done} /> : form.id === 'restrict' ? <Restrict row={row!} done={done} />  : <Close row={row!} done={done} />}</Stays>}
     </dialog>
   );
 }

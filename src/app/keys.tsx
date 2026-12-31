@@ -39,6 +39,6 @@ export function Keys({ find }: { find: () => void }) {
     document.addEventListener('keydown', f); return () => { document.removeEventListener('keydown', f); clearTimeout(t); };
   }, []);
   return <dialog ref={box} className="form keysheet" aria-labelledby="keystitle" onClose={() => setHelp(false)} onClick={(e) => { if (e.target === box.current) setHelp(false); }}>{help && <div className="inner"><header><h2 id="keystitle">Keyboard shortcuts</h2><button type="button" className="btn icon" aria-label="Close this list" onClick={() => setHelp(false)}><X aria-hidden className="i" /></button></header>
-    <div className="keycols">{SHEET.map(([title, keys]) => <section key={title}><h3>{title}</h3><dl>{keys.map(([k, does]) => <div key={k}><dt>{k.split(' ').map((x, i) => (x === 'then' || x === 'or' ? <span key={i}>{x}</span> : <kbd key={i}>{x}</kbd>))}</dt><dd>{does}</dd></div>)}</dl></section>)}</div>
-    <p className="hint">These rest while you type in a box or a form is open.</p></div>}</dialog>;
+    <div className="mid"><div className="keycols">{SHEET.map(([title, keys]) => <section key={title}><h3>{title}</h3><dl>{keys.map(([k, does]) => <div key={k}><dt>{k.split(' ').map((x, i) => (x === 'then' || x === 'or' ? <span key={i}>{x}</span> : <kbd key={i}>{x}</kbd>))}</dt><dd>{does}</dd></div>)}</dl></section>)}</div>
+    <p className="hint">These rest while you type in a box or a form is open.</p></div></div>}</dialog>;
 }

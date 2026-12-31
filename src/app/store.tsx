@@ -103,25 +103,27 @@ export const hasDraft = (kept: Map<string, unknown>, s: Studio, row: Row) => { c
 
 /** Puts the assistant's draft into the reply to this customer, where a person reads it before anything is copied or sent. Gives back what restores the words that were there. */
 export function fillWords(kept: Map<string, unknown>, s: Studio, row: Row, text: string) {
-  const e = row.event!, step = `${row.id}:${row.task?.id}:step`, now = { [`${row.id}:words`]: { ...wordsFor(kept, s, row), text }, [`${row.id}:tpl`]: text, [`${row.id}:to`]: JSON.stringify([e.channel, e.address, row.who]), [step]: 1 }, was = Object.keys(now).map((k) => [k, kept.get(k)] as const);
+  const e = row.event!, step = `${row.id}:${row.task?.id}:step`, now = { [`${row.id}:words`]: { ...wordsFor(kept, s, row), text }, [`${row.id}:tpl`]: text, [`${row.id}:ai`]: true, [`${row.id}:to`]: JSON.stringify([e.channel, e.address, row.who]), [step]: 1 }, was = Object.keys(now).map((k) => [k, kept.get(k)] as const);
   for (const [k, v] of Object.entries(now)) kept.set(k, v);
   return () => { for (const [k, v] of was) if (v === undefined) kept.delete(k); else kept.set(k, v); };
 }
 
 export function useWrite(row: Row) {
   const { state, say, kept, fresh, offline } = useStore(), e = row.event!, box = useRef<HTMLTextAreaElement>(null), [, again] = useState(0), subjectBox = useRef<HTMLInputElement>(null), at = (k: string) => `${row.id}:${k}`, put = (k: string, v: unknown) => { if (v === undefined) kept.delete(at(k)); else kept.set(at(k), v); };
-  const words = wordsFor(kept, state, row), text = words.text, setText = (t: string) => { bind(); kept.set(`${row.id}:words`, { ...words, text: t }); put('keptat', Date.now()); again((i) => i + 1); };
+  const words = wordsFor(kept, state, row), text = words.text, setText = (t: string) => { bind(); kept.set(at('ai'), !!t.trim() && wayland); kept.set(`${row.id}:words`, { ...words, text: t }); put('keptat', Date.now()); again((i) => i + 1); };
+  /** Wayland wrote these words. They stay its draft, also when a person changed some, until they are approved or written anew. */
+  const wayland = !!text.trim() && ((kept.get(at('ai')) as boolean | undefined) ?? !!state.drafts?.[row.id]);
   const subject = e.channel === 'email' ? (kept.get(at('subject')) as string | undefined) ?? null : null, setSubject = (t: string) => { bind(); put('subject', t); again((i) => i + 1); };
   // Words somebody typed, or took from a template, are for the person and address shown then. A change never carries them to another one by itself.
   const recipient = JSON.stringify([e.channel, e.address, row.who]), edited = words.text !== words.from || subject !== null, held = edited && kept.has(at('to')) && kept.get(at('to')) !== recipient;
   const bind = () => { if (!edited || !kept.has(at('to'))) kept.set(at('to'), recipient); };
-  const keepWords = () => { kept.set(at('to'), recipient); again((i) => i + 1); }, newWords = () => { for (const k of ['words', 'subject', 'tpl', 'to']) kept.delete(at(k)); again((i) => i + 1); };
+  const keepWords = () => { kept.set(at('to'), recipient); again((i) => i + 1); }, newWords = () => { for (const k of ['words', 'subject', 'tpl', 'ai', 'to']) kept.delete(at(k)); again((i) => i + 1); };
   /** Typed by a person: neither the prepared words nor a template that nobody changed. */
   const drafted = !!text && text === state.drafts?.[row.id]?.text, typed = !!text.trim() && text !== words.from && text !== kept.get(at('tpl')) && !drafted;
   /** Takes the words of a template. What was there can be brought back. */
-  const use = (t: string, title: string, told = 'Filled in from the template. Nothing is sent.') => {
-    const was = ['words', 'subject', 'tpl', 'to'].map((k) => [k, kept.get(at(k))] as const), set = (all: readonly (readonly [string, unknown])[]) => { for (const [k, v] of all) put(k, v); again((i) => i + 1); };
-    set([['words', { ...words, text: t }], ['subject', title || undefined], ['tpl', t], ['to', held ? kept.get(at('to')) : recipient]]); say(told, false, () => { set(was); box.current?.focus(); }); setTimeout(() => box.current?.focus(), 40);
+  const use = (t: string, title: string, told = 'Filled in from the template. Nothing is sent.', ai = false) => {
+    const was = ['words', 'subject', 'tpl', 'ai', 'to'].map((k) => [k, kept.get(at(k))] as const), set = (all: readonly (readonly [string, unknown])[]) => { for (const [k, v] of all) put(k, v); again((i) => i + 1); };
+    set([['words', { ...words, text: t }], ['subject', title || undefined], ['tpl', t], ['ai', ai], ['to', held ? kept.get(at('to')) : recipient]]); say(told, false, () => { set(was); box.current?.focus(); }); setTimeout(() => box.current?.focus(), 40);
   };
   const copySubject = async () => { const gap = GAP.exec(subject ?? ''); if (gap) { subjectBox.current?.focus(); subjectBox.current?.setSelectionRange(gap.index, gap.index + gap[0].length); say('First write over the part in brackets.', true); } else await copy(subject ?? ''); };
   const problems = e.channel === 'public' ? publicTextProblems(state, text) : [];
@@ -152,12 +154,12 @@ export function useWrite(row: Row) {
   const sendable = !offline && kept.has(at('for')) && kept.get(at('for')) === contactBasis(state, row.id);
   const toggle = (ask: string) => setText(text.includes(ask) ? text.replace(` ${ask}`, '').replace(ask, '').trim() : `${text.trimEnd()} ${ask}`);
   const hint = GAP.test(text) ? 'Fill in the part in brackets.' : undefined;
-  return { held, keepWords, newWords, sendable, byHand: !!kept.get(`${row.id}:byhand`), subject, setSubject, subjectBox, copySubject, typed, drafted, use, e, hint, box, text, setText, /** when the changed words were last kept, while they differ from what was prepared */ keptAt: text !== words.from ? (kept.get(at('keptat')) as number | undefined) : undefined, problems, unready, problem: problems.length ? `Take out ${problems.join(' and ')} before you copy. Anyone can read this reply.` : undefined, copy, toggle };
+  return { held, keepWords, newWords, sendable, byHand: !!kept.get(`${row.id}:byhand`), subject, setSubject, subjectBox, copySubject, typed, drafted, wayland, use, e, hint, box, text, setText, /** when the changed words were last kept, while they differ from what was prepared */ keptAt: text !== words.from ? (kept.get(at('keptat')) as number | undefined) : undefined, problems, unready, problem: problems.length ? `Take out ${problems.join(' and ')} before you copy. Anyone can read this reply.` : undefined, copy, toggle };
 }
 /** Answers typed while talking. They wait here until the call or the reply is saved, and are saved with it. */
 export const useAnswers = (row: Row) => useKept<Record<string, string>>(`${row.id}:learn`, {});
 export function useLog(row: Row, onDone: (id?: string) => void) {
-  const { state, kept } = useStore(), e = row.event!, p = `${row.id}:log:`, f = useForm(p, (id) => { for (const k of ['learn', 'words', 'copied', 'subject', 'tpl', 'to']) kept.delete(`${row.id}:${k}`); onDone(id); }), answers = useAnswers(row), [learned] = answers;
+  const { state, kept } = useStore(), e = row.event!, p = `${row.id}:log:`, f = useForm(p, (id) => { for (const k of ['learn', 'words', 'copied', 'subject', 'tpl', 'ai', 'to']) kept.delete(`${row.id}:${k}`); onDone(id); }), answers = useAnswers(row), [learned] = answers;
   // The time is "just now" until somebody changes it, or until it is first sent.
   const [set, setAt] = useKept(`${p}at`, ''), at = set || NOW, [plan, setPlan] = useKept<'on' | 'none'>(`${p}plan`, 'on'), [on, setOn] = useKept(`${p}on`, TOMORROW), [none, setNone] = useKept(`${p}none`, '');
   const command: CrmCommand = { type: 'logContact', learned, key: f.key, eventId: e.id, channel: e.channel, at, confirmed: true, next: plan === 'on' ? { on } : { none } };

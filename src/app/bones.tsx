@@ -45,7 +45,7 @@ const DRAW: Record<Shape, () => ReactNode> = {
   // A part of a page that reads by itself: a short list, or a few boxes to fill in with their button
   few: () => <div className="bonecol wide">{times(3, (i) => <span className="bonecol" key={i}><B w={W[i]} h={16} /><B w={W[i + 2]} /></span>)}</div>,
   // The list under the bell
-  notes: () => <div className="bonerows">{times(5, (i) => <div className="boneitem" key={i}><B c="round" w={36} h={36} />{lines(i)}</div>)}</div>,
+  notes: () => <div className="bonerows">{times(5, (i) => <div className="boneitem" key={i}><B c="round" w={40} h={40} />{lines(i)}</div>)}</div>,
   // One step of several: its heading, what it says, its button and a hint
   step: () => <div className="bonecol wide"><B w={160} h={24} /><span className="bonecol"><B /><B w="70%" /></span><B c="pill" w={160} h={40} /><B w="60%" /></div>,
   form: () => <div className="bonecol wide">{times(2, (i) => <span className="bonecol" key={i}><B w={120 + i * 48} /><B h={40} /></span>)}<B c="pill" w={128} h={40} /></div>,
