@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 /** What stands in a page's place while it is on its way: grey shapes inside the page's own containers, so the page keeps its form and nothing jumps when the real parts arrive. */
-export type Shape = 'rows' | 'today' | 'inbox' | 'cards' | 'table' | 'board' | 'week' | 'month' | 'due' | 'reports' | 'settings' | 'record' | 'person' | 'line';
+export type Shape = 'rows' | 'today' | 'inbox' | 'cards' | 'table' | 'board' | 'week' | 'month' | 'due' | 'reports' | 'settings' | 'record' | 'person' | 'line' | 'few' | 'form' | 'step';
 
 const B = ({ w, h, c }: { w?: number | string; h?: number; c?: string }) => <i className={c ? `bone ${c}` : 'bone'} style={{ width: w, height: h }} />;
 const times = (n: number, f: (i: number) => ReactNode) => Array.from({ length: n }, (_, i) => f(i));
@@ -42,6 +42,11 @@ const DRAW: Record<Shape, () => ReactNode> = {
   record: () => <><header className="pvhead"><B c="round" w={48} h={48} /><span className="bonecol"><B w={200} h={24} /><B w={260} /></span></header>{person}</>,
   person: () => person,
   line: () => <B c="pill" h={40} />,
+  // A part of a page that reads by itself: a short list, or a few boxes to fill in with their button
+  few: () => <div className="bonecol wide">{times(3, (i) => <span className="bonecol" key={i}><B w={W[i]} h={16} /><B w={W[i + 2]} /></span>)}</div>,
+  // One step of several: its heading, what it says, its button and a hint
+  step: () => <div className="bonecol wide"><B w={160} h={24} /><span className="bonecol"><B /><B w="70%" /></span><B c="pill" w={160} h={40} /><B w="60%" /></div>,
+  form: () => <div className="bonecol wide">{times(2, (i) => <span className="bonecol" key={i}><B w={120 + i * 48} /><B h={40} /></span>)}<B c="pill" w={128} h={40} /></div>,
 };
 
 /** `what` is said to a screen reader once. Without it the shapes are decoration beside another status. */
@@ -56,9 +61,10 @@ const PAGE: Record<string, [Shape, string, boolean?]> = { followups: ['due', 'fo
 export function PageBones({ page, title, head, tabs, month }: { page: string; title: string; head: ReactNode; tabs?: ReactNode; month?: boolean }) {
   const what = title.toLowerCase(), h1 = <h1 className="sr" tabIndex={-1}>{title}</h1>;
   if (page === 'today') return <div className="page today">{h1}<header className="dayhead"><div aria-hidden><B w={152} h={16} /><B w={280} h={32} /></div>{tabs && <div className="acts">{tabs}</div>}</header><Bones shape="today" what={what} /></div>;
-  if (page === 'inbox') return <div className="inbox"><section className="talks">{head}{TABS}<div className="find" aria-hidden><B c="pill" h={40} /></div><Bones shape="inbox" what={what} /></section><section className="rec"><div className="page record"><Bones shape="record" /></div></section></div>;
+  if (page === 'inbox') return <div className="inbox"><section className="talks">{head}{TABS}<div className="find" aria-hidden><B c="pill" h={40} /></div><Bones shape="inbox" what={what} /></section><section className="rec wait"><div className="page record"><Bones shape="record" /></div></section></div>;
   if (page === 'record') return <div className="page record">{h1}<Bones shape="record" what={what} /></div>;
   if (page === 'finder') return <div className="page finder">{head}<div aria-hidden><B h={40} /></div><section className="card allleads"><header className="cardhead" aria-hidden><B w={96} h={24} /></header>{TABS}<Bones what={what} /></section></div>;
+  if (page === 'import') return <div className="page importing">{head}<Bones shape="step" what={what} /></div>;
   const [shape, cls, tools] = PAGE[page] ?? ['rows', ''];
   return <div className={`page ${cls}`}>{head}{tools && TABS}{tools && TOOLS}<Bones shape={page === 'leads' && localStorage.getItem('people.look') === 'list' ? 'table' : page === 'calendar' && month ? 'month' : shape} what={what} /></div>;
 }

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { BellOff, BellRing } from 'lucide-react';
 import { get, post, said } from './api.ts';
 import { useStore } from './store.tsx';
+import { Bones } from './bones.tsx';
 
 const able = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const device = async () => (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
@@ -20,7 +21,7 @@ export function PhoneAlerts() {
   const phone = /iPhone|iPad/.test(navigator.userAgent), standing = matchMedia('(display-mode: standalone)').matches;
   return <>
     <p>An alert when a new enquiry or an answer by email comes in. It only says that something is waiting, never who wrote.</p>
-    {!data ? failed ? <p>Could not read this. <button className="link" onClick={load}>Try again</button></p> : <p role="status">Reading your alerts</p> : !data.key ? <p className="note" role="status">Alerts are not set up on this server yet.</p>
+    {!data ? failed ? <p>Could not read this. <button className="link" onClick={load}>Try again</button></p> : <Bones shape="form" what="your alerts" /> : !data.key ? <p className="note" role="status">Alerts are not set up on this server yet.</p>
       : !able() ? <p className="note" role="status">{phone && !standing ? 'On an iPhone or iPad, add the app to your home screen first and open it from there.' : 'This browser cannot get alerts.'}</p>
       : <p className="acts">{here ? <button className="btn" disabled={busy} onClick={() => void off(false)}><BellOff aria-hidden className="i" />Switch off on this device</button> : <button className="btn main" disabled={busy} onClick={() => void on()}><BellRing aria-hidden className="i" />Switch on for this device</button>}{data.devices > (here ? 1 : 0) && <button className="btn" disabled={busy} onClick={() => void off(true)}>Switch off everywhere</button>}</p>}
     {!standing && <><h3>Put the app on your phone</h3><p>iPhone: open this page in Safari, press Share, then Add to Home Screen. Android: open the menu in Chrome, then Add to Home screen.</p></>}</>;

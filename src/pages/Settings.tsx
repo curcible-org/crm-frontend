@@ -25,6 +25,7 @@ import { PhoneAlerts } from '../app/alerts.tsx';
 import { Alone, EmailSettings, Problems } from '../app/mail.tsx';
 import { LeadKey, Setup, SetupLine } from '../app/setup.tsx';
 import { useForm, useKept, useStore } from '../app/store.tsx';
+import { Bones } from '../app/bones.tsx';
 
 /** Six places. Each is one page with its sections under one another; a section's own address opens its place with that section in sight. */
 const GROUPS = [
@@ -85,7 +86,7 @@ interface Connection { name: string; connected: boolean; /** missing from an old
 function Connections() {
   const [list, setList] = useState<Connection[] | null>(null), [failed, setFailed] = useState(false), load = () => { setFailed(false); get<Connection[]>('/connections').then(setList, () => setFailed(true)); };
   useEffect(load, []);
-  if (!list) return failed ? <p>Could not read this. <button className="link" onClick={load}>Try again</button></p> : <p role="status">Reading the connections</p>;
+  if (!list) return failed ? <p>Could not read this. <button className="link" onClick={load}>Try again</button></p> : <Bones shape="few" what="the connections" />;
   return <ul className="people">{list.map((c) => <li key={c.name}><strong>{c.connected ? <Plug aria-hidden className="i" /> : <Unplug aria-hidden className="i" />}{c.name}</strong><span>{c.paid === undefined ? '' : c.paid ? 'Paid, counts towards the monthly allowance' : 'Free'}</span><span>{c.connected ? 'Connected' : 'Not connected'}</span></li>)}</ul>;
 }
 interface Area { city: string; far: string; /** the miles it stands for, until another number is typed */ was?: number }
@@ -120,7 +121,7 @@ function Team({ owner }: { owner: boolean }) {
   const load = async () => { try { setData(await get('/team')); setFailed(false); } catch { setFailed(true); } };
   useEffect(() => { void load(); }, []);
   const going = useRef(false), act = async (f: () => Promise<string>) => { if (going.current) return; going.current = true; setBusy(true); try { say(await f()); setSure(''); await load(); refresh(); } catch (e) { say(said(e), true); } finally { going.current = false; setBusy(false); } };
-  if (!data) return failed ? <Empty title="Could not read the team" action={<button className="btn" onClick={() => void load()}>Try again</button>} /> : <p role="status">Reading the team</p>;
+  if (!data) return failed ? <Empty title="Could not read the team" action={<button className="btn" onClick={() => void load()}>Try again</button>} /> : <Bones shape="few" what="the team" />;
   const owners = data.members.filter((m) => m.role === 'owner' && m.signs_in).length, jobs = (m: Member) => leadsFor(state).filter((l) => l.row?.event && l.stage !== 'Booked' && l.row.event.owner && (state.looksAfter[l.id] ?? 'you') === m.id).length;
   const copy = async () => { try { await navigator.clipboard.writeText(link!.link); say('Copied. Send it yourself.'); } catch { say('Copying is blocked here. Select the link and copy it.', true); } };
   return <><ul className="people team">{data.members.map((m) => { const n = jobs(m), last = m.role === 'owner' && m.signs_in && owners < 2; return <li key={m.id}><strong>{m.name}{m.id === 'you' && ' (you)'}</strong><span>{[/^(owner|member)$/i.test(m.role_title ?? '') && m.signs_in ? '' : m.role_title, m.signs_in ? (m.role === 'owner' ? 'Owner' : 'Member') : 'Does not sign in', m.shoots ? 'takes jobs' : ''].filter(Boolean).join(', ')}. {n} open {n === 1 ? 'enquiry' : 'enquiries'}</span>

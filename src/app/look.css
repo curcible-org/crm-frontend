@@ -498,8 +498,10 @@ input.sr:nth-child(n):nth-child(n) { width: 1px; min-height: 0; padding: 0; bord
 /* ===== 14 Bones: grey shapes where a page's parts will be. Each page draws its own inside its real containers (src/app/bones.tsx), so nothing jumps when the parts arrive. ===== */
 .bone { display: block; flex: none; width: 100%; max-width: 100%; height: 16px; border-radius: 8px; background: color-mix(in oklab, var(--ink) 10%, transparent); }
 .bone.round { border-radius: 50%; } .bone.pill { border-radius: 999px; } .bone.soft { border-radius: 16px; background: color-mix(in oklab, var(--ink) 6%, transparent); } .bone.right { margin-left: auto; } .bone.fit { flex: 0 1 auto; }
-.bonecol { display: grid; gap: 8px; flex: 1; min-width: 0; align-content: start; } .bonerow { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.bonecol { display: grid; gap: 8px; flex: 1; min-width: 0; align-content: start; } .bonecol.wide { gap: 16px; padding: 8px 0; max-width: 560px; } .bonerow { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .boneitem { display: flex; gap: 12px; align-items: flex-start; padding: 16px; } .bonepad { display: grid; gap: 16px; align-content: start; padding: 16px; }
 .allleads > .bones { padding: 0 8px 16px; }
+/* Where the Inbox is one column, only the list waits: nobody is open yet. */
+@container stage (max-width: 900px) { .inbox > .rec.wait { display: none; } }
 /* Not at once: a page that is there within a moment never shows them. */
 @media (prefers-reduced-motion: no-preference) { .bones { animation: bonesin .2s .12s backwards; } .bone { animation: wait .8s ease-in-out infinite alternate; } @keyframes bonesin { from { opacity: 0; } } }

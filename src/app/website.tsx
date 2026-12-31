@@ -10,6 +10,7 @@ import { Field, FormError, Tick } from './forms.tsx';
 import { useSave } from './save.ts';
 import { studioTime, whenAt } from './session.ts';
 import { BY, focusOn, useKept, useStore } from './store.tsx';
+import { Bones } from './bones.tsx';
 
 export interface WebForm { on: boolean; link: string | null; frame_code: string | null; welcome: string; thanks: string; ask: string[]; privacy_url: string | null; elsewhere: string; sites: string[]; calls?: Calls | null; last_enquiry_at: string | null; limited_at: string | null; held: number }
 export interface Held { id: string; at: string; name: string; words: string; why: string[]; kind: string; day: string; place: string; reply_by: Channel; address: string; other?: string | null; heard?: string | null }
@@ -23,7 +24,7 @@ export function useCopy() { const { say } = useStore(); return async (text: stri
 export function Website() {
   const [data, setData] = useState<WebForm | null>(null), [failed, setFailed] = useState(false), load = () => { setFailed(false); get<WebForm>('/form').then(setData, () => setFailed(true)); };
   useEffect(load, []);
-  if (!data) return failed ? <p>Could not read this. <button className="link" onClick={load}>Try again</button></p> : <p role="status">Reading the form</p>;
+  if (!data) return failed ? <p>Could not read this. <button className="link" onClick={load}>Try again</button></p> : <Bones shape="form" what="the form" />;
   return <WebsiteForm data={data} set={setData} />;
 }
 /** Staff alerts about enquiries that are late, failed or uncertain. The enquiries themselves are saved. */

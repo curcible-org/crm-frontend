@@ -11,6 +11,7 @@ import { Seg } from './parts.tsx';
 import { useSave } from './save.ts';
 import { useAgent, whenAt } from './session.ts';
 import { focusOn, useKept, useStore, type useWrite } from './store.tsx';
+import { Bones } from './bones.tsx';
 
 const at = (id: string, x: string) => `/records/${encodeURIComponent(id)}/${x}`;
 export interface Sent { id: string; at: string; by: string; to: string; subject: string; state: 'sending' | 'sent' | 'unknown' | 'returned' | 'failed'; text?: string }
@@ -87,7 +88,7 @@ export function PausedNote({ page }: { page: string }) {
 export const HOSTS = { private: ['Private Email', 'mail.privateemail.com', 'mail.privateemail.com'], gmail: ['Gmail', 'imap.gmail.com', 'smtp.gmail.com'], other: ['Other', '', ''] } as const;
 export function EmailSettings({ owner }: { owner: boolean }) {
   const { say } = useStore(), agent = useAgent(), { box, failed, read, set } = useBox(), [busy, setBusy] = useState(false), [sure, setSure] = useState(false), [change, setChange] = useState(false);
-  if (!box) return failed ? <p>Could not read this. <button className="link" onClick={read}>Try again</button></p> : <p role="status">Reading the mailbox</p>;
+  if (!box) return failed ? <p>Could not read this. <button className="link" onClick={read}>Try again</button></p> : <Bones shape="form" what="the mailbox" />;
   const act = async (f: () => Promise<Box>, words: string) => { setBusy(true); try { set(await f()); say(words); setSure(false); } catch (e) { say(said(e), true); } finally { setBusy(false); } };
   return <>
     <p className={box.error || box.paused ? 'note care' : box.connected ? 'note' : undefined} role="status"><span>{!box.connected ? 'No mailbox is connected. You copy each email and send it yourself.' : box.error ? `${box.address} does not work: ${box.error}` : `Emails go out from ${box.address}. ${box.last_read_at ? `Answers were last read ${whenAt(box.last_read_at)}.` : 'Answers are read every two minutes.'}`}</span></p>
@@ -106,7 +107,7 @@ export function EmailSettings({ owner }: { owner: boolean }) {
 export function Alone({ owner }: { owner: boolean }) {
   const { say, href } = useStore(), agent = useAgent(), { box, failed, read, set } = useBox(), { searches } = useFound(), [busy, setBusy] = useState(false), runs = (searches?.saved ?? []).filter((s) => s.every !== 'off');
   useEffect(() => { void loadSearches(); }, []);
-  if (!box) return failed ? <p>Could not read this. <button className="link" onClick={read}>Try again</button></p> : <p role="status">Reading the switches</p>;
+  if (!box) return failed ? <p>Could not read this. <button className="link" onClick={read}>Try again</button></p> : <Bones shape="few" what="the switches" />;
   const act = async (f: () => Promise<unknown>, said_: string) => { setBusy(true); try { const b = await f(); if (b && typeof b === 'object' && 'draft_on' in b) set(b as Box); else await loadSearches(); say(said_); } catch (e) { say(said(e), true); } finally { setBusy(false); } };
   const row = (what: string, on: boolean, does: string, f: () => Promise<unknown>, can = true) => <li key={what}><strong>{what}</strong><span>{on ? 'On. ' : 'Off. '}{does}{!can && !on && ' Needs a mailbox.'}</span>{owner && <button className="btn small" disabled={busy || (!can && !on)} aria-pressed={on} aria-label={`${on ? 'Turn off' : 'Turn on'}: ${what}`} onClick={() => void act(f, `${what}: ${on ? 'off' : 'on'}.`)}>{on ? 'Turn off' : 'Turn on'}</button>}</li>;
   return <>

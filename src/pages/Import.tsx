@@ -8,6 +8,7 @@ import { Field, FormError, useErrorFocus } from '../app/forms.tsx';
 import { Empty, Head, Pager } from '../app/parts.tsx';
 import { useMe } from '../app/session.ts';
 import { focusOn, useKept, useStore } from '../app/store.tsx';
+import { Bones } from '../app/bones.tsx';
 
 const STEPS = ['Choose a file', 'Say what the columns mean', 'Look at the result'], IMPORT = 'import:', next = () => focusOn('.importing h2');
 export function Import() {
@@ -22,7 +23,7 @@ export function Import() {
   return <div className="page importing">{back}<Head title="Import customers" sub={done ? undefined : 'Nothing is saved before the last step'} />
     {!done && <ol className="count" aria-label="Steps">{STEPS.map((x, i) => <li key={x} aria-current={step === i + 1 ? 'step' : undefined} className={step > i + 1 ? 'did' : ''}><span>{step > i + 1 ? <Check aria-hidden className="i" /> : i + 1}</span>{x}</li>)}</ol>}
     <FormError text={problem} />
-    {!ready ? <p role="status">Opening</p> : done ? <section><h2 tabIndex={-1}>{undone ? 'The import was undone' : `${people(done.added)} added`}</h2>{!undone && <p>{done.filled > 0 && `${people(done.filled)} on file got what was missing. `}{done.skipped > 0 && `${done.skipped} ${done.skipped === 1 ? 'row was' : 'rows were'} left out. `}Nobody was written to, and nothing was put on Today.</p>}<LastImport gone={() => setUndone(true)} /><p className="acts"><a className="btn main" href={href('customers')} onClick={() => { kept.set('c:list', 'none'); kept.set('c:q', ''); kept.set('c:page', 0); forget(); }}>{undone ? 'Go to Customers' : 'See them in Customers'}</a><button className="btn" onClick={() => void leave()}>Import another file</button></p></section>
+    {!ready ? <Bones shape="step" what="the import" /> : done ? <section><h2 tabIndex={-1}>{undone ? 'The import was undone' : `${people(done.added)} added`}</h2>{!undone && <p>{done.filled > 0 && `${people(done.filled)} on file got what was missing. `}{done.skipped > 0 && `${done.skipped} ${done.skipped === 1 ? 'row was' : 'rows were'} left out. `}Nobody was written to, and nothing was put on Today.</p>}<LastImport gone={() => setUndone(true)} /><p className="acts"><a className="btn main" href={href('customers')} onClick={() => { kept.set('c:list', 'none'); kept.set('c:q', ''); kept.set('c:page', 0); forget(); }}>{undone ? 'Go to Customers' : 'See them in Customers'}</a><button className="btn" onClick={() => void leave()}>Import another file</button></p></section>
       : step === 1 || !file ? <Choose done={(f) => { setFile(f); kept.set(`${IMPORT}columns`, f.guess); setProblem(''); setStep(2); next(); }} />
       : step === 2 ? <Columns file={file} gone={gone} leave={() => void leave()} done={() => { setStep(3); next(); }} /> : <Result file={file} gone={gone} leave={() => void leave()} back={() => { setStep(2); next(); }} done={(d) => { setDone(d); next(); }} />}</div>;
 }
