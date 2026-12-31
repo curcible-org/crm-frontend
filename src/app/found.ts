@@ -40,6 +40,13 @@ export async function loadLeads() {
     shown = turn; if (found.offline || !same(leads, found.leads)) set({ leads, offline: false });
   } catch { if (here === where && turn > shown) set({ offline: true }); }
 }
+/** A choice shows at once, before the server has it. An answer already on its way is older than the choice and is dropped. Returns the way back, for when the server says no. */
+export function mark(id: string, as: Partial<FoundLead>) {
+  const was = found.leads?.find((l) => l.id === id);
+  if (!was) return () => {};
+  shown = ++asked; set({ leads: found.leads!.map((l) => (l.id === id ? { ...l, ...as } : l)) });
+  return () => { if (found.leads) set({ leads: found.leads.map((l) => (l.id === id ? was : l)) }); };
+}
 /** The leads as the server has them now, or null when that cannot be known. */
 export const freshLeads = async () => { await loadLeads(); return found.offline ? null : found.leads; };
 let askedRuns = 0, shownRuns = 0;

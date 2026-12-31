@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { PASSWORD, makeApi } from '../dev/fake-api.ts';
 import { ApiError, get, post, setBase, setWorkspace } from '../src/app/api.ts';
-import { changed, foundNow, loadLeads, loadSearches, nextSearch, openFound, suggest, type Run, type Search } from '../src/app/found.ts';
+import { changed, foundNow, loadLeads, mark, loadSearches, nextSearch, openFound, suggest, type Run, type Search } from '../src/app/found.ts';
 import { counted } from '../src/core/model.ts';
 import { buildToday, topRow } from '../src/core/studio.ts';
 import { CONFLICT, Sync } from '../src/app/sync.ts';
@@ -163,6 +163,15 @@ test('a late answer never replaces a newer one, and an earlier one is still used
   await start(t); openFound('test-2'); t.after(() => openFound('')); const was = globalThis.fetch, let_ = [] as (() => void)[]; let n = 0; t.after(() => { globalThis.fetch = was; });
   globalThis.fetch = (async () => { const id = `l${++n}`; await new Promise<void>((f) => { let_.push(f); }); return new Response(JSON.stringify([{ id, name: id }]), { headers: { 'content-type': 'application/json' } }); }) as typeof fetch;
   const a = loadLeads(), b = loadLeads(), c = loadLeads(); while (let_.length < 3) await new Promise((f) => setTimeout(f)); let_[0](); await a; assert.equal(foundNow().leads![0].id, 'l1'); let_[2](); await c; let_[1](); await b; assert.equal(foundNow().leads![0].id, 'l3');
+});
+test('a choice on a lead shows at once, outlives an older answer, and can be taken back', async (t) => {
+  await start(t); openFound('test-3'); t.after(() => openFound('')); const was = globalThis.fetch; let let_ = () => {}; t.after(() => { globalThis.fetch = was; });
+  globalThis.fetch = (async () => new Response(JSON.stringify([{ id: 'l1', name: 'One', status: 'new' }, { id: 'l2', name: 'Two', status: 'new' }]), { headers: { 'content-type': 'application/json' } })) as typeof fetch;
+  await loadLeads(); const of = (id: string) => foundNow().leads!.find((l) => l.id === id)!.status;
+  globalThis.fetch = (async () => { await new Promise<void>((f) => { let_ = f; }); return new Response(JSON.stringify([{ id: 'l1', name: 'One', status: 'new' }, { id: 'l2', name: 'Two', status: 'new' }]), { headers: { 'content-type': 'application/json' } }); }) as typeof fetch;
+  const old = loadLeads(); await new Promise((f) => setTimeout(f)); const back = mark('l1', { status: 'dismissed' }); assert.equal(of('l1'), 'dismissed'); assert.equal(of('l2'), 'new');
+  let_(); await old; assert.equal(of('l1'), 'dismissed', 'an answer asked for before the choice does not bring the lead back');
+  back(); assert.equal(of('l1'), 'new'); mark('nobody', { status: 'taken' })(); assert.equal(foundNow().leads!.length, 2);
 });
 test('a search form that somebody has changed is known', () => {
   const kept = new Map<string, unknown>(), keys = ['city', 'kinds']; assert.equal(changed(kept, keys), false); suggest(kept, { city: 'Toronto', kinds: ['wedding'] }); assert.equal(changed(kept, keys), false);
