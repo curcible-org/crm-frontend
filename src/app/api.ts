@@ -51,6 +51,8 @@ export async function save(path: string, name: string, method = 'GET') {
 export const openAt = (lead: string, what: 'post' | 'profile' | 'chat') => `${base}/leads/${encodeURIComponent(lead)}/open/${what}`;
 export const get = <T>(path: string) => json<T>(path, 'GET');
 export const post = <T>(path: string, body: unknown = {}) => json<T>(path, 'POST', body);
+/** For the private audit: which customer is on the screen. All of them were read at once, so the server can't tell. */
+export const looked = (customer: string) => void post(`/customers/${encodeURIComponent(customer)}/opened`).catch(() => undefined);
 export const put = <T>(path: string, body: unknown) => json<T>(path, 'PUT', body);
 export const patch = <T>(path: string, body: unknown) => json<T>(path, 'PATCH', body);
 export const del = <T>(path: string) => json<T>(path, 'DELETE');

@@ -160,6 +160,8 @@ export function makeApi({ now = SAMPLE_NOW }: { now?: string } = {}) {
         setTimeout(() => add('Garden party in June', { score: 9, good_new: true, intent: 'asked', asked_in: 'post', ...worth(93, 'stated', 1800, 1800, 'They asked an hour ago and name a price.') }), 1500).unref();
         setTimeout(() => { add('Willow House', { score: 8, email: 'willow@example.com' }); Object.assign(r, { status: 'completed', finished_at: new Date().toISOString(), cost_usd: 0.22, new_leads: 2 }); r.progress = { stage: 'done', percent: 100 }; s.spent += 0.22; }, 9000).unref(); return { run_id: r.run_id };
       }
+      case 'POST /customers/:id': if (path.endsWith('/opened')) return {};
+        return refuse(404, 'Not found.');
       case 'POST /leads/:id': if (path.endsWith('/opened')) { const l = s.leads.find((x) => x.id === b); if (l) l.good_new = false; return {}; }
         { const l = s.leads.find((x) => x.id === b); if (!l) return refuse(404, 'This lead is no longer here.');
           if (path.endsWith('/contact')) { const f = (k: string) => (body[k] ? (body.words.includes(body[k]) ? 'post' : 'hand') : undefined); Object.assign(l, { email: body.email || null, phone: body.phone || null, ...(body.profile !== null && { social_url: body.profile || null, has_profile: !!body.profile }), contact: { name: body.name || null, from: { name: f('name'), email: f('email'), phone: f('phone'), profile: f('profile') } }, ...(body.words && { their_words: body.words }) }); return {}; }
