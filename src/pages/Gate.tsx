@@ -34,14 +34,14 @@ function Form({ button, check, send, children, danger }: { button: string; /** i
 const Text = ({ label, error, hint, value, set, type = 'text', auto }: { label: string; error?: string; hint?: string; value: string; set: (v: string) => void; type?: string; auto: string }) => <Field label={label} error={error} hint={hint}>{(a) => <input {...a} type={type} autoComplete={auto} value={value} onChange={(e) => set(e.target.value)} />}</Field>;
 
 /** Only the part of the app a signed-out person may see. A pasted link opens its page after signing in. */
-export function Gate({ page, letter }: { page: string; letter: { token: string; join: boolean; invite: string; note: string } }) {
+export function Gate({ page, letter }: { page: string; letter: { token: string; key: string; join: boolean; invite: string; note: string } }) {
   const { status, ended, left } = useSession();
   if (status === 'loading') return <Opening what="Wayland" />;
   if (status === 'offline') return <Card art="offline" title="The server is not answering"><p>Check your connection, then try again. Nothing was changed.</p><p className="acts"><button className="btn main" onClick={() => void loadMe()}>Try again</button></p></Card>;
   if (status === 'none' && page !== 'invite' && page !== 'reset' && !(page === 'new-password' && letter.token)) return <NoStudio />;
   if (page === 'sign-up') return <SignUp />;
   if (page === 'reset') return <Reset />;
-  if (page === 'new-password') return <NewPassword key={letter.token} token={letter.token} join={letter.join} done={() => { letter.token = ''; }} />;
+  if (page === 'new-password') return <NewPassword key={letter.key} token={letter.token} join={letter.join} opened={(t) => { letter.token = t; }} done={() => { letter.token = ''; }} />;
   if (page === 'invite') return letter.invite ? <Invite key={letter.invite} token={letter.invite} done={() => { letter.invite = ''; }} /> : <Card art="gone" title="Open your invitation link again"><p>For safety the link is not kept in the address. Use the one the business sent you.</p><p className="other"><a className="link" href="#/sign-in">Go to sign in</a></p></Card>;
   return <><SignIn note={letter.note || (ended ? 'You were signed out. Sign in to carry on. What you typed is still here.' : '')} />{left && !ended && <Done key={left} text={left} hush={sawLeft} />}</>;
 }
@@ -122,12 +122,13 @@ function Reset() {
     <Form button="Send the link" check={() => ({ email: !mail(email) && 'Enter your email address.' })} send={async () => { setDone(''); await post('/auth/reset', { email: email.trim() }); setDone(`If ${email.trim()} has an account, a link is on its way.`); }}>{(e) => <Text label="Email" type="email" auto="username" value={email} set={setEmail} error={e?.email} />}</Form>
     <p className="other"><a className="link" href="#/sign-in">Back to sign in</a></p>{done && <Done text={done} hush={() => setDone('')} />}</Card>;
 }
-function NewPassword({ token, join, done }: { token: string; join: boolean; done: () => void }) {
+function NewPassword({ token: given, join, opened, done }: { token: string; join: boolean; /** a link of ours is used up when it is opened, and gives what the password is set with */ opened: (token: string) => void; done: () => void }) {
+  const [token, setToken] = useState(given);
   const { me, status } = useSession(), [password, setPassword] = useState(''), [again, setAgain] = useState('');
   // Whose link it is. Anybody can send one of their own, and what is typed after it would be in that person's account.
   const [whose, setWhose] = useState<{ email: string; first: boolean; joins: string | null } | null>(null), [problem, setProblem] = useState<{ gone: boolean; text: string } | null>(null);
-  const load = () => { setProblem(null); if (token) post<{ email: string; first: boolean; joins: string | null }>('/auth/link', { access_token: token, join }).then(setWhose, (e) => setProblem({ gone: e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429, text: said(e) })); };
-  useEffect(load, [token]);
+  const load = () => { setProblem(null); if (token) post<{ email: string; first: boolean; joins: string | null; access_token?: string }>('/auth/link', { access_token: token, join }).then((w) => { if (w.access_token) { setToken(w.access_token); opened(w.access_token); } setWhose(w); }, (e) => setProblem({ gone: e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429, text: said(e) })); };
+  useEffect(load, []);
   if (problem && !problem.gone) return <Card title="Could not open the link"><p>{problem.text}</p><p className="acts"><button className="btn main" onClick={load}>Try again</button></p></Card>;
   if (!token || problem) return <Card title="This link does not work any more"><p>Ask for a new one. Each link works once.</p><p className="other"><a className="link" href="#/reset">Send a new link</a></p></Card>;
   if (!whose) return <main className="gate"><p role="status">Opening the link</p></main>;

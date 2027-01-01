@@ -117,15 +117,15 @@ document.addEventListener('click', (e) => {
 
 // A link from an email or an invitation has a secret in the address. It is read once and taken out at once,
 // so it is not kept in the history, in a bookmark or on a shared screen.
-const letter = { token: '', /** the link came after signing up with an invitation */ join: false, invite: '', note: '' };
+const letter = { token: '', /** of the link, as the token changes when it is opened */ key: '', /** the link came after signing up with an invitation */ join: false, invite: '', note: '' };
 const take = () => {
   const p = new URLSearchParams(location.hash.replace(/^#\/?/, '')), [, page, secret] = /^#\/(new-password|join|invite)\/(.+)$/.exec(location.hash) ?? [];
   const out = (hash: string) => history.replaceState(null, '', `${location.pathname}${hash}`);
   if (page === 'invite') { letter.invite = plain(secret); out('#/invite'); }
-  else if (page) { letter.token = plain(secret); letter.join = page === 'join'; out('#/new-password'); }
+  else if (page) { letter.token = letter.key = plain(secret); letter.join = page === 'join'; out('#/new-password'); }
   else if (p.has('error') || p.has('error_code')) { letter.note = 'This link does not work any more. Ask for a new one.'; out('#/sign-in'); }
   // A new account and a forgotten password both lead to choosing one.
-  else if (p.has('access_token')) { letter.token = p.get('access_token')!; letter.join = new URLSearchParams(location.search).has('join'); out('#/new-password'); }
+  else if (p.has('access_token')) { letter.token = letter.key = p.get('access_token')!; letter.join = new URLSearchParams(location.search).has('join'); out('#/new-password'); }
 };
 const plain = (x: string) => { try { return decodeURIComponent(x); } catch { return x; } };
 const read = (): Route => { take(); const [page, id] = location.hash.replace(/^#\/?/, '').split('/'); return { page, id: id ? plain(id) : undefined }; };
