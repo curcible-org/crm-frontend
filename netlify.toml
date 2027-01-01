@@ -1,11 +1,20 @@
-# The pages on Netlify, the backend on the Curcible VPS: backend/deploy/VPS.md. CRM_PROXY_KEY is filled in by
-# backend/deploy/netlify.sh, and never saved here. The server refuses everything that comes without it.
+# The pages on Netlify, built from main by Netlify itself and published by hand (publishing is locked there);
+# the backend on AWS: backend/deploy/LIGHTSAIL.md.
+# The key is the variable CRM_PROXY_KEY of the site on Netlify (production only), and never saved here: the
+# build writes it into its own copy of this file. AWS refuses /api and /f without it, so a preview of a pull
+# request, which has no key, shows the pages and reaches nothing.
 [build]
   publish = "dist"
+  command = 'sed -i "s/X-CRM-Proxy = \"CRM_PROXY_KEY\"/X-CRM-Proxy = \"$CRM_PROXY_KEY\"/" netlify.toml && npm run build'
+
+# The key is a secret on Netlify, and Netlify stops a build that has a secret in its files. This file is the one
+# place it belongs, and it is not published with the pages.
+[build.environment]
+  SECRETS_SCAN_OMIT_PATHS = "netlify.toml"
 
 [[redirects]]
   from = "/api/*"
-  to = "https://api.curcible.com/photo-crm/api/:splat"
+  to = "https://crm.70q2cmfg0b2wg.us-east-2.cs.amazonlightsail.com/api/:splat"
   status = 200
   force = true
   headers = { X-CRM-Proxy = "CRM_PROXY_KEY" }
@@ -13,7 +22,7 @@
 # The website form. The server says which websites may show it in a frame.
 [[redirects]]
   from = "/f/*"
-  to = "https://api.curcible.com/photo-crm/f/:splat"
+  to = "https://crm.70q2cmfg0b2wg.us-east-2.cs.amazonlightsail.com/f/:splat"
   status = 200
   force = true
   headers = { X-CRM-Proxy = "CRM_PROXY_KEY" }
